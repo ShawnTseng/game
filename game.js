@@ -159,6 +159,7 @@
     crab: { emoji: '🦀', world: true }, serpent: { emoji: '🐉', world: true }, islandfish: { emoji: '🐋', world: true },
     light: { glyph: '✦', world: true }, crate: { emoji: '📦', world: true }, dawn: { emoji: '🌅' },
     gate: { emoji: '🚪', world: true }, fallen: { emoji: '🏮' }, retreat: { emoji: '🚶' },
+    'slot.whirl': { emoji: '🌀' }, 'slot.multi': { glyph: '⇶' }, 'slot.freeze': { emoji: '❄️' }, 'slot.pillar': { emoji: '🔦' },
     'slot.power': { emoji: '⚔️' }, 'slot.area': { emoji: '⭕' }, 'slot.speed': { emoji: '⏩' },
     'slot.hp': { emoji: '🧥' }, 'slot.move': { emoji: '👟' }, 'slot.pickup': { emoji: '🕸️' },
     // A level-up card says what kind it is by shape (new, upgrade, boost, heal), not by words,
@@ -401,9 +402,10 @@
   let flyTimer = null;
 
   // UI-only effects. These use Math.random: looks only, never game results.
-  let dmgNums = [], booms = [], slashes = [], trails = [], heals = [], puffs = [];
+  let dmgNums = [], booms = [], slashes = [], trails = [], heals = [], puffs = [], frosts = [], pillars = [];
   let shakeT = 0, hurtT = 0, bombT = 0, healT = 0;
-  const LIFE = { slash: 0.22, puff: 0.4 }; // seconds a cut and a monster's last ink flecks last
+  // seconds a cut, a monster's last ink flecks, Freeze's frost and a Light Pillar last
+  const LIFE = { slash: 0.22, puff: 0.4, frost: 0.45, pillar: 0.4 };
   let pose = null;                 // how your job moves in a run (jobPose)
   let avatarFace = 1;              // which way you face in the plaza: right 1, left -1
   let warmed = false;              // the run's pictures, drawn ahead while you stand in the plaza
@@ -1149,7 +1151,7 @@
     acc = 0;
     shownSeq = -1;
     endShown = false;
-    dmgNums = []; booms = []; slashes = []; trails = []; heals = []; puffs = [];
+    dmgNums = []; booms = []; slashes = []; trails = []; heals = []; puffs = []; frosts = []; pillars = [];
     gemsBefore = 0; arrowWait = Infinity; // the counted moments start over (countMoments)
     pose = newPose();
     shakeT = hurtT = bombT = healT = 0;
@@ -1362,6 +1364,8 @@
           break;
         case 'boom': booms.push({ x: e.x, y: e.y, r: e.r, age: 0 }); break;
         case 'slash': slashes.push({ a: e.a, arc: e.arc, r: e.r, age: 0 }); break;
+        case 'frost': frosts.push({ x: e.x, y: e.y, r: e.r, age: 0 }); break;
+        case 'pillar': pillars.push({ x: e.x, y: e.y, r: e.r, age: 0 }); break;
         case 'trail': if (trails.length < 80) trails.push({ x0: e.x0, y0: e.y0, x1: e.x1, y1: e.y1, age: 0 }); break;
         case 'heal':
           healT = 0.5;
@@ -1388,6 +1392,8 @@
     age(booms, 0.35);
     age(slashes, LIFE.slash);
     age(puffs, LIFE.puff);
+    age(frosts, LIFE.frost);
+    age(pillars, LIFE.pillar);
     age(trails, 0.25);
     age(heals, 0.7);
     healT = Math.max(0, healT - dt);
@@ -1428,6 +1434,7 @@
     const v = { x0: camX - 140, y0: camY - 140, x1: camX + VW + 140, y1: camY + VH + 140 };
     drawStarMarks();
     drawPulses();
+    drawFrosts();
     drawGems(v, tm);
     drawChests(nowSec, tm);
     drawEnemies(v, tm);
@@ -1438,6 +1445,7 @@
     drawPlayer(nowSec, tm); // after the monsters, so you are never lost under them
     drawSlashes();
     drawFallingStars();
+    drawPillars(camY);
     drawBooms();
     drawHeals();
     drawDamageNumbers();
@@ -1541,6 +1549,7 @@
       const e = list[i];
       if (e.big) drawBigDecor(e);
       drawArt(e.type, e.x, e.y, 40, e.flash > 0, { t: tm, phase: (e.id * 0.618) % 1, facing: faceOf(e, px) });
+      if (e.frz > 0) drawIce(e);
     }
     list.length = 0;
   }
@@ -1730,6 +1739,65 @@
     if (!World) return;
     const p = state.player;
     for (const h of heals) World.fx.heal(ctx, p.x + h.dx * 0.5, p.y - 30, h.age / 0.7);
+  }
+
+  /** Six short strokes: a snowflake, so frost is told by its shape and not by pale blue alone. */
+  function flake(x, y, s) {
+    ctx.beginPath();
+    for (let i = 0; i < 3; i++) {
+      const a = (i / 3) * Math.PI;
+      ctx.moveTo(x - Math.cos(a) * s, y - Math.sin(a) * s);
+      ctx.lineTo(x + Math.cos(a) * s, y + Math.sin(a) * s);
+    }
+    ctx.stroke();
+  }
+
+  /** The Mage's Freeze: frost spreading over the ground out to its reach, flakes along its edge. */
+  function drawFrosts() {
+    for (const f of frosts) {
+      const k = f.age / LIFE.frost, R = f.r * (0.35 + 0.65 * Math.min(1, k * 3));
+      ctx.save();
+      ctx.globalAlpha = 1 - k * k;
+      ctx.fillStyle = 'rgba(214,236,255,0.22)';
+      ctx.beginPath(); ctx.arc(f.x, f.y, R, 0, Math.PI * 2); ctx.fill();
+      ctx.lineWidth = 2.2; ctx.strokeStyle = 'rgba(244,250,255,0.95)';
+      ctx.beginPath(); ctx.arc(f.x, f.y, R, 0, Math.PI * 2); ctx.stroke();
+      for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2; flake(f.x + Math.cos(a) * R, f.y + Math.sin(a) * R, 6); }
+      ctx.restore();
+    }
+  }
+
+  /** A frozen monster: a block of ice around it and a flake over it; it thaws in its last moment. */
+  function drawIce(e) {
+    const r = Math.max(24, e.r * 1.3), cy = e.y - 3; // a monster is drawn about 40 wide, whatever its size
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, e.frz * 4);
+    ctx.fillStyle = 'rgba(222,240,255,0.38)'; ctx.strokeStyle = 'rgba(246,251,255,0.95)'; ctx.lineWidth = 2;
+    ctx.beginPath();
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2 + Math.PI / 6, x = e.x + Math.cos(a) * r, y = cy + Math.sin(a) * r;
+      if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+    }
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    flake(e.x, cy - r - 7, 5);
+    ctx.restore();
+  }
+
+  /** The Priest's Light Pillar: a column of light falling from the top of the view onto the one it hits. */
+  function drawPillars(camY) {
+    for (const b of pillars) {
+      const k = b.age / LIFE.pillar, w = b.r * (1.1 - 0.6 * k), top = camY - 20;
+      ctx.save();
+      ctx.globalAlpha = 1 - k;
+      const g = ctx.createLinearGradient(0, top, 0, b.y);
+      g.addColorStop(0, 'rgba(255,248,220,0)'); g.addColorStop(1, 'rgba(255,251,232,0.85)');
+      ctx.fillStyle = g;
+      ctx.fillRect(b.x - w / 2, top, w, b.y - top);
+      ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+      ctx.beginPath(); ctx.moveTo(b.x, top); ctx.lineTo(b.x, b.y); ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(b.x, b.y, b.r, b.r * 0.4, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.restore();
+    }
   }
 
   /** A star bursting, as wide as its blast. */
@@ -2281,9 +2349,10 @@
   }
 
   /**
-   * A slot: its picture, its name, ＋ when it can take a level and ◆ when full, and its level as
-   * dots. A level the plan adds is a hollow diamond and a level it takes back a crossed ring, so
-   * the plan shows by shape, not by colour alone.
+   * A slot: its picture, ＋ when it can take a level and ◆ when full, and its level as dots; its
+   * name is read aloud and shows in the bar under the tree once picked. A level the plan adds is
+   * a hollow diamond and a level it takes back a crossed ring, so the plan shows by shape, not by
+   * colour alone.
    */
   function nodeEl(h, nd) {
     const id = plan.job, lv = h.skills[nd.slot] || 0, was = plan.from.skills[nd.slot] || 0;
@@ -2294,7 +2363,7 @@
     b.setAttribute('aria-label', t('pips.aria', { name: name, lv: lv, max: nd.max }));
     b.setAttribute('aria-pressed', nd.slot === selSlot ? 'true' : 'false');
     const top = el('span', 'n-top');
-    top.append(richEl('span', 'n-icon', picMark(slotCode(id, nd.slot)), 'node'), el('span', 'n-name', name), el('span', 'n-mark', st === 'can' ? '＋' : st === 'max' ? '◆' : ''));
+    top.append(richEl('span', 'n-icon', picMark(slotCode(id, nd.slot)), 'node'), el('span', 'n-mark', st === 'can' ? '＋' : st === 'max' ? '◆' : ''));
     b.append(top);
     if (st === 'lock') {
       // 🔒 and the slot it needs, with one dot per level it needs: filled as far as that slot has come
@@ -2363,7 +2432,7 @@
     grown = null;
   }
 
-  /** The bar under the tree: the picked slot now and after one more level, with － and ＋. */
+  /** The bar under the tree: the picked slot's name, what it does now and after one more level, with － and ＋. */
   function renderDetail(h) {
     const id = plan.job;
     const nd = Skills.node(id, selSlot) || Skills.tree(id)[0];
@@ -2372,8 +2441,10 @@
     const lv = h.skills[nd.slot] || 0, max = lv >= nd.max;
     const cur = Skills.amountText(nd, lv);
     setRich($('sdIcon'), picMark(slotCode(id, nd.slot)), 'detail');
+    $('sdName').textContent = t(Skills.nameKey(id, nd.slot));
     $('sdFx').textContent = t(Skills.effectKey(id, nd.slot), { // its level is the dots on the slot above
-      v: max ? cur : t('skills.change', { a: cur, b: Skills.amountText(nd, lv + 1) }),
+      // a job's own skill not learned yet: what its first level does (it has no "0 seconds")
+      v: max ? cur : nd.active && lv === 0 ? Skills.amountText(nd, 1) : t('skills.change', { a: cur, b: Skills.amountText(nd, lv + 1) }),
     });
     const blockers = Skills.unlearnBlockers(id, h.skills, nd.slot);
     $('btnMinus').disabled = saveLocked || lv === 0 || blockers.length > 0;

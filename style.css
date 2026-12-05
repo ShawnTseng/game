@@ -271,9 +271,8 @@ table.odds tr.picked td { color: var(--gold); }
 .tree-grid { display: grid; grid-template-columns: minmax(0, 1fr) 34px minmax(0, 1fr); row-gap: 10px; }
 .node { display: flex; flex-direction: column; justify-content: center; gap: 5px; min-width: 0; text-align: left; padding: 8px 10px; border-radius: 12px; border: 2px solid var(--line); background: var(--panel2); }
 .n-top { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.n-icon { flex: none; font-size: 18px; line-height: 1; }
-.n-name { flex: 1; min-width: 0; font-weight: 700; font-size: 14.5px; line-height: 1.25; overflow-wrap: anywhere; }
-.n-mark { font-weight: 800; font-size: 16px; line-height: 1; }
+.n-icon { flex: none; font-size: 22px; line-height: 1; }
+.n-mark { margin-left: auto; font-weight: 800; font-size: 16px; line-height: 1; }
 .n-bot { display: flex; align-items: center; gap: 8px; }
 .dots { display: inline-flex; gap: 4px; color: #cfd6ff; }
 .dots i { display: block; width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid currentColor; opacity: .5; }
@@ -313,6 +312,7 @@ table.odds tr.picked td { color: var(--gold); }
 .skill-detail { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 12px; padding: 10px 12px; border-radius: 12px; background: rgba(255,255,255,.04); border: 1px solid var(--line); }
 .sd-text { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; flex: 1 1 250px; min-width: 0; }
 .sd-icon { align-self: center; font-size: 20px; }
+.sd-name { font-weight: 800; font-size: 16px; }
 .sd-fx { font-weight: 800; font-size: 16px; font-variant-numeric: tabular-nums; }
 .sd-actions { display: flex; gap: 8px; margin-left: auto; }
 .sd-block { flex-basis: 100%; margin: 0; font-size: 13px; color: var(--muted); }
@@ -423,7 +423,6 @@ table.odds tr.picked td { color: var(--gold); }
   .tree-grid { grid-template-columns: minmax(0, 1fr) 26px minmax(0, 1fr); }
   .node { padding: 7px 8px; }
   .node.max { padding: 6px 7px; }
-  .n-name { font-size: 13.5px; }
   .dots i { width: 9px; height: 9px; }
   .sd-fx { font-size: 15px; }
   .st-num { font-size: 24px; }

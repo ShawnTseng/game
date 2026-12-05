@@ -5,8 +5,9 @@
  * skillfx.*), icons in game.js's one drawing table, and the number each slot changes in the
  * tables below, so a new job only adds rows here and strings there.
  *
- * The numbers are jobs.md's first-job table (6 slots, the same numbers as before the jobs);
- * test-skills.mjs checks they still equal it. Skills never touch a draw: no odds table, no
+ * The numbers are jobs.md's first-job table (6 slots, the same numbers as before the jobs) plus
+ * one skill of each job's own (ACTIVE: a new move in the run, not a bigger number), 7 slots a
+ * job; test-skills.mjs checks they still equal it. Skills never touch a draw: no odds table, no
  * level-up options, no crate. Points come from the character's level (growth.md: GROWTH and
  * the functions under "character levels"), or with LEVELS off from each run (POINTS).
  *
@@ -49,14 +50,20 @@
     Object.freeze({ tier: 1, cost: 1, cap: 20 }),
   ]);
 
-  // The slots every job shares. need: [[slot, level]] to reach before this slot opens.
-  // rec: where Auto-assign stops. A prerequisite in the same tier is listed before the slot.
+  // The slots of the trees. job: the one job a slot belongs to (none: every job has it).
+  // need: [[slot, level]] to reach before this slot opens. rec: where Auto-assign stops; one
+  // job's recs add up to the tier's cap, so 推薦 with enough points fills it exactly. A
+  // prerequisite in the same tier is listed before the slot.
   const SLOTS = Object.freeze([
+    { slot: 'whirl', job: 'pioneer', tier: 1, active: true, max: 5, rec: 3, need: [] },
+    { slot: 'multi', job: 'lookout', tier: 1, active: true, max: 5, rec: 3, need: [] },
+    { slot: 'freeze', job: 'stargazer', tier: 1, active: true, max: 5, rec: 3, need: [] },
+    { slot: 'pillar', job: 'lamplighter', tier: 1, active: true, max: 5, rec: 3, need: [] },
     { slot: 'power', tier: 1, kind: 'dmg', max: 5, rec: 5, need: [] },
-    { slot: 'area', tier: 1, kind: 'area', max: 5, rec: 3, need: [['power', 2]] },
-    { slot: 'speed', tier: 1, kind: 'speed', max: 5, rec: 3, need: [['power', 2]] },
+    { slot: 'area', tier: 1, kind: 'area', max: 5, rec: 2, need: [['power', 2]] },
+    { slot: 'speed', tier: 1, kind: 'speed', max: 5, rec: 2, need: [['power', 2]] },
     { slot: 'hp', tier: 1, shared: true, max: 5, rec: 4, need: [] },
-    { slot: 'move', tier: 1, shared: true, max: 5, rec: 2, need: [['hp', 2]] },
+    { slot: 'move', tier: 1, shared: true, max: 5, rec: 1, need: [['hp', 2]] },
     { slot: 'pickup', tier: 1, shared: true, max: 5, rec: 3, need: [] },
   ].map(function (s) { s.need = Object.freeze(s.need.map(Object.freeze)); return Object.freeze(s); }));
 
@@ -85,19 +92,56 @@
     lamplighter: ownSlots('lamp', 'radius'),
   });
 
+  // Each job's own skill: a new move that covers what the job fears (jobs.md), on its own clock.
+  // show: the amount players read at each level, the same in every language (the effect's words
+  // say what it counts). The other rows are what game-core.js reads at a level (val below); a
+  // single number is the same at every level. pct is a percent of the job's attack as it is at
+  // that moment (its level, Whetstone and the like, Courage), so the skill grows with the run.
+  //   whirl   Swordsman: every cd s, a cut all around (the back too), reach x the sword's reach
+  //   multi   Archer: each shot, side more arrows fanned spread radians apart, pct of the arrow
+  //   freeze  Mage: every cd s, monsters within r stop for dur s (the serpent half as long, the
+  //           Island Fish only slowed by bossSlow) and touch no one while they are stopped; its
+  //           small hit (pct) leaves the small ones standing in their ice, so they are seen frozen
+  //   pillar  Priest: every cd s, light falls on the strongest monster within range (the Island
+  //           Fish, then a serpent, then the most health) and hits everything within r of it
+  const ACTIVE = Object.freeze({
+    whirl: Object.freeze({ show: ['8', '7', '6', '5', '4'], cd: [8, 7, 6, 5, 4], pct: [120, 140, 160, 180, 200], reach: 1.15, push: 120 }),
+    multi: Object.freeze({ show: ['1', '2', '3', '4', '5'], side: [1, 2, 3, 4, 5], pct: 25, spread: 0.21 }),
+    freeze: Object.freeze({ show: ['9', '8.5', '8', '7.5', '7'], cd: [9, 8.5, 8, 7.5, 7], r: [140, 150, 160, 170, 180], dur: [1, 1.25, 1.5, 1.75, 2], pct: 10, bossSlow: 0.5 }),
+    pillar: Object.freeze({ show: ['4', '3.6', '3.2', '2.8', '2.4'], cd: [4, 3.6, 3.2, 2.8, 2.4], pct: [100, 125, 150, 175, 200], r: 50, range: 420 }),
+  });
+
   const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
   const tierDef = (tier) => TIERS.find(function (t) { return t.tier === tier; }) || null;
 
-  /** One job's tree in slot order: grid fields plus what each slot changes. [] for an unknown job. */
+  /**
+   * One job's tree in slot order: grid fields plus what each slot changes (stat, per, unit; the
+   * job's own skill has active: true and no stat, game-core.js reads it with val). [] for an
+   * unknown job.
+   */
   function tree(job) {
     if (!has(JOBS, job)) return [];
-    return SLOTS.filter(function (s) { return tierDef(s.tier); }).map(function (s) {
-      const d = s.shared ? SHARED[s.slot] : JOBS[job][s.slot];
+    return SLOTS.filter(function (s) { return tierDef(s.tier) && (!s.job || s.job === job); }).map(function (s) {
+      const d = s.active ? { stat: null, per: 0, unit: '' } : s.shared ? SHARED[s.slot] : JOBS[job][s.slot];
       return {
-        slot: s.slot, tier: s.tier, max: s.max, rec: s.rec, need: s.need, shared: !!s.shared,
+        slot: s.slot, tier: s.tier, max: s.max, rec: s.rec, need: s.need, shared: !!s.shared, active: !!s.active,
         stat: d.stat, per: d.per, unit: d.unit,
       };
     });
+  }
+
+  /** A job's own skill: its slot id, or null. */
+  function activeSlot(job) {
+    const s = SLOTS.find(function (x) { return x.active && x.job === job; });
+    return s ? s.slot : null;
+  }
+
+  /** What game-core.js reads for a job's own skill at a level (1 to its max); 0 for anything unknown. */
+  function val(slot, key, level) {
+    const d = has(ACTIVE, slot) ? ACTIVE[slot] : null;
+    if (!d || !has(d, key)) return 0;
+    const v = d[key];
+    return Array.isArray(v) ? v[Math.max(1, Math.min(v.length, level)) - 1] : v;
   }
 
   function node(job, slot) {
@@ -361,8 +405,12 @@
     return Math.round(nd.per * level * 100) / 100;
   }
 
-  /** The amount as players read it, the same in every language: '+4%', '-8%', '+16'; '0%' or '0' at level 0. */
+  /**
+   * The amount as players read it, the same in every language: '+4%', '-8%', '+16'; '0%' or '0' at
+   * level 0. A job's own skill: its show row ('8' seconds, '2' arrows), '0' at level 0.
+   */
   function amountText(nd, level) {
+    if (nd.active) return level > 0 ? ACTIVE[nd.slot].show[Math.min(level, nd.max) - 1] : '0';
     const a = amount(nd, level);
     if (a === 0) return '0' + nd.unit;
     return (a > 0 ? '+' : '-') + String(Math.abs(a)) + nd.unit;
@@ -374,7 +422,7 @@
     const out = {};
     for (const nd of tree(job)) {
       const k = lvOf(lv, nd.slot);
-      if (k > 0) out[nd.stat] = Math.round(((out[nd.stat] || 0) + nd.per * k) * 100) / 100;
+      if (k > 0 && nd.stat) out[nd.stat] = Math.round(((out[nd.stat] || 0) + nd.per * k) * 100) / 100;
     }
     return out;
   }
@@ -416,7 +464,10 @@
     SLOTS: SLOTS,
     SHARED: SHARED,
     JOBS: JOBS,
+    ACTIVE: ACTIVE,
     tree: tree,
+    activeSlot: activeSlot,
+    val: val,
     node: node,
     nameKey: nameKey,
     effectKey: effectKey,

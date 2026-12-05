@@ -184,6 +184,12 @@
   }
   const NO_MODS = skillMods({});
 
+  // Each job's own skill (skills.js ACTIVE, read with Skills.val): whirl, freeze and pillar go off
+  // on their own clock (st.act) once something is in reach; multi rides on every shot. Nothing
+  // here draws a random number, and without the skill none of it runs, so a run without it plays
+  // exactly as before.
+  const ACTIVE_SKILLS = Object.freeze(['whirl', 'multi', 'freeze', 'pillar']);
+
   // ---------------------------------------------------------------- helpers
 
   function mulberry32(seed) {
@@ -234,6 +240,7 @@
     const hero = HEROES.find(function (h) { return h.id === opts.heroId; }) || HEROES[0];
     const skills = Skills.ON && opts.skills ? Skills.clean(hero.id, opts.skills) : {};
     const mods = Object.keys(skills).length ? skillMods(Skills.statTotals(hero.id, skills)) : NO_MODS;
+    const own = Skills.activeSlot(hero.id), ownLv = own && skills[own] ? skills[own] : 0;
     const S = Fair.toBytes(opts.serverSeed);
     if (S.length !== Fair.SEED_BYTES) throw new RangeError('server seed must be 32 bytes');
     const C = Fair.commit(S);
@@ -254,6 +261,7 @@
       noSpawn: !!opts.noSpawn,
       skills: skills,
       mods: mods,
+      act: ownLv ? { slot: own, lv: ownLv, t: Skills.val(own, 'cd', ownLv) } : null, // the job's own skill and its clock
       player: {
         x: 0, y: 0, r: PLAYER_R, hp: PLAYER_HP + mods.hp, maxHp: PLAYER_HP + mods.hp, inv: 0,
         level: 1, xp: 0, xpNext: xpNeed(1),
@@ -509,8 +517,14 @@
         e.x = pos.x; e.y = pos.y; e.vx = 0; e.vy = 0;
         continue;
       }
+      if (e.frz > 0) { // frozen (the Mage's Freeze): it stays where it is, even when hit
+        e.frz -= DT; e.vx = 0; e.vy = 0;
+        if (e.flash > 0) e.flash -= DT;
+        continue;
+      }
       const d = Math.sqrt(dx * dx + dy * dy) || 1;
       let sp = e.speed;
+      if (e.slowT > 0) { e.slowT -= DT; sp *= 1 - e.slow; } // the Island Fish is only slowed
       if (e.big && d > 950) sp *= 3; // big ones catch up when far away
       const stop = d < (p.r + e.r) * 0.5 ? 0 : 1;
       e.x += (dx / d * sp * stop + e.vx) * DT;
@@ -624,7 +638,7 @@
     if (p.inv > 0) return;
     const n = queryCircle(st, p.x, p.y, p.r * 0.8, st.qa);
     let worst = 0;
-    for (let k = 0; k < n; k++) if (st.qa[k].dmg > worst) worst = st.qa[k].dmg;
+    for (let k = 0; k < n; k++) if (st.qa[k].dmg > worst && !(st.qa[k].frz > 0)) worst = st.qa[k].dmg; // a frozen one hurts no one
     if (worst > 0) hurtPlayer(st, worst);
   }
 
@@ -705,11 +719,19 @@
       const tgt = targets[i % targets.length];
       const extra = Math.floor(i / targets.length); // more arrows than targets: fan them out
       const a = Math.atan2(tgt.y - p.y, tgt.x - p.x) + (extra % 2 ? 1 : -1) * 0.14 * Math.ceil(extra / 2);
-      st.arrows.push({
-        x: p.x, y: p.y, sx: p.x, sy: p.y, vx: Math.cos(a) * W.speed, vy: Math.sin(a) * W.speed,
-        life: range / W.speed, dmg: L.dmg * mul * m.dmg, left: L.pierce + 1, hits: [],
-      });
+      st.arrows.push(newArrow(p, a, range, L.dmg * mul * m.dmg, L.pierce + 1));
     }
+    if (st.act && st.act.slot === 'multi') {
+      // Multishot: more arrows fanned out on both sides of the first one, each a part of its damage
+      const lv = st.act.lv, side = Skills.val('multi', 'side', lv), spread = Skills.val('multi', 'spread', lv);
+      const a0 = Math.atan2(targets[0].y - p.y, targets[0].x - p.x), dmg = (L.dmg * mul * m.dmg * Skills.val('multi', 'pct', lv)) / 100;
+      for (let j = 1; j <= side; j++) st.arrows.push(newArrow(p, a0 + (j % 2 ? 1 : -1) * spread * Math.ceil(j / 2), range, dmg, L.pierce + 1));
+    }
+  }
+
+  function newArrow(p, a, range, dmg, left) {
+    const W = WEAPONS.arrow;
+    return { x: p.x, y: p.y, sx: p.x, sy: p.y, vx: Math.cos(a) * W.speed, vy: Math.sin(a) * W.speed, life: range / W.speed, dmg: dmg, left: left, hits: [] };
   }
 
   function arrowsStep(st) {
@@ -831,12 +853,67 @@
     }
   }
 
+  // Each job's own skill ------------------------------------------------------
+
+  /** The job's own attack as it is now: its level, its skills (Whetstone and the like), Courage. */
+  function attackNow(st, mul) {
+    const w = st.hero.weapon, lv = st.player.weapons[w] || 1;
+    return WEAPONS[w].levels[lv - 1].dmg * st.mods[w].dmg * mul;
+  }
+
+  /** Whirlwind, Freeze and Light Pillar, each on its own clock; the clock waits while nothing is in reach. */
+  function ownStep(st, mul) {
+    const a = st.act, p = st.player;
+    if (a.slot === 'multi') return; // it rides on the arrows (arrowStep)
+    a.t -= DT;
+    if (a.t > 0) return;
+    const V = function (k) { return Skills.val(a.slot, k, a.lv); };
+    const dmg = (attackNow(st, mul) * V('pct')) / 100;
+    if (a.slot === 'whirl') {
+      // a cut all around, the back too, a little farther than the sword reaches
+      const r = WEAPONS.slash.reach * st.mods.slash.reach * V('reach');
+      if (!nearestEnemy(st, p.x, p.y, r, null)) { a.t = 0.1; return; }
+      a.t = V('cd');
+      const n = queryCircle(st, p.x, p.y, r, st.qb);
+      for (let k = 0; k < n; k++) damageEnemy(st, st.qb[k], dmg, p.x, p.y, V('push'));
+      pushEvent(st, { t: 'slash', a: Math.atan2(p.faceY, p.faceX), arc: Math.PI * 2, r: r });
+    } else if (a.slot === 'freeze') {
+      // the monsters near you stop and touch no one for a moment; the serpent half as long, the Island Fish only slows
+      const r = V('r');
+      if (!nearestEnemy(st, p.x, p.y, r, null)) { a.t = 0.1; return; }
+      a.t = V('cd');
+      const n = queryCircle(st, p.x, p.y, r, st.qb), dur = V('dur');
+      for (let k = 0; k < n; k++) {
+        const e = st.qb[k];
+        damageEnemy(st, e, dmg, p.x, p.y, 0);
+        if (e.dead) continue;
+        if (e.boss) { e.slowT = Math.max(e.slowT || 0, dur); e.slow = V('bossSlow'); }
+        else e.frz = Math.max(e.frz || 0, e.elite ? dur / 2 : dur);
+      }
+      pushEvent(st, { t: 'frost', x: p.x, y: p.y, r: r });
+    } else if (a.slot === 'pillar') {
+      // light falls on the strongest one in reach: the Island Fish, a serpent, else the most health
+      const n = queryCircle(st, p.x, p.y, V('range'), st.qc);
+      let best = null, score = -1;
+      for (let k = 0; k < n; k++) {
+        const e = st.qc[k], s = (e.boss ? 2e9 : e.elite ? 1e9 : 0) + e.hp;
+        if (s > score) { score = s; best = e; }
+      }
+      if (!best) { a.t = 0.1; return; }
+      a.t = V('cd');
+      const x = best.x, y = best.y;
+      pushEvent(st, { t: 'pillar', x: x, y: y, r: V('r') });
+      explode(st, x, y, V('r'), dmg, 0);
+    }
+  }
+
   function weaponsStep(st) {
     const w = st.player.weapons, mul = dmgMul(st);
     if (w.slash) slashStep(st, mul);
     if (w.arrow) arrowStep(st, mul);
     if (w.star) starStep(st, mul);
     if (w.lamp) lampStep(st, mul);
+    if (st.act) ownStep(st, mul);
     cutsStep(st);
     arrowsStep(st);
     starsStep(st);
@@ -1240,6 +1317,7 @@
     HEAL_FALLBACK: HEAL_FALLBACK,
     PLAYER_HP: PLAYER_HP,
     SKILL_STATS: SKILL_STATS,
+    ACTIVE_SKILLS: ACTIVE_SKILLS,
     skillMods: skillMods,
     createGame: createGame,
     update: update,
