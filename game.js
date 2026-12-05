@@ -103,17 +103,20 @@
   // ------------------------------------------------------------ art
   // Every picture comes from this one table, by a fixed code: jobs, attacks, boosts, crate
   // prizes, monsters, pickups, the plaza, dawn, the skill slots and the level-up card marks.
-  // For now most are emoji; new art replaces an entry here and nothing else.
-  // size: drawn size in world units.
+  // world: drawn in code by world-art.js (people, monsters, pickups, the harbor); their emoji
+  // stay only as the text form for buttons, banners and the HUD. The rest are emoji or shapes
+  // until they are drawn too; new art replaces an entry here and nothing else.
+  const World = window.WorldArt || null;
   const ART = {
-    pioneer: { emoji: '🛡️' }, lookout: { emoji: '🏹' }, stargazer: { emoji: '🔭' }, lamplighter: { emoji: '🏮' },
+    pioneer: { emoji: '🛡️', world: true }, lookout: { emoji: '🏹', world: true },
+    stargazer: { emoji: '🔭', world: true }, lamplighter: { emoji: '🏮', world: true },
     slash: { emoji: '🗡️' }, arrow: { emoji: '🎯' }, star: { emoji: '🌠' }, lamp: { emoji: '🔆' },
     stew: { emoji: '🍲' }, tailwind: { emoji: '💨' }, courage: { emoji: '💪' }, lodestone: { emoji: '🧲' },
     heal: { emoji: '🩹' }, vacuum: { emoji: '✨' }, bomb: { emoji: '💥' }, legend: { emoji: '🌟' }, heal30: { emoji: '🩹' },
-    snakelet: { emoji: '🐍', size: 28 }, lacedragon: { emoji: '🦎', size: 32 }, flyfish: { emoji: '🐟', size: 30 },
-    crab: { emoji: '🦀', size: 40 }, serpent: { emoji: '🐉', size: 78 }, islandfish: { emoji: '🐋', size: 184 },
-    light: { glyph: '✦', draw: drawLight }, crate: { emoji: '📦', size: 34 }, dawn: { emoji: '🌅' },
-    ship: { emoji: '⛵', size: 96 }, board: { draw: drawBoardPost }, lighthouse: { draw: drawLighthouse },
+    snakelet: { emoji: '🐍', world: true }, lacedragon: { emoji: '🦎', world: true }, flyfish: { emoji: '🐟', world: true },
+    crab: { emoji: '🦀', world: true }, serpent: { emoji: '🐉', world: true }, islandfish: { emoji: '🐋', world: true },
+    light: { glyph: '✦', world: true }, crate: { emoji: '📦', world: true }, dawn: { emoji: '🌅' },
+    ship: { emoji: '⛵', world: true }, board: { world: true }, lighthouse: { world: true },
     'slot.power': { emoji: '⚔️' }, 'slot.area': { emoji: '⭕' }, 'slot.speed': { emoji: '⏩' },
     'slot.hp': { emoji: '🧥' }, 'slot.move': { emoji: '👟' }, 'slot.pickup': { emoji: '🕸️' },
     // A level-up card says what kind it is by shape (new, upgrade, boost, heal), not by words,
@@ -131,12 +134,26 @@
   function slotIcon(job, slot) {
     return icon('slot.' + job + '.' + slot) || icon('slot.' + slot);
   }
-  /** Draw a code's picture centred at (x, y) in the current transform. */
-  function drawArt(code, x, y, size, flash, extra) {
+  /**
+   * Draw a code's picture at (x, y) in the current transform. A world picture stands there (the
+   * point is the middle of its body) at its own size; o is passed on to it (t, phase, facing,
+   * anim, at, tier, size, me: see world-art.js). The rest are emoji, centred, size units across.
+   */
+  function drawArt(code, x, y, size, flash, o) {
     const a = ART[code];
     if (!a) return;
-    if (a.draw) a.draw(x, y, size || a.size, extra);
-    else drawSprite(sprite(a.emoji, size || a.size || 32, flash), x, y);
+    if (a.world && World) {
+      o = o || {};
+      o.flash = !!flash;
+      if (reduceMotion) o.still = true;
+      World.draw(ctx, code, x, y, o);
+    } else if (a.emoji || a.glyph) {
+      drawSprite(sprite(a.emoji || a.glyph, size || 32, flash), x, y);
+    }
+  }
+  /** Where a world picture's top is, above the point it stands on (world units, negative). */
+  function artTop(code) {
+    return World && ART[code] && ART[code].world ? World.box(code).y0 : -24;
   }
   const UI_FONT = getComputedStyle(document.documentElement).getPropertyValue('--font') || 'sans-serif';
   const EMOJI_FONT = '"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
@@ -158,7 +175,12 @@
   let dpr = 1, VW = 0, VH = 0;
   let sprRes = 1;          // device pixels per world unit for the sprites drawn now (the plaza zooms)
   const spriteCache = new Map();
-  let sandTiles = [];
+
+  /** Device pixels per world unit for what is drawn next; world pictures are kept per resolution. */
+  function setSprRes(r) {
+    sprRes = r;
+    if (World) World.setRes(r);
+  }
 
   function resize() {
     dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -168,9 +190,10 @@
     canvas.height = Math.round(VH * dpr);
     canvas.style.width = VW + 'px';
     canvas.style.height = VH + 'px';
-    sprRes = dpr;
     spriteCache.clear();
-    sandTiles = makeSandTiles();
+    if (World) World.reset(); // drawn again at the new size when next needed
+    setSprRes(dpr);
+    warmed = false;
     if (state) { state.view.w = VW; state.view.h = VH; }
     if (lobby) Lobby.refit(lobby, VW, VH);
   }
@@ -223,139 +246,28 @@
     g.closePath();
   }
 
-  /** Night sand: a few tiles of pebbles and foam, drawn once per screen size. */
-  function makeSandTiles() {
-    const out = [];
-    for (let v = 0; v < 4; v++) {
-      const T = TILE;
-      const c = document.createElement('canvas');
-      c.width = Math.ceil(T * dpr);
-      c.height = Math.ceil(T * dpr);
-      const g = c.getContext('2d');
-      g.scale(dpr, dpr);
-      let h = 0x9e3779b9 ^ (v * 0x85ebca6b);
-      const rnd = () => {
-        h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d);
-        h = Math.imul(h ^ (h >>> 12), 0x297a2d39);
-        return ((h ^= h >>> 15) >>> 0) / 4294967296;
-      };
-      for (let i = 0; i < 26; i++) {
-        g.beginPath();
-        g.ellipse(rnd() * T, rnd() * T, 1.5 + rnd() * 3, 1 + rnd() * 2, rnd() * 3, 0, Math.PI * 2);
-        g.fillStyle = 'rgba(214,196,160,' + (0.05 + rnd() * 0.06).toFixed(3) + ')';
-        g.fill();
-      }
-      if (v % 2 === 0) {
-        const y = 60 + rnd() * (T - 120), x0 = 30 + rnd() * 60, w = 120 + rnd() * 100;
-        g.beginPath();
-        g.moveTo(x0, y);
-        g.bezierCurveTo(x0 + w * 0.3, y - 14, x0 + w * 0.7, y + 14, x0 + w, y);
-        g.strokeStyle = 'rgba(200,225,255,0.07)';
-        g.lineWidth = 3;
-        g.stroke();
-      }
-      out.push(c);
+  /**
+   * The first night's beach behind everything, for the world rectangle (x0, y0, w, h): sand with
+   * fog lying low, and now and then the lighthouse's light sweeping past (tm: the run's seconds).
+   */
+  function drawBeach(x0, y0, w, h, tm) {
+    if (!World) {
+      ctx.fillStyle = '#2b2d36';
+      ctx.fillRect(x0, y0, w, h);
+      return;
     }
-    return out;
+    World.ground(ctx, x0, y0, w, h, { fog: 0.75 });
+    if (!reduceMotion && !plain) World.beam(ctx, x0, y0, w, h, tm + 2);
   }
 
-  const TILE = 280;
-  function hash2(i, j) {
-    let h = Math.imul(i, 374761393) ^ Math.imul(j, 668265263);
-    h = Math.imul(h ^ (h >>> 13), 1274126177);
-    return (h ^ (h >>> 16)) >>> 0;
-  }
-  /** The beach behind everything, for the world rectangle (camX, camY, w, h). */
-  function drawBeach(camX, camY, w, h) {
-    ctx.fillStyle = '#1a1c2c';
-    ctx.fillRect(camX, camY, w, h);
-    const i0 = Math.floor(camX / TILE), i1 = Math.floor((camX + w) / TILE);
-    const j0 = Math.floor(camY / TILE), j1 = Math.floor((camY + h) / TILE);
-    for (let j = j0; j <= j1; j++) {
-      for (let i = i0; i <= i1; i++) ctx.drawImage(sandTiles[hash2(i, j) & 3], i * TILE, j * TILE, TILE, TILE);
-    }
-  }
-
-  // Pictures drawn in code rather than from an emoji (their ART entries point here).
-
-  /** A glimmer: a soft dot of light, bigger for bigger values (size: 0, 1 or 2). */
-  function drawLight(x, y, size) {
-    const tier = size || 0, r = tier === 2 ? 11 : tier === 1 ? 8 : 6;
-    const glow = ctx.createRadialGradient(x, y, 0, x, y, r * 2.2);
-    glow.addColorStop(0, 'rgba(255,248,220,0.95)');
-    glow.addColorStop(0.35, 'rgba(255,214,120,0.75)');
-    glow.addColorStop(1, 'rgba(255,214,120,0)');
-    ctx.beginPath();
-    ctx.arc(x, y, r * 2.2, 0, Math.PI * 2);
-    ctx.fillStyle = glow;
-    ctx.fill();
-  }
-
-  /** The guild notice board: a plank on two posts (the notice itself is a label). */
-  function drawBoardPost(x, y) {
-    ctx.fillStyle = '#5a4630';
-    ctx.fillRect(x - 40, y + 8, 7, 56);
-    ctx.fillRect(x + 33, y + 8, 7, 56);
-    roundRect(ctx, x - 52, y - 30, 104, 48, 4);
-    ctx.fillStyle = '#6b5236';
-    ctx.fill();
-    ctx.strokeStyle = '#3d2e1e';
-    ctx.lineWidth = 2;
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.ellipse(x, y + 64, 50, 6, 0, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(0,0,0,0.35)';
-    ctx.fill();
-  }
-
-  /** The lighthouse: a striped tower whose beam sweeps slowly (tm: seconds, 0 when motion is reduced). */
-  function drawLighthouse(x, y, size, tm) {
-    const top = y - 92;
-    const beam = (tm || 0) * 0.8;
-    ctx.save();
-    ctx.translate(x, top);
-    ctx.rotate(Math.sin(beam) * 0.9);
-    const g = ctx.createLinearGradient(0, 0, 220, 0);
-    g.addColorStop(0, 'rgba(255,236,170,0.32)');
-    g.addColorStop(1, 'rgba(255,236,170,0)');
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.lineTo(220, -34);
-    ctx.lineTo(220, 34);
-    ctx.closePath();
-    ctx.fillStyle = g;
-    ctx.fill();
-    ctx.restore();
-    ctx.beginPath();
-    ctx.moveTo(x - 24, y + 40);
-    ctx.lineTo(x - 14, top + 10);
-    ctx.lineTo(x + 14, top + 10);
-    ctx.lineTo(x + 24, y + 40);
-    ctx.closePath();
-    ctx.fillStyle = '#d9d4c8';
-    ctx.fill();
-    ctx.save();
-    ctx.clip();
-    ctx.fillStyle = '#3b4a6b';
-    for (let k = 0; k < 3; k++) ctx.fillRect(x - 30, top + 30 + k * 36, 60, 16);
-    ctx.restore();
-    roundRect(ctx, x - 18, top - 12, 36, 24, 5);
-    ctx.fillStyle = '#ffe9a8';
-    ctx.fill();
-    ctx.strokeStyle = '#3b4a6b';
-    ctx.lineWidth = 3;
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(x - 22, top - 12);
-    ctx.lineTo(x, top - 30);
-    ctx.lineTo(x + 22, top - 12);
-    ctx.closePath();
-    ctx.fillStyle = '#3b4a6b';
-    ctx.fill();
-    ctx.beginPath();
-    ctx.ellipse(x, y + 42, 34, 8, 0, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(0,0,0,0.35)';
-    ctx.fill();
+  // A machine that cannot keep up gets a plainer night for the rest of the visit: no sweeping light
+  // and no dark edges, the two layers that cover the whole screen. The sign is most frames of a run
+  // arriving later than 40 a second would.
+  let plain = false, lateFrames = 0;
+  function noteFrameTime(realDt) {
+    if (plain) return;
+    lateFrames = realDt > 0.025 ? lateFrames + 1 : Math.max(0, lateFrames - 1);
+    if (lateFrames > 120) plain = true;
   }
 
   // ------------------------------------------------------------ state
@@ -386,8 +298,14 @@
   let lastBadCode = '';
 
   // UI-only effects. These use Math.random: looks only, never game results.
-  let dmgNums = [], booms = [], slashes = [], trails = [], heals = [];
+  let dmgNums = [], booms = [], slashes = [], trails = [], heals = [], puffs = [];
   let shakeT = 0, hurtT = 0, bombT = 0, bannerT = 0, healT = 0;
+  const LIFE = { slash: 0.22, puff: 0.4 }; // seconds a cut and a monster's last ink flecks last
+  let pose = null;                 // how your job moves in a run (jobPose)
+  let avatarFace = 1;              // which way you face in the plaza: right 1, left -1
+  let warmed = false;              // the run's pictures, drawn ahead while you stand in the plaza
+  const lightSeen = new WeakMap(); // glimmer: { ph, born } for its own shimmer and how it pops in
+  const mobFace = new WeakMap();   // monster: the side it faces, kept until it clearly turns
 
   // ------------------------------------------------------------ the plaza (lobby)
 
@@ -411,6 +329,7 @@
     if (id === selectedHero || !Core.HEROES.some((h) => h.id === id)) return;
     selectedHero = id;
     storageSet(HERO_KEY, id);
+    warmed = false;
     if (lobby) {
       lobby.me.heroId = id;
       if (!reduceMotion) lobbyFx.push({ x: lobby.me.x, y: lobby.me.y, age: 0 });
@@ -514,13 +433,13 @@
     const v = lobbyView(), s = v.scale, tm = reduceMotion ? 0 : nowSec;
     const ui = clamp(s, 0.85, 1.35); // labels grow and shrink with the plaza, within reason
     const spots = lobby.plaza.spots;
+    warmRun();
     ctx.setTransform(dpr * s, 0, 0, dpr * s, dpr * (VW / 2 - v.cx * s), dpr * (VH / 2 - v.cy * s));
-    sprRes = dpr * s;
+    setSprRes(dpr * s);
     drawPlaza(lobby.plaza, tm);
     for (const sp of spots) {
       if (sp.kind === 'ship') drawDock(sp, tm);
-      else if (sp.kind === 'lighthouse') drawArt('lighthouse', sp.x, sp.y, 0, false, tm);
-      else if (sp.kind === 'board') drawArt('board', sp.x, sp.y);
+      else if (sp.kind === 'lighthouse' || sp.kind === 'board') drawArt(sp.kind, sp.x, sp.y, 0, false, { t: tm, size: PLAZA_SIZE[sp.kind] });
     }
     // Jobs and me back to front, so whoever is lower on screen stands in front.
     const figures = spots.filter((sp) => sp.kind === 'hero').map((sp) => ({ y: sp.y, spot: sp }));
@@ -531,7 +450,7 @@
       else drawAvatar(lobby.me, tm);
     }
     drawLobbyFx();
-    sprRes = dpr;
+    setSprRes(dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     labelHits = [];
     drawnBoxes = [];
@@ -577,6 +496,18 @@
     ctx.fillRect(pl.x0, pl.y0, pl.w, pl.h);
   }
 
+  // The plaza's things keep the layout's room: the ship stays under its label, so it is drawn
+  // smaller than at sea. Missing ones are drawn at their own size.
+  const PLAZA_SIZE = { ship: 64, board: 110 };
+
+  /** While you stand in the plaza, draw the next run's pictures ahead, a few ms a frame. */
+  function warmRun() {
+    if (!World || warmed === true) return;
+    World.setRes(dpr); // a run draws at the screen's own resolution
+    const codes = warmed ? null : [selectedHero].concat(World.MONSTERS, ['light', 'crate']);
+    warmed = World.warm(codes, 4) ? true : 'busy';
+  }
+
   /** The ship at the quay: walk aboard to set sail. */
   function drawDock(sp, tm) {
     const x = sp.x, y = sp.y;
@@ -589,15 +520,18 @@
     ctx.strokeStyle = 'rgba(200,222,255,0.6)';
     ctx.stroke();
     ctx.setLineDash([]);
-    drawArt('ship', x, y - 18 + Math.sin(tm * 1.6) * 3);
+    drawArt('ship', x, y - 8, 96, false, { t: tm, size: PLAZA_SIZE.ship });
   }
 
-  /** A job with its starting attack circling it. */
-  function drawFigure(heroId, x, y, tm, phase) {
-    drawArt(heroId, x, y, 44);
-    const hero = Core.HEROES.find((h) => h.id === heroId);
-    const a = tm * 1.8 + phase;
-    drawArt(hero.weapon, x + Math.cos(a) * 30, y + 6 + Math.sin(a) * 12, 18);
+  /** A job on its stand: it looks into the plaza and every few seconds shows its attack. */
+  function drawStandingJob(sp, tm) {
+    const o = { t: tm, phase: (Math.abs(sp.x) * 0.013 + sp.y * 0.007) % 1, facing: sp.x > 0 ? -1 : 1 };
+    const A = World && World.frames(sp.hero, 'attack');
+    if (A && tm > 0) {
+      const k = (tm + sp.x * 0.37 + 1000) % 4; // once every 4 s, each job at its own time
+      if (k < A.frames / A.fps) { o.anim = 'attack'; o.at = k; }
+    }
+    drawArt(sp.hero, sp.x, sp.y - 6, 44, false, o);
   }
 
   function drawPedestal(sp, tm) {
@@ -611,16 +545,13 @@
     if (mine) ctx.setLineDash([6, 6]);
     ctx.stroke();
     ctx.setLineDash([]);
-    if (!mine) drawFigure(sp.hero, sp.x, sp.y - 6, tm, sp.x * 0.02);
+    if (!mine) drawStandingJob(sp, tm);
   }
 
+  /** You in the plaza: walking or standing, facing left or right (up and down keep the last one). */
   function drawAvatar(a, tm) {
-    ctx.beginPath();
-    ctx.ellipse(a.x, a.y + 18, 18, 7, 0, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(0,0,0,0.4)';
-    ctx.fill();
-    const bob = a.moving ? -Math.abs(Math.sin(tm * 12)) * 4 : 0;
-    drawFigure(a.heroId, a.x, a.y + bob, tm, 0);
+    if (a.moving && Math.abs(a.faceX) > 0.3) avatarFace = a.faceX > 0 ? 1 : -1;
+    drawArt(a.heroId, a.x, a.y, 44, false, { anim: a.moving ? 'walk' : 'idle', t: tm, facing: avatarFace, me: true });
   }
 
   function drawLobbyFx() {
@@ -741,7 +672,8 @@
     acc = 0;
     shownSeq = -1;
     endShown = false;
-    dmgNums = []; booms = []; slashes = []; trails = []; heals = [];
+    dmgNums = []; booms = []; slashes = []; trails = []; heals = []; puffs = [];
+    pose = newPose();
     shakeT = hurtT = bombT = bannerT = healT = 0;
     slotSig = '';
     hudCache = {};
@@ -772,6 +704,7 @@
     let simDt = 0;
     try {
       if (state && state.phase === 'play' && !paused) {
+        noteFrameTime(realDt);
         acc += realDt;
         let steps = 0;
         while (acc >= DT && steps < 5) {
@@ -843,7 +776,14 @@
         case 'dmg':
           if (dmgNums.length < 140) dmgNums.push({ x: e.x + (Math.random() - 0.5) * 12, y: e.y, v: e.v, age: 0 });
           break;
-        case 'hurt': shakeT = 0.28; hurtT = 0.3; break;
+        case 'hurt':
+          shakeT = 0.28;
+          hurtT = 0.3;
+          if (pose) pose.hurtAt = state.time;
+          break;
+        case 'kill':
+          if (puffs.length < 60) puffs.push({ x: e.x, y: e.y, r: (Core.ENEMY_TYPES[e.type] || { r: 14 }).r * 1.7, age: 0 });
+          break;
         case 'boom': booms.push({ x: e.x, y: e.y, r: e.r, age: 0 }); break;
         case 'slash': slashes.push({ a: e.a, arc: e.arc, r: e.r, age: 0 }); break;
         case 'trail': if (trails.length < 80) trails.push({ x0: e.x0, y0: e.y0, x1: e.x1, y1: e.y1, age: 0 }); break;
@@ -874,7 +814,8 @@
     };
     age(dmgNums, 0.6);
     age(booms, 0.35);
-    age(slashes, 0.18);
+    age(slashes, LIFE.slash);
+    age(puffs, LIFE.puff);
     age(trails, 0.25);
     age(heals, 0.7);
     healT = Math.max(0, healT - dt);
@@ -890,14 +831,17 @@
   // ------------------------------------------------------------ rendering
 
   function render(nowSec) {
+    if (World) World.tick(6); // at most 6 ms a frame on pictures not drawn yet
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.fillStyle = '#0c0f1d';
-    ctx.fillRect(0, 0, VW, VH);
+    if (!state || !World) { // a run's beach covers the whole screen by itself
+      ctx.fillStyle = '#0c0f1d';
+      ctx.fillRect(0, 0, VW, VH);
+    }
     if (!state) {
       if (lobby) renderLobby(nowSec);
       return;
     }
-    const p = state.player;
+    const p = state.player, tm = state.time; // the world moves with the run and stops when it stops
     let sx = 0, sy = 0;
     if (shakeT > 0) {
       const a = 7 * (shakeT / 0.28);
@@ -905,18 +849,20 @@
       sy = (Math.random() * 2 - 1) * a;
     }
     const camX = p.x - VW / 2 + sx, camY = p.y - VH / 2 + sy;
-    ctx.translate(-camX, -camY);
-    drawBeach(camX, camY, VW, VH);
+    // whole device pixels, so the sand stays sharp while you walk
+    ctx.setTransform(dpr, 0, 0, dpr, Math.round(-camX * dpr), Math.round(-camY * dpr));
+    drawBeach(camX, camY, VW, VH, tm);
     const v = { x0: camX - 140, y0: camY - 140, x1: camX + VW + 140, y1: camY + VH + 140 };
-    drawGems(v);
-    drawChests(nowSec);
     drawStarMarks();
     drawPulses();
-    drawEnemies(v);
+    drawGems(v, tm);
+    drawChests(nowSec, tm);
+    drawEnemies(v, tm);
+    drawPuffs();
     drawShots(v);
     drawTrails();
     drawArrows();
-    drawPlayer(nowSec);
+    drawPlayer(nowSec, tm); // after the monsters, so you are never lost under them
     drawSlashes();
     drawFallingStars();
     drawBooms();
@@ -924,6 +870,7 @@
     drawDamageNumbers();
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (World && !plain) World.night(ctx, VW, VH);
     if (bombT > 0) {
       ctx.fillStyle = 'rgba(255,255,255,' + ((bombT / 0.45) * 0.55).toFixed(3) + ')';
       ctx.fillRect(0, 0, VW, VH);
@@ -953,16 +900,30 @@
     ctx.fill();
   }
 
-  function drawGems(v) {
+  function drawGems(v, tm) {
     const gems = state.gems;
     ctx.font = 'bold 11px ' + UI_FONT;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     for (let i = 0; i < gems.length; i++) {
       const g = gems[i];
+      let seen = lightSeen.get(g);
+      if (!seen) {
+        seen = { ph: (i * 0.618 + tm * 0.37) % 1, born: tm };
+        lightSeen.set(g, seen);
+      }
       if (g.x < v.x0 || g.x > v.x1 || g.y < v.y0 || g.y > v.y1) continue;
       const tier = g.v >= 10 ? 2 : g.v >= 3 ? 1 : 0;
-      drawArt('light', g.x, g.y, tier);
+      const pop = reduceMotion ? 1 : Math.min(1, (tm - seen.born) / 0.18); // pops in where it falls
+      if (pop < 1) {
+        ctx.save();
+        ctx.translate(g.x, g.y);
+        ctx.scale(0.4 + 0.6 * pop, 0.4 + 0.6 * pop);
+        drawArt('light', 0, 0, 16, false, { tier: tier, t: tm, phase: seen.ph });
+        ctx.restore();
+      } else {
+        drawArt('light', g.x, g.y, 16, false, { tier: tier, t: tm, phase: seen.ph });
+      }
       if (tier > 0) {
         ctx.lineWidth = 3;
         ctx.strokeStyle = 'rgba(0,0,0,0.75)';
@@ -973,9 +934,8 @@
     }
   }
 
-  function drawChests(nowSec) {
+  function drawChests(nowSec, tm) {
     for (const c of state.chests) {
-      const bob = Math.sin(nowSec * 4 + c.id) * 3;
       ctx.beginPath();
       ctx.arc(c.x, c.y, 26 + Math.sin(nowSec * 6) * 3, 0, Math.PI * 2);
       ctx.strokeStyle = 'rgba(255,209,102,0.7)';
@@ -983,44 +943,54 @@
       ctx.setLineDash([6, 5]);
       ctx.stroke();
       ctx.setLineDash([]);
-      drawArt('crate', c.x, c.y + bob);
+      drawArt('crate', c.x, c.y, 34, false, { t: tm, phase: (c.id * 0.37) % 1 });
     }
   }
 
-  /** The lantern's light: a warm ring going out from you, lighting the sand inside it. */
+  /** The lantern's light: a warm ring going out from you, as far as it reaches. */
   function drawPulses() {
+    if (!World) return;
     const p = state.player;
     const life = Core.WEAPONS.lamp.expand + 0.25;
-    for (const pu of state.pulses) {
-      const a = Math.max(0, 1 - pu.age / life), r = Math.max(1, pu.r);
-      const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, r);
-      g.addColorStop(0, 'rgba(255,214,120,0)');
-      g.addColorStop(1, 'rgba(255,214,120,' + (a * 0.18).toFixed(3) + ')');
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
-      ctx.fillStyle = g;
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(255,200,90,' + (a * 0.85).toFixed(3) + ')';
-      ctx.lineWidth = 7;
-      ctx.stroke();
-      ctx.strokeStyle = 'rgba(255,246,210,' + (a * 0.7).toFixed(3) + ')';
-      ctx.lineWidth = 2;
-      ctx.stroke();
-    }
+    for (const pu of state.pulses) World.fx.ring(ctx, p.x, p.y, Math.max(1, pu.r), Math.min(1, pu.age / life));
   }
 
-  function drawEnemies(v) {
-    const es = state.enemies;
+  /** Monsters back to front (whoever is lower stands in front), each facing you. */
+  function drawEnemies(v, tm) {
+    const es = state.enemies, px = state.player.x, list = shownMobs;
+    list.length = 0;
     for (let i = 0; i < es.length; i++) {
       const e = es[i];
-      if (e.dead || e.x < v.x0 || e.x > v.x1 || e.y < v.y0 || e.y > v.y1) continue;
-      const size = ART[e.type].size;
-      if (e.big) drawBigDecor(e, size);
-      drawArt(e.type, e.x, e.y, size, e.flash > 0);
+      if (!e.dead && e.x >= v.x0 && e.x <= v.x1 && e.y >= v.y0 && e.y <= v.y1) list.push(e);
     }
+    list.sort(byY);
+    for (let i = 0; i < list.length; i++) {
+      const e = list[i];
+      if (e.big) drawBigDecor(e);
+      drawArt(e.type, e.x, e.y, 40, e.flash > 0, { t: tm, phase: (e.id * 0.618) % 1, facing: faceOf(e, px) });
+    }
+    list.length = 0;
+  }
+  const shownMobs = [];
+  const byY = (a, b) => a.y - b.y;
+  /** A monster faces you, and turns only once you are clearly on its other side. */
+  function faceOf(e, px) {
+    const dx = px - e.x;
+    let f = mobFace.get(e);
+    if (f === undefined || (dx > 8 && f < 0) || (dx < -8 && f > 0)) {
+      f = dx >= 0 ? 1 : -1;
+      mobFace.set(e, f);
+    }
+    return f;
   }
 
-  function drawBigDecor(e, size) {
+  /** Monsters coming apart where they fell: the print breaks into ink flecks. */
+  function drawPuffs() {
+    if (!World) return;
+    for (const f of puffs) World.fx.puff(ctx, f.x, f.y, f.r, f.age / LIFE.puff);
+  }
+
+  function drawBigDecor(e) {
     ctx.beginPath();
     ctx.arc(e.x, e.y, e.r + 8, 0, Math.PI * 2);
     ctx.strokeStyle = e.boss ? 'rgba(200,150,255,0.8)' : 'rgba(255,209,102,0.8)';
@@ -1028,14 +998,13 @@
     ctx.setLineDash(e.boss ? [14, 8] : [8, 6]);
     ctx.stroke();
     ctx.setLineDash([]);
-    // No name over it: the banner said it once when it came.
-    const top = e.y - size / 2 - 18;
+    // No name over it: the banner said it once when it came. Its health sits just over its head.
     if (e.elite) {
-      const w = 70, f = Math.max(0, e.hp / e.maxHp);
+      const w = 70, f = Math.max(0, e.hp / e.maxHp), y = e.y + artTop(e.type) - 2;
       ctx.fillStyle = 'rgba(0,0,0,0.6)';
-      ctx.fillRect(e.x - w / 2, top + 10, w, 6);
+      ctx.fillRect(e.x - w / 2, y, w, 6);
       ctx.fillStyle = '#ffd166';
-      ctx.fillRect(e.x - w / 2, top + 10, w * f, 6);
+      ctx.fillRect(e.x - w / 2, y, w * f, 6);
     }
   }
 
@@ -1052,26 +1021,12 @@
     }
   }
 
-  /** Arrows in flight: a shaft with a head, pointing where it flies. */
+  /** Arrows in flight, pointing where they fly, with a short dashed line behind each. */
   function drawArrows() {
-    ctx.lineCap = 'round';
+    if (!World) return;
     for (const ar of state.arrows) {
-      const sp = Math.hypot(ar.vx, ar.vy) || 1, ux = ar.vx / sp, uy = ar.vy / sp;
-      ctx.beginPath();
-      ctx.moveTo(ar.x - ux * 22, ar.y - uy * 22);
-      ctx.lineTo(ar.x, ar.y);
-      ctx.strokeStyle = '#e9dcc0';
-      ctx.lineWidth = 3;
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(ar.x + ux * 6, ar.y + uy * 6);
-      ctx.lineTo(ar.x - ux * 4 - uy * 5, ar.y - uy * 4 + ux * 5);
-      ctx.lineTo(ar.x - ux * 4 + uy * 5, ar.y - uy * 4 - ux * 5);
-      ctx.closePath();
-      ctx.fillStyle = '#ffffff';
-      ctx.fill();
+      World.fx.arrow(ctx, ar.x, ar.y, Math.atan2(ar.vy, ar.vx), Math.min(90, Math.hypot(ar.x - ar.sx, ar.y - ar.sy)));
     }
-    ctx.lineCap = 'butt';
   }
 
   /** The dashed line an arrow leaves behind, fading fast. */
@@ -1088,33 +1043,21 @@
     ctx.setLineDash([]);
   }
 
-  /** Where a star will fall: a circle that fills in until it lands. */
+  /** Where a star will fall: a turning dashed circle that fills in until it lands. */
   function drawStarMarks() {
+    if (!World) return;
     const fall = Core.WEAPONS.star.fall;
-    for (const s of state.stars) {
-      const k = 1 - Math.max(0, s.t) / fall;
-      ctx.beginPath();
-      ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(160,190,255,' + (0.08 + 0.17 * k).toFixed(3) + ')';
-      ctx.fill();
-      ctx.setLineDash([8, 6]);
-      ctx.lineWidth = 2;
-      ctx.strokeStyle = 'rgba(200,220,255,0.75)';
-      ctx.stroke();
-      ctx.setLineDash([]);
-    }
+    for (const s of state.stars) World.fx.mark(ctx, s.x, s.y, s.r, 1 - Math.max(0, s.t) / fall);
   }
 
-  /** The stars themselves, dropping onto their circles. */
+  /** The stars themselves, dropping onto their circles at the last moment. */
   function drawFallingStars() {
-    const fall = Core.WEAPONS.star.fall;
-    for (const s of state.stars) {
-      const k = Math.max(0, s.t) / fall;
-      drawArt('star', s.x + k * 60, s.y - k * 170, 30);
-    }
+    if (!World) return;
+    const drop = Math.min(0.32, Core.WEAPONS.star.fall);
+    for (const s of state.stars) if (s.t <= drop) World.fx.star(ctx, s.x, s.y, 1 - Math.max(0, s.t) / drop, 13);
   }
 
-  function drawPlayer(nowSec) {
+  function drawPlayer(nowSec, tm) {
     const p = state.player;
     const pr = Core.pickupRadius(state);
     ctx.beginPath();
@@ -1124,10 +1067,6 @@
     ctx.setLineDash([4, 8]);
     ctx.stroke();
     ctx.setLineDash([]);
-    ctx.beginPath();
-    ctx.ellipse(p.x, p.y + 18, 18, 7, 0, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(0,0,0,0.35)';
-    ctx.fill();
     if (healT > 0) {
       const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, 46);
       g.addColorStop(0, 'rgba(255,240,190,' + (healT * 0.9).toFixed(3) + ')');
@@ -1139,52 +1078,80 @@
     }
     const blink = p.inv > 0 && Math.floor(nowSec * 14) % 2 === 0;
     ctx.globalAlpha = blink ? 0.35 : 1;
-    drawArt(state.hero.id, p.x, p.y, 44);
+    const ps = jobPose(tm);
+    drawArt(state.hero.id, p.x, p.y, 44, false, { anim: ps.anim, at: ps.at, t: tm, facing: ps.facing, me: true });
     ctx.globalAlpha = 1;
   }
 
-  /** The broadsword's arcs, around you toward where each cut went. */
+  // How your job moves in a run: walks or stands, faces where you go (left or right; up and down
+  // keep the last one), and swings with its own attack: the wind-up starts so that the swing
+  // lands when the attack does, and it turns to the monster it is about to hit.
+  const CD_OF = { slash: 'slashCd', arrow: 'arrowCd', star: 'starCd', lamp: 'lampCd' };
+  function newPose() {
+    return { face: 1, aim: 1, fireAt: -9, hurtAt: -9, prevCd: 9, full: false, winding: false };
+  }
+  function jobPose(tm) {
+    const p = state.player, P = pose || (pose = newPose()), id = state.hero.id, w = state.hero.weapon;
+    if (p.moving && Math.abs(p.faceX) > 0.3) P.face = p.faceX > 0 ? 1 : -1;
+    if (!World) return { anim: 'idle', at: 0, facing: P.face };
+    const A = World.frames(id, 'attack'), H = World.frames(id, 'hurt');
+    const hit = A.hit / A.fps, end = A.frames / A.fps;
+    const cd = state.ws[CD_OF[w]];
+    if (cd > P.prevCd + 0.25) {
+      // it went off: the timer starts a whole turn again (with nothing in reach it only waits a moment)
+      if (!P.winding) P.aim = w === 'lamp' ? P.face : nearestSide(P.face);
+      P.fireAt = tm;
+      P.full = true;
+      P.winding = false;
+    } else if (cd > P.prevCd + 0.02) {
+      P.full = false;
+      P.winding = false;
+    }
+    P.prevCd = cd;
+    if (tm - P.hurtAt < H.frames / H.fps) return { anim: 'hurt', at: tm - P.hurtAt, facing: P.face };
+    const since = tm - P.fireAt;
+    if (since >= 0 && since < end - hit) return { anim: 'attack', at: hit + since, facing: P.aim };
+    if (P.full && cd > 0 && cd <= hit) {
+      if (!P.winding) {
+        P.winding = true;
+        P.aim = w === 'lamp' ? P.face : nearestSide(P.face);
+      }
+      return { anim: 'attack', at: hit - cd, facing: P.aim };
+    }
+    P.winding = false;
+    return { anim: p.moving ? 'walk' : 'idle', at: 0, facing: P.face };
+  }
+  /** Which side the nearest monster is on (right 1, left -1); face when there is none. */
+  function nearestSide(face) {
+    const p = state.player, es = state.enemies;
+    let best = Infinity, side = face;
+    for (let i = 0; i < es.length; i++) {
+      const e = es[i];
+      if (e.dead) continue;
+      const dx = e.x - p.x, dy = e.y - p.y, d = dx * dx + dy * dy;
+      if (d < best) { best = d; side = dx >= 0 ? 1 : -1; }
+    }
+    return side;
+  }
+
+  /** The broadsword's cuts: a crescent around you toward each cut, as wide and as far as it reaches. */
   function drawSlashes() {
+    if (!World) return;
     const p = state.player;
-    for (const sl of slashes) {
-      const f = sl.age / 0.18;
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, sl.r * (0.7 + 0.3 * f), sl.a - sl.arc / 2, sl.a + sl.arc / 2);
-      ctx.strokeStyle = 'rgba(235,240,255,' + (0.85 * (1 - f)).toFixed(3) + ')';
-      ctx.lineWidth = 10 * (1 - f) + 2;
-      ctx.stroke();
-    }
+    for (const sl of slashes) World.fx.slash(ctx, p.x, p.y - 4, sl.a, sl.r * 0.9, sl.age / LIFE.slash, sl.arc);
   }
 
-  /** Healing in the light: plus signs rising from you. */
+  /** Healing in the light: plus marks rising from you. */
   function drawHeals() {
+    if (!World) return;
     const p = state.player;
-    ctx.font = '800 18px ' + UI_FONT;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.lineWidth = 3;
-    for (const h of heals) {
-      const f = h.age / 0.7;
-      ctx.globalAlpha = Math.max(0, 1 - f);
-      ctx.strokeStyle = 'rgba(0,0,0,0.7)';
-      ctx.strokeText('+', p.x + h.dx, p.y - 26 - 30 * f);
-      ctx.fillStyle = '#fff2c4';
-      ctx.fillText('+', p.x + h.dx, p.y - 26 - 30 * f);
-    }
-    ctx.globalAlpha = 1;
+    for (const h of heals) World.fx.heal(ctx, p.x + h.dx * 0.5, p.y - 30, h.age / 0.7);
   }
 
+  /** A star bursting, as wide as its blast. */
   function drawBooms() {
-    for (const b of booms) {
-      const f = b.age / 0.35;
-      ctx.beginPath();
-      ctx.arc(b.x, b.y, b.r * (0.45 + 0.55 * f), 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(255,180,70,' + (0.45 * (1 - f)).toFixed(3) + ')';
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(255,235,170,' + (0.8 * (1 - f)).toFixed(3) + ')';
-      ctx.lineWidth = 2;
-      ctx.stroke();
-    }
+    if (!World) return;
+    for (const b of booms) World.fx.boom(ctx, b.x, b.y, b.r, b.age / 0.35);
   }
 
   function drawDamageNumbers() {
@@ -2232,6 +2199,8 @@
       get save() { return save; },
       get boxes() { return drawnBoxes.slice(); }, // plaza labels drawn last frame, CSS pixels
       screenOf: (x, y) => (lobby && !state ? toScreen(lobbyView(), x, y) : null), // plaza world point to CSS pixels
+      get plain() { return plain; },
+      set plain(v) { plain = !!v; lateFrames = 0; }, // speed pages hold the full look on, or the plain one
       Core: Core, Fair: Fair, Lobby: Lobby, Skills: Skills, Save: Save,
     };
   }
