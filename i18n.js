@@ -235,7 +235,8 @@
     'info.skills4': '學滿 20 級以後，點數最多再存 10 點',
     'info.skills5': '退回免費，隨時能改',
     'info.skills6': '技能只讓英雄變強，不改任何機率',
-    'end.sp': '🌳 +{n}',
+    'end.sp': '技能點 +{n}',
+    'end.sp.one': '技能點 +{n}',
     'end.spOne': '（⏱ +{a}）',
     'end.spBoth': '（⏱ +{a}　👑 +{b}）',
 
@@ -500,7 +501,8 @@
     'info.skills4': 'After 20 levels, you can keep up to 10 more points',
     'info.skills5': 'Taking levels back is free, any time',
     'info.skills6': 'Skills only make your hero stronger; they never change any odds',
-    'end.sp': '🌳 +{n}',
+    'end.sp': '+{n} skill points',
+    'end.sp.one': '+{n} skill point',
     'end.spOne': '(⏱ +{a})',
     'end.spBoth': '(⏱ +{a}  👑 +{b})',
 

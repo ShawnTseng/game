@@ -1875,7 +1875,7 @@
     return { got: got, pts: pts };
   }
 
-  /** "🌳 +3 (⏱ +1  👑 +2)"; just "🌳 +n" when the bank cap took some; nothing when none came. */
+  /** "技能點 +3（⏱ +1　👑 +2）"; just "技能點 +n" when the bank cap took some; nothing when none came. */
   function renderSpLine() {
     const line = $('spLine');
     line.textContent = '';
