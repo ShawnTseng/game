@@ -18,8 +18,8 @@
   // characters, their levels and the save stay. The levels switch (Skills.LEVELS) is read by save.js.
   const SKILLS_ON = !!Skills.ON;
   // The opening (world-full.md): five pictures that play once when a character is made, before it
-  // steps into Fog Harbor; any key or a tap skips them. Off: a new character goes straight to Fog
-  // Harbor, as before (the pictures are in world-art.js, the one line is #openLine).
+  // steps into the town; any key or a tap skips them. Off: a new character goes straight to the
+  // town, as before (the pictures are in world-art.js, the one line is #openLine).
   const OPENING_ON = true;
   // The odds (owner, 12/6: a run is no place for an odds table). Off: a run shows no odds and no
   // draws, and a crate shows only its prize; every draw is still sealed before the run and checked
@@ -144,7 +144,7 @@
   // ------------------------------------------------------------ art
   // Every picture comes from this one table, by a fixed code: jobs, attacks, boosts, crate
   // prizes, monsters, pickups, the plaza, dawn, the skill slots and the level-up card marks.
-  // world: drawn in code by world-art.js (people, monsters, pickups, the harbor). On the page,
+  // world: drawn in code by world-art.js (people, monsters, pickups, the town). On the page,
   // world-art.js also draws every code it has a small picture for (pic below); the emoji and
   // glyphs stay as the text form, for copied text and the pictures' alt, and the card marks are
   // shapes. New art replaces an entry here and nothing else.
@@ -158,7 +158,7 @@
     snakelet: { emoji: '🐍', world: true }, lacedragon: { emoji: '🦎', world: true }, flyfish: { emoji: '🐟', world: true },
     crab: { emoji: '🦀', world: true }, serpent: { emoji: '🐉', world: true }, islandfish: { emoji: '🐋', world: true },
     light: { glyph: '✦', world: true }, crate: { emoji: '📦', world: true }, dawn: { emoji: '🌅' },
-    ship: { emoji: '⛵', world: true }, board: { world: true }, lighthouse: { world: true },
+    ship: { emoji: '⛵', world: true }, lighthouse: { world: true }, gate: { emoji: '🚪', world: true },
     'slot.power': { emoji: '⚔️' }, 'slot.area': { emoji: '⭕' }, 'slot.speed': { emoji: '⏩' },
     'slot.hp': { emoji: '🧥' }, 'slot.move': { emoji: '👟' }, 'slot.pickup': { emoji: '🕸️' },
     // A level-up card says what kind it is by shape (new, upgrade, boost, heal), not by words,
@@ -481,7 +481,7 @@
     else closePanels();
   }
 
-  // ⚙️: 選擇角色 only in Fog Harbor (the desk and the maker are where you choose); 語言 opens the two languages under it.
+  // ⚙️: 選擇角色 only in the town (the desk and the maker are where you choose); 語言 opens the two languages under it.
   function gearItems() {
     $('btnCharsOpen').classList.toggle('hidden', !lobby);
   }
@@ -517,7 +517,7 @@
     hide('askOv');
   }
 
-  /** Fog Harbor with the character chosen on the desk: only you stand here. */
+  /** The town with the character chosen on the desk: only you stand here. */
   function showLobby() {
     const c = curChar();
     if (!c) {
@@ -570,10 +570,10 @@
   }
 
   function actionable(s) {
-    return !!s && s.kind === 'ship';
+    return !!s && s.kind === 'gate';
   }
 
-  /** Walking into a spot or tapping it: the ship sets sail. */
+  /** Walking into a spot or tapping it: out through the gate, into the night. */
   function actOn(s) {
     if (state || !actionable(s)) return;
     startRun();
@@ -615,10 +615,7 @@
     ctx.setTransform(dpr * s, 0, 0, dpr * s, dpr * (VW / 2 - v.cx * s), dpr * (VH / 2 - v.cy * s));
     setSprRes(dpr * s);
     drawPlaza(lobby.plaza, tm);
-    for (const sp of spots) {
-      if (sp.kind === 'ship') drawDock(sp, tm);
-      else if (sp.kind === 'lighthouse' || sp.kind === 'board') drawArt(sp.kind, sp.x, sp.y, 0, false, { t: tm, size: PLAZA_SIZE[sp.kind] });
-    }
+    for (const sp of spots) if (sp.kind === 'gate') drawArt('gate', sp.x, sp.y, 96, false, { t: tm });
     drawAvatar(lobby.me, tm);
     setSprRes(dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -629,50 +626,29 @@
     if (stick) drawStick();
   }
 
-  /** Fog Harbor fills the screen: sea along the top, the quay's planks below, fog at the edges. No frame. */
+  /**
+   * The town fills the screen: the plaza's flagstones, and along the top, beyond the wall's foot
+   * (pl.wall), the fog with the road out through the gate's gap, the wall and a few houses. No frame.
+   */
   function drawPlaza(pl, tm) {
-    const ship = pl.spots.find((sp) => sp.kind === 'ship');
-    const shore = ship ? ship.y + 34 : pl.y0 + pl.h * 0.2;
+    const gate = pl.spots.find((sp) => sp.kind === 'gate');
     if (World) {
-      World.quay(ctx, pl.x0, shore, pl.w, pl.y1 - shore); // the quay's old planks, drawn once and laid like tiles
+      World.townFloor(ctx, pl.x0, pl.wall, pl.w, pl.y1 - pl.wall); // drawn once and laid like tiles
+      World.townWall(ctx, pl.x0, pl.x1, pl.y0, pl.wall, gate ? gate.x : 0, tm);
     } else {
-      ctx.fillStyle = '#232233';
-      ctx.fillRect(pl.x0, shore, pl.w, pl.y1 - shore);
-      ctx.strokeStyle = 'rgba(0,0,0,0.28)';
-      ctx.lineWidth = 2;
-      const P = 34;
-      for (let y = shore + P, row = 0; y < pl.y1; y += P, row++) {
-        ctx.beginPath(); ctx.moveTo(pl.x0, y); ctx.lineTo(pl.x1, y); ctx.stroke();
-        for (let x = pl.x0 + ((row * 97) % 170); x < pl.x1; x += 170) {
-          ctx.beginPath(); ctx.moveTo(x, y - P); ctx.lineTo(x, y); ctx.stroke();
-        }
-      }
+      ctx.fillStyle = '#3a3640';
+      ctx.fillRect(pl.x0, pl.wall, pl.w, pl.y1 - pl.wall);
+      ctx.fillStyle = '#1e2238';
+      ctx.fillRect(pl.x0, pl.y0, pl.w, pl.wall - 50 - pl.y0);
+      ctx.fillStyle = '#4a3a28';
+      ctx.fillRect(pl.x0, pl.wall - 50, pl.w, 50);
     }
-    ctx.fillStyle = '#10203d';
-    ctx.fillRect(pl.x0, pl.y0, pl.w, shore - pl.y0);
-    ctx.strokeStyle = 'rgba(170,205,255,0.12)';
-    ctx.lineWidth = 2;
-    for (let y = shore - 26, k = 0; y > pl.y0; y -= 30, k++) {
-      const off = ((tm * 14 + k * 53) % 120) - 120;
-      ctx.beginPath();
-      for (let x = pl.x0 + off; x < pl.x1 + 60; x += 60) {
-        ctx.moveTo(x, y);
-        ctx.quadraticCurveTo(x + 15, y - 5, x + 30, y);
-      }
-      ctx.stroke();
-    }
-    if (World) World.quayEdge(ctx, pl.x0, pl.x1, shore); // the beam along the water
-    else { ctx.fillStyle = '#4a3a28'; ctx.fillRect(pl.x0, shore - 4, pl.w, 8); }
-    const fog = ctx.createRadialGradient(0, shore * 0.3, Math.min(pl.w, pl.h) * 0.35, 0, shore * 0.3, Math.max(pl.w, pl.h) * 0.75);
+    const fog = ctx.createRadialGradient(0, pl.wall * 0.3, Math.min(pl.w, pl.h) * 0.35, 0, pl.wall * 0.3, Math.max(pl.w, pl.h) * 0.75);
     fog.addColorStop(0, 'rgba(200,210,230,0)');
     fog.addColorStop(1, 'rgba(200,210,230,0.12)');
     ctx.fillStyle = fog;
     ctx.fillRect(pl.x0, pl.y0, pl.w, pl.h);
   }
-
-  // The plaza's things keep the layout's room: the ship stays under its label, so it is drawn
-  // smaller than at sea. Missing ones are drawn at their own size.
-  const PLAZA_SIZE = { ship: 64, board: 110 };
 
   /** While you stand in the plaza, draw the next run's pictures ahead, a few ms a frame: the world's, then the page's. */
   function warmRun() {
@@ -697,22 +673,7 @@
       .filter((q) => PICS.has(q[0]));
   }
 
-  /** The ship at the quay: walk aboard to set sail. */
-  function drawDock(sp, tm) {
-    const x = sp.x, y = sp.y;
-    ctx.beginPath();
-    ctx.ellipse(x, y + 18, 58, 16, 0, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(120,170,255,0.18)';
-    ctx.fill();
-    ctx.setLineDash([8, 6]);
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = 'rgba(200,222,255,0.6)';
-    ctx.stroke();
-    ctx.setLineDash([]);
-    drawArt('ship', x, y - 8, 96, false, { t: tm, size: PLAZA_SIZE.ship });
-  }
-
-  // Top left in Fog Harbor, you: your head, name and level with how far to the next one, and how
+  // Top left in the town, you: your head, name and level with how far to the next one, and how
   // many skill points wait. It opens your skills.
   const meFigs = [{ cv: $('meFig'), kind: 'head', still: true, zoom: 1.5, drawn: '', src: () => curChar() || { job: lastJob, look: {} } }];
   let meSig = '';
@@ -764,57 +725,21 @@
     return box;
   }
 
+  // The gate's label floats over its arch: world units above the gate's foot, inside the layout's
+  // top (lobby.js CONTENT) on every screen.
+  const GATE_TAG = 138;
   function drawSpotLabel(v, sp, ui) {
     const hot = hoverId === sp.id || (sp.r > 0 && nearMe(sp));
     let p, box = null;
-    if (sp.kind === 'ship') {
-      p = toScreen(v, sp.x, sp.y - 102);
-      box = pill(t('lobby.ship'), p.x, p.y, {
+    if (sp.kind === 'gate') {
+      p = toScreen(v, sp.x, sp.y - GATE_TAG);
+      box = pill(t('lobby.go'), p.x, p.y, {
         size: 18 * ui, bold: true, padX: 18 * ui, padY: 8 * ui, fill: '#2f56c8',
         stroke: hot ? '#ffffff' : '#8fb3ff', lineWidth: hot ? 3 : 2, color: '#ffffff',
       }); // its key, like every key, is listed once in ⚙️ 快捷鍵 and nowhere on the plaza
-    } else if (sp.kind === 'board') {
-      p = toScreen(v, sp.x, sp.y - 6);
-      note(drawNotice(t('board.effect', { icon: picMark('light'), pct: Math.round(Core.EVENT.bonus * 100) }), p.x, p.y, ui), sp.id);
     }
     note(box, sp.id);
     if (box && sp.tap) labelHits.push({ spot: sp, box: box });
-  }
-
-  /** This week's guild notice, pinned to the board, its picture marks drawn as pictures. Returns its box. */
-  function drawNotice(text, x, y, ui) {
-    const f = Math.round(16 * ui), ps = Math.round(20 * ui);
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    ctx.font = '800 ' + f + 'px ' + UI_FONT;
-    const parts = String(text).split(PIC_MARK).map((s, i) => ({ s: s, pic: i % 2 === 1, w: i % 2 ? ps * 1.3 : ctx.measureText(s).width }));
-    const tw = parts.reduce((a, q) => a + q.w, 0);
-    const w = Math.ceil(tw + 24 * ui), h = Math.round(34 * ui);
-    ctx.fillStyle = '#efe3c4';
-    ctx.fillRect(x - w / 2, y - h / 2, w, h);
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = '#8a6d3b';
-    ctx.strokeRect(x - w / 2, y - h / 2, w, h);
-    ctx.beginPath();
-    ctx.arc(x, y - h / 2 + 4 * ui, 3 * ui, 0, Math.PI * 2);
-    ctx.fillStyle = '#8a6d3b';
-    ctx.fill();
-    ctx.fillStyle = '#2b2112';
-    let at = x - tw / 2;
-    for (const q of parts) {
-      if (q.pic) {
-        // a glimmer is light: it sits on a patch of night, as it does on the sand, or the paper swallows it
-        ctx.beginPath();
-        ctx.arc(at + q.w / 2, y, ps * 0.62, 0, Math.PI * 2);
-        ctx.fillStyle = '#262b40';
-        ctx.fill();
-        World.icon(ctx, q.s, at + q.w / 2, y, ps);
-        ctx.fillStyle = '#2b2112';
-      } else if (q.s) ctx.fillText(q.s, at, y + 1);
-      at += q.w;
-    }
-    ctx.textAlign = 'center';
-    return { x0: x - w / 2, y0: y - h / 2, x1: x + w / 2, y1: y + h / 2 };
   }
 
   /**
@@ -956,7 +881,7 @@
     });
   }
 
-  /** Step into Fog Harbor as this character. */
+  /** Step into the town as this character. */
   function enterChar(id) {
     curId = id;
     storageSet(CHAR_KEY, String(id));
@@ -1091,7 +1016,7 @@
   const OPENING_S = [3.2, 3.4, 4, 4.4, 4];
   const OPENING_STILL = [0.6, 0.45, 1, 0.7, 1];
 
-  /** The opening for a character just made; then Fog Harbor as it, as without the opening. */
+  /** The opening for a character just made; then the town as it, as without the opening. */
   function startOpening(id) {
     const c = Save.char(save, id);
     if (!c) {
@@ -1149,7 +1074,7 @@
   /**
    * The character pictures on the desk and in the maker (figs), each on its own small canvas: a
    * map's whole figure, the maker's stage (it stands, and every few seconds shows its attack), and
-   * the heads that show each look; in Fog Harbor, your head in the corner (meFigs). A canvas is
+   * the heads that show each look; in the town, your head in the corner (meFigs). A canvas is
    * drawn again only when what it shows changes.
    */
   function drawFigs(nowSec, list) {
@@ -2578,7 +2503,7 @@
     writeSave();
     showRestoreMsg(t('save.restored'), 'ok');
     // On the desk or in the maker, the desk under this panel shows the characters it brought back;
-    // in Fog Harbor, you stand there as the character it brought back (or the desk opens when closed).
+    // in the town, you stand there as the character it brought back (or the desk opens when closed).
     if ((menu === 'desk' || menu === 'create') && Save.known(save).length) {
       hideScreens();
       menu = 'desk';
@@ -2812,7 +2737,7 @@
         e.preventDefault();
         openPanel('skillsOv');
       }
-      return; // another character is chosen from ⚙️, after a question: no key leaves Fog Harbor
+      return; // another character is chosen from ⚙️, after a question: no key leaves the town
     }
     if (state.phase === 'play') {
       if (e.code === 'Escape' || e.code === 'KeyP') {

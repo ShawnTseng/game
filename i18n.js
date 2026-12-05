@@ -25,7 +25,7 @@
     'lang.zh': '中文',
     'lang.en': 'English',
 
-    'lobby.ship': '▶ 出發',
+    'lobby.go': '▶ 出發',
     'menu.skills': '技能',
     'lobby.hintTouch': '👆 拖曳',
     // ⚙️ 快捷鍵: every key in one place, as the key's own face and a word or two; no screen shows a key
@@ -84,7 +84,6 @@
     'seedWords': '燈塔,霧港,星盤,長弓,提燈,海霧,貝殼,羅盤,船錨,漂流木',
     'charNames': '阿帆,小霧,海生,阿浪,曉航,星禾,遠舟,雨晴',
 
-    'board.effect': '{icon} +{pct}%',
 
     'hud.hp': '♥ {hp} / {max}',
     'hud.hpLow': '△ ♥ {hp} / {max}',
@@ -252,7 +251,7 @@
     'lang.zh': '中文',
     'lang.en': 'English',
 
-    'lobby.ship': '▶ Start',
+    'lobby.go': '▶ Start',
     'menu.skills': 'Skills',
     'lobby.hintTouch': '👆 Drag',
     // ⚙️ Shortcuts: every key in one place, as the key's own face and a word or two; no screen shows a key
@@ -311,7 +310,6 @@
     'seedWords': 'lantern,driftwood,compass,anchor,seashell,harbor,starlight,longbow,tide,sail',
     'charNames': 'Wren,Skye,Rowan,Robin,Marin,Brook,Kit,Sol',
 
-    'board.effect': '{icon} +{pct}%',
 
     'hud.hp': '♥ {hp} / {max}',
     'hud.hpLow': '△ ♥ {hp} / {max}',

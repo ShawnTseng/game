@@ -7,8 +7,10 @@
  *             prints of old-map sea monsters, so dark printer's ink with pale cut lines; the
  *             elite and the boss peel white where the blank touched them, and look out in orange
  *   pickups   light (the XP a monster leaves; tier 0 to 2), crate (driftwood, from an elite)
- *   harbour   lighthouse board ship
- *   ground    the first night's beach, foggy sand: WorldArt.ground; the lobby's quay: quay, quayEdge
+ *   harbour   lighthouse ship (the opening's, and the pictures that end a night)
+ *   town      gate (the way out: an old stone arch in the wall), house, fence (the wall's stakes)
+ *   ground    the first night's beach, foggy sand: WorldArt.ground; the town's plaza: townFloor,
+ *             townWall; the opening's quay: quay, quayEdge
  *   effects   WorldArt.fx: the four jobs' attacks and the boss's shot (drawn live)
  *   small     every attack, boost, crate prize, skill slot, card number and job, the settings cog (WorldArt.ICONS), and the
  *             world codes, as stickers 14 to 46 CSS px square: WorldArt.icon, iconURL
@@ -43,7 +45,12 @@
  *   WorldArt.tick(ms)                   start of each screen frame: paint at most ms of new pictures,
  *                                       the rest show their resting frame until there is time
  *   WorldArt.fx.shot(ctx, x, y, a, r)   the boss's shot at (x, y) going at angle a, r its radius
- *   WorldArt.quay(ctx, x0, y0, w, h)    the lobby's planks under a world rectangle
+ *   WorldArt.townFloor(ctx, x0, y0, w, h) the plaza's flagstones under a world rectangle
+ *   WorldArt.townWall(ctx, x0, x1, top, foot, gateX, t) along the top of the plaza, from top down to
+ *                                       the wall's foot: the fog, the big shape in it, the road out
+ *                                       through the gate's gap, the wall's stakes and a few houses
+ *                                       (the gate itself is drawn after, as 'gate' at (gateX, foot))
+ *   WorldArt.quay(ctx, x0, y0, w, h)    the opening's quay planks under a world rectangle
  *   WorldArt.quayEdge(ctx, x0, x1, y)   the beam along the quay's edge where the water starts (y)
  *   WorldArt.icon(ctx, code, x, y, s)   a small picture centred on (x, y), s world units square
  *   WorldArt.iconURL(code, s, res)      the same as an image address for the page (img src); res is
@@ -292,7 +299,7 @@
   let CACHE_MAX = 64 * 1024 * 1024;
   let curRes = 1;
 
-  function reset() { cache.clear(); cacheBytes = 0; groundTiles.clear(); floorKey = ''; }
+  function reset() { cache.clear(); cacheBytes = 0; groundTiles.clear(); flagTiles.clear(); floorKey = ''; }
   function setRes(r) { curRes = r > 0 ? r : 1; }
 
   /** Line weights in design units, so on screen they stay about the same width at any size. */
@@ -1192,25 +1199,6 @@
     }
   }
 
-  function paintBoard(g, S, ph) {
-    groundShadow(g, 0, 40, 34, 6, 0.3);
-    const flutter = Math.sin(ph * TAU) * 1.2;
-    figure(g, [
-      { path: (q) => { q.rect(-27, -16, 5, 56); q.rect(22, -16, 5, 56); }, col: C.bark },
-      { path: (q) => { q.moveTo(-30, 26); q.lineTo(30, 26); q.lineTo(30, -16); q.lineTo(-30, -16); q.closePath(); }, col: C.wood, detail: (q) => { q.globalAlpha = 0.5; q.beginPath(); for (const y of [-6, 6, 17]) { q.moveTo(-29, y); q.lineTo(29, y); } q.stroke(); q.globalAlpha = 1; } },
-      { path: (q) => { q.moveTo(-36, -16); q.lineTo(0, -34); q.lineTo(36, -16); q.lineTo(32, -12.6); q.lineTo(0, -29); q.lineTo(-32, -12.6); q.closePath(); }, col: C.roof, detail: (q) => { q.globalAlpha = 0.55; q.beginPath(); for (let i = 1; i < 6; i++) { q.moveTo(-36 + i * 6, -16 - i * 3); q.lineTo(-32 + i * 6, -13 - i * 3); q.moveTo(36 - i * 6, -16 - i * 3); q.lineTo(32 - i * 6, -13 - i * 3); } q.stroke(); q.globalAlpha = 1; } },
-      // the guild's sign on top: a compass in a ring
-      { path: (q) => circle(q, 0, -36, 7), col: BRASS, detail: (q) => { q.beginPath(); star4(q, 0, -36, 5, 1.3); q.fill(); } },
-      { path: (q) => { q.moveTo(-24, -11); q.lineTo(2, -12.4); q.lineTo(3, 18); q.lineTo(-23, 19.4); q.closePath(); }, col: C.paper, detail: (q) => { q.globalAlpha = 0.6; q.beginPath(); for (let i = 0; i < 5; i++) { const y = -5 + i * 4.6; q.moveTo(-20, y); q.lineTo(-20 + (i === 4 ? 10 : 18), y - 0.3); } q.stroke(); q.globalAlpha = 1; } },
-      { path: (q) => { q.moveTo(7, -10); q.lineTo(25, -9 + flutter * 0.3); q.lineTo(24, 6); q.lineTo(6, 5); q.closePath(); }, col: C.paper, detail: (q) => {
-        q.globalAlpha = 0.65; q.beginPath(); q.moveTo(10, -1); q.quadraticCurveTo(14, -7, 18, -2); q.quadraticCurveTo(21, 2, 21, -5); q.stroke(); q.globalAlpha = 1;
-      } },
-      { path: (q) => { q.moveTo(8, 9); q.lineTo(22, 9.6); q.lineTo(21.4 + flutter, 21); q.lineTo(8.6, 20.4); q.closePath(); }, col: C.paper },
-      { path: (q) => circle(q, 15, 18.8, 2.6), col: C.wax, heavy: false },
-      { path: (q) => { circle(q, -11, -11.6, 1.3); circle(q, 16, -9.4, 1.3); circle(q, 15, 9.4, 1.1); }, col: C.wax, heavy: false },
-    ], S);
-  }
-
   function paintShip(g, S, ph) {
     const p = ph * TAU, bob = Math.sin(p) * 1.4, roll = Math.sin(p + 0.6) * 0.025;
     g.save();
@@ -1252,6 +1240,141 @@
       { path: (q) => { q.moveTo(26, 4); q.lineTo(52, 14); q.lineTo(52, 18); q.lineTo(26, 8); q.closePath(); }, col: C.plank },
     ], S);
     g.restore();
+  }
+
+
+  // ================================================================ the town (Fogside)
+
+  // The gate out of town: an old stone arch, older than the town, standing in its wall, a lantern
+  // on a bracket and the road running out under it into the fog. Units: its foot's middle at 0, 0.
+  // GATE.inner is half the opening, GATE.outer the pillars' outside, GATE.spring where the arch
+  // starts; the wall's stakes end inside the pillars (townWall).
+  const GATE = { inner: 34, outer: 58, spring: -64 };
+  const MOSS = ['#8f9a6a', '#636e48', '#b3bc8e'];
+  const TERRACOTTA = ['#c47a62', '#8f4f3d', '#e2a48c'];
+  function paintGate(g, S, ph) {
+    const I = GATE.inner, O = GATE.outer, Y = GATE.spring, a = ph * TAU;
+    const flick = 0.86 + Math.sin(a * 2) * 0.08 + Math.sin(a * 3 + 1) * 0.05;
+    const L = { x: O + 10, y: -35.5 }; // the lantern's glass
+    groundShadow(g, 0, 2, O + 8, 8, 0.32);
+    // the lantern's light on the stones in front
+    g.save(); g.translate(O - 4, 9); g.scale(1, 0.3);
+    let gl = g.createRadialGradient(0, 0, 0, 0, 0, 50);
+    gl.addColorStop(0, 'rgba(255,214,130,' + (0.34 * flick).toFixed(3) + ')'); gl.addColorStop(1, 'rgba(255,206,120,0)');
+    g.fillStyle = gl; g.beginPath(); circle(g, 0, 0, 50); g.fill(); g.restore();
+    // mist in the opening, thicker toward the top: the road behind it runs out into the fog
+    const opening = (q) => { q.moveTo(-I, 0); q.lineTo(-I, Y); q.arc(0, Y, I, Math.PI, 0); q.lineTo(I, 0); q.closePath(); };
+    g.save(); g.beginPath(); opening(g); g.clip();
+    gl = g.createLinearGradient(0, Y - I, 0, 0);
+    gl.addColorStop(0, 'rgba(214,218,236,0.5)'); gl.addColorStop(0.5, 'rgba(204,210,232,0.12)'); gl.addColorStop(1, 'rgba(196,204,228,0)');
+    g.fillStyle = gl; g.fillRect(-I, Y - I, I * 2, I - Y);
+    g.fillStyle = 'rgba(232,236,248,0.2)'; g.beginPath(); ell(g, -I * 1.3 + ph * I * 2.6, Y + 12, 22, 6, 0); g.fill();
+    g.restore();
+    const pillar = (side) => (q) => q.rect(side < 0 ? -O : I, Y, O - I, -Y);
+    const plinth = (side) => (q) => q.rect(side < 0 ? -O - 4 : I - 4, -9, O - I + 8, 9);
+    const impost = (side) => (q) => q.rect(side < 0 ? -O - 3 : I - 3, Y - 1, O - I + 6, 7);
+    const arch = (q) => { q.moveTo(-O, Y); q.arc(0, Y, O, Math.PI, 0); q.lineTo(I, Y); q.arc(0, Y, I, 0, Math.PI, true); q.closePath(); };
+    const key = (q) => { q.moveTo(-8, Y - I + 2); q.lineTo(8, Y - I + 2); q.lineTo(11, Y - O - 4); q.lineTo(-11, Y - O - 4); q.closePath(); };
+    // the old mark the gate shares with the altars: a ring, a dot and four short rays
+    const mark = (q, x, y, r) => {
+      q.beginPath(); circle(q, x, y, r); q.stroke();
+      q.beginPath(); circle(q, x, y, r * 0.28); q.fill();
+      q.beginPath(); for (let k = 0; k < 4; k++) { const b = k * Math.PI / 2; q.moveTo(x + Math.cos(b) * r * 1.3, y + Math.sin(b) * r * 1.3); q.lineTo(x + Math.cos(b) * r * 1.75, y + Math.sin(b) * r * 1.75); } q.stroke();
+    };
+    const courses = (side) => (q) => {
+      const x0 = side < 0 ? -O : I, x1 = side < 0 ? -I : O, mid = (x0 + x1) / 2;
+      q.globalAlpha = 0.55; q.beginPath();
+      for (const y of [-22, -36, -50]) { q.moveTo(x0, y); q.lineTo(x1, y); }
+      q.moveTo(mid + 3, -9); q.lineTo(mid + 3, -22); q.moveTo(mid - 4, -36); q.lineTo(mid - 4, -50); q.stroke();
+      q.globalAlpha = 1;
+      mark(q, mid, -29, 3.6);
+    };
+    figure(g, [
+      { path: pillar(-1), col: C.stone, detail: courses(-1) },
+      { path: pillar(1), col: C.stone, detail: courses(1) },
+      { path: arch, col: C.stone, detail: (q) => {
+        q.globalAlpha = 0.6; q.beginPath();
+        for (let k = 1; k < 7; k++) { const b = Math.PI + (k * Math.PI) / 7; q.moveTo(Math.cos(b) * I, Y + Math.sin(b) * I); q.lineTo(Math.cos(b) * O, Y + Math.sin(b) * O); }
+        q.stroke(); q.globalAlpha = 1;
+      } },
+      { path: key, col: C.stone, detail: (q) => { q.beginPath(); star4(q, 0, Y - (I + O) / 2 - 1, 5.4, 1.6); q.fill(); } },
+      { path: impost(-1), col: C.stone }, { path: impost(1), col: C.stone },
+      { path: plinth(-1), col: C.stone }, { path: plinth(1), col: C.stone },
+      // moss where the rain sits: on the plinths, a pillar's foot and the arch's shoulder
+      { path: (q) => { ell(q, -O + 4, -8, 9, 3.4, 0); ell(q, O - 10, -8.4, 7, 3, 0); ell(q, -O + 6, -2, 6, 2.6, 0); ell(q, -O * 0.62, Y - O * 0.66, 7, 3, -0.7); }, col: MOSS, heavy: false },
+      // the lantern on the right pillar, on an iron bracket
+      { raw: (q) => {
+        const lg = q.createRadialGradient(L.x, L.y, 1, L.x, L.y, 26);
+        lg.addColorStop(0, 'rgba(255,224,140,' + (0.62 * flick).toFixed(3) + ')'); lg.addColorStop(1, 'rgba(255,210,110,0)');
+        q.fillStyle = lg; q.beginPath(); circle(q, L.x, L.y, 26); q.fill();
+      } },
+      { path: (q) => { q.moveTo(O, -48); q.lineTo(O + 10, -48); q.lineTo(O + 10, -45); }, heavy: false },
+      { path: (q) => { q.moveTo(L.x - 4.6, -40.5); q.lineTo(L.x, -45.2); q.lineTo(L.x + 4.6, -40.5); q.closePath(); }, col: BRASS },
+      { path: (q) => q.rect(L.x - 3.6, -40.5, 7.2, 9.4), col: GLASS, light: (q) => { q.fillStyle = 'rgba(255,255,240,0.75)'; q.fillRect(L.x - 3.6, -40.5, 2.6, 9.4); } },
+      { path: (q) => q.rect(L.x - 4.6, -31.1, 9.2, 2.6), col: BRASS },
+    ], S);
+  }
+
+  // A house by the wall: a lit window, a door and a chimney with smoke, dimmed by dusk. v 0: plaster
+  // under slate, the chimney on the right; v 1: timber under tiles, the chimney on the left.
+  function paintHouse(g, S, ph, v) {
+    const a = ph * TAU, side = v ? -1 : 1, flick = 0.88 + Math.sin(a * 2 + v * 2) * 0.07;
+    const cx = 22 * side, wx = 15 * side, dx = -20 * side;
+    groundShadow(g, 0, 2, 50, 6, 0.3);
+    for (let i = 0; i < 3; i++) {
+      const k = mod(ph + i / 3, 1);
+      g.fillStyle = 'rgba(198,204,224,' + (0.32 * (1 - k)).toFixed(3) + ')';
+      g.beginPath(); circle(g, cx + Math.sin((k + i) * 3) * 3 + k * 9 * side, -92 - k * 50, 4.5 + k * 9); g.fill();
+    }
+    const body = (q) => q.rect(-38, -44, 76, 44);
+    const roof = (q) => { q.moveTo(-48, -40); q.lineTo(0, -80); q.lineTo(48, -40); q.closePath(); };
+    const chimney = (q) => q.rect(cx - 6, -86, 12, 26);
+    const door = (q) => { q.moveTo(dx - 7, 0); q.lineTo(dx - 7, -19); q.quadraticCurveTo(dx, -27, dx + 7, -19); q.lineTo(dx + 7, 0); q.closePath(); };
+    const win = (q) => q.rect(wx - 9, -34, 18, 14);
+    const bars = (q) => { q.beginPath(); q.moveTo(wx, -34); q.lineTo(wx, -20); q.moveTo(wx - 9, -27); q.lineTo(wx + 9, -27); q.stroke(); };
+    figure(g, [
+      { path: chimney, col: C.stone },
+      { path: body, col: v ? C.wood : C.stone, detail: (q) => {
+        q.globalAlpha = 0.45; q.beginPath();
+        if (v) for (const y of [-33, -22, -11]) { q.moveTo(-38, y); q.lineTo(38, y); }
+        else { q.moveTo(-30, -14); q.lineTo(-24, -15); q.moveTo(24, -8); q.lineTo(31, -9); }
+        q.stroke(); q.globalAlpha = 1;
+      } },
+      { path: roof, col: v ? TERRACOTTA : C.roof, detail: (q) => {
+        q.globalAlpha = 0.5; q.beginPath();
+        for (let i = 1; i < 5; i++) { const y = -40 - i * 8, hw = 48 - i * 9.6; q.moveTo(-hw + 2, y); q.lineTo(hw - 2, y); }
+        q.stroke(); q.globalAlpha = 1;
+      } },
+      { path: door, col: C.bark, detail: (q) => { q.beginPath(); circle(q, dx + 3.6 * side, -9, 1.1); q.fill(); } },
+      { path: win, col: GLASS, detail: bars },
+    ], S);
+    // dusk over the house, then the window lit again on top
+    g.save(); g.globalCompositeOperation = 'source-atop'; g.fillStyle = 'rgba(22,28,56,0.3)'; g.fillRect(-60, -170, 120, 180); g.restore();
+    g.fillStyle = GLASS[0]; g.beginPath(); win(g); g.fill();
+    g.lineWidth = S.il; g.strokeStyle = INK; g.beginPath(); win(g); g.stroke(); bars(g);
+    const lg = g.createRadialGradient(wx, -27, 2, wx, -27, 24);
+    lg.addColorStop(0, 'rgba(255,222,140,' + (0.42 * flick).toFixed(3) + ')'); lg.addColorStop(1, 'rgba(255,210,110,0)');
+    g.fillStyle = lg; g.beginPath(); circle(g, wx, -27, 24); g.fill();
+  }
+
+  // The town wall: sharpened log stakes side by side, lashed with rope, dimmed by dusk. A piece is
+  // FENCE.n stakes, its left foot at 0, 0; pieces laid end to end make the wall.
+  const FENCE = { n: 6, step: 14 };
+  function paintFence(g, S) {
+    const r = rng(331), parts = [];
+    for (let i = 0; i < FENCE.n; i++) {
+      const x = i * FENCE.step, h = 44 + r() * 9, lean = (r() - 0.5) * 1.4, tone = r() < 0.5 ? C.bark : C.wood;
+      parts.push({
+        path: (q) => { q.moveTo(x, 0); q.lineTo(x + lean, -h); q.lineTo(x + 7 + lean, -h - 9); q.lineTo(x + 14 + lean, -h); q.lineTo(x + 14, 0); q.closePath(); },
+        col: tone,
+        detail: (q) => {
+          q.globalAlpha = 0.5; q.beginPath(); q.moveTo(x + 5, -6); q.lineTo(x + 5 + lean * 0.6, -h * 0.55); q.stroke(); q.globalAlpha = 1;
+          q.beginPath(); q.moveTo(x + 1, -30); q.lineTo(x + 13, -31.5); q.moveTo(x + 1, -27); q.lineTo(x + 13, -28.5); q.stroke();
+        },
+      });
+    }
+    figure(g, parts, S);
+    g.save(); g.globalCompositeOperation = 'source-atop'; g.fillStyle = 'rgba(20,26,52,0.36)'; g.fillRect(-10, -80, FENCE.n * FENCE.step + 20, 90); g.restore();
   }
 
   // ================================================================ the beach
@@ -2280,6 +2403,168 @@
     ctx.restore();
   }
 
+
+  // ---------------------------------------------------------------- the town's plaza
+
+  // Worn flagstones in rows, the joints stepping along, cool grey at dusk. A tile of five rows
+  // repeats; each row's stones fill its width exactly, so it wraps. Cracks, moss and old stains
+  // lie on a second tile of another size, so the two together do not visibly repeat.
+  const FW = 640, FP = 40, FH = FP * 5;
+  function paintFlags(q) {
+    const tones = ['#57535d', '#514d57', '#5b5760', '#55515a', '#5d5862'];
+    q.fillStyle = '#302d36'; q.fillRect(0, 0, FW, FH);
+    for (let row = 0; row < 5; row++) {
+      const y = row * FP, r = rng(907 + row * 31), ws = [];
+      for (let sum = 0; sum < FW;) {
+        let wv = 44 + Math.floor(r() * 46);
+        if (FW - sum - wv < 40) wv = FW - sum;
+        ws.push(wv); sum += wv;
+      }
+      const j0 = (row * 173) % FW;
+      for (const rep of [-FW, 0]) {
+        let x = j0 + rep;
+        for (let i = 0; i < ws.length; i++) {
+          const rs = rng(1301 + row * 59 + i * 7), w = ws[i], tone = tones[Math.floor(rs() * tones.length)];
+          q.beginPath(); q.moveTo(x + 4, y + 2); q.lineTo(x + w - 4, y + 2); q.quadraticCurveTo(x + w - 1.5, y + 2, x + w - 1.5, y + 5);
+          q.lineTo(x + w - 1.5, y + FP - 4.5); q.quadraticCurveTo(x + w - 1.5, y + FP - 1.5, x + w - 4.5, y + FP - 1.5);
+          q.lineTo(x + 4.5, y + FP - 1.5); q.quadraticCurveTo(x + 1.5, y + FP - 1.5, x + 1.5, y + FP - 4.5);
+          q.lineTo(x + 1.5, y + 5); q.quadraticCurveTo(x + 1.5, y + 2, x + 4, y + 2); q.closePath();
+          q.fillStyle = tone; q.fill();
+          q.save(); q.clip();
+          q.fillStyle = 'rgba(255,240,220,0.07)'; q.fillRect(x, y, w, FP * 0.34);
+          q.fillStyle = 'rgba(12,10,18,0.2)'; q.fillRect(x, y + FP * 0.7, w, FP * 0.3);
+          q.fillStyle = 'rgba(20,16,24,0.25)';
+          for (let n = 0; n < 3; n++) { q.beginPath(); circle(q, x + 6 + rs() * (w - 12), y + 6 + rs() * (FP - 12), 0.8 + rs() * 1.1); q.fill(); }
+          q.restore();
+          q.strokeStyle = 'rgba(16,12,20,0.4)'; q.lineWidth = 1.2; q.stroke();
+          x += w;
+        }
+      }
+    }
+  }
+  const MW = 452, MH = 316;
+  function paintFlagMarks(q) {
+    const r = rng(4242);
+    for (let i = 0; i < 3; i++) {
+      const sx = 40 + r() * (MW - 80), sy = 30 + r() * (MH - 60), rx = 26 + r() * 30;
+      q.save(); q.translate(sx, sy); q.scale(1, 0.55);
+      const gl = q.createRadialGradient(0, 0, 0, 0, 0, rx);
+      gl.addColorStop(0, 'rgba(14,12,22,0.16)'); gl.addColorStop(1, 'rgba(14,12,22,0)');
+      q.fillStyle = gl; q.beginPath(); circle(q, 0, 0, rx); q.fill(); q.restore();
+    }
+    q.strokeStyle = 'rgba(18,14,22,0.55)'; q.lineWidth = 1;
+    for (let i = 0; i < 5; i++) {
+      let cx = 20 + r() * (MW - 50), cy = 14 + r() * (MH - 50);
+      q.beginPath(); q.moveTo(cx, cy);
+      for (let k = 0; k < 4; k++) { cx += (r() - 0.5) * 12; cy += 4 + r() * 6; q.lineTo(cx, cy); }
+      q.stroke();
+    }
+    for (let i = 0; i < 7; i++) {
+      const mx = 12 + r() * (MW - 24), my = 12 + r() * (MH - 24);
+      q.fillStyle = rgba(MOSS[1], 0.7); q.beginPath(); ell(q, mx, my, 3.4, 5.4, 0); q.fill();
+      q.fillStyle = rgba(MOSS[0], 0.6); q.beginPath(); ell(q, mx + 0.6, my - 1.2, 2, 3, 0); q.fill();
+    }
+  }
+  const flagTiles = new Map();
+  /** A tile canvas tw x th world units at the current resolution, painted once per resolution. */
+  function townTile(name, tw, th, paint) {
+    const rk = name + curRes.toFixed(3);
+    let tile = flagTiles.get(rk);
+    if (!tile) {
+      const pw = Math.max(32, Math.min(2048, Math.round(tw * curRes))), ph = Math.max(32, Math.min(2048, Math.round(th * curRes)));
+      tile = makeCanvas(pw, ph);
+      const q = tile.getContext('2d');
+      q.setTransform(pw / tw, 0, 0, ph / th, 0, 0);
+      paint(q);
+      q.setTransform(1, 0, 0, 1, 0, 0); q.globalCompositeOperation = 'source-atop'; q.globalAlpha = 0.22; q.fillStyle = paperGrain(q); q.fillRect(0, 0, pw, ph);
+      flagTiles.set(rk, tile);
+      if (flagTiles.size > 6) flagTiles.delete(flagTiles.keys().next().value);
+    }
+    return tile;
+  }
+  /** The plaza's flagstones over the world rectangle (x0, y0, w, h), at the current resolution. */
+  function townFloor(ctx, x0, y0, w, h) {
+    for (const [tile, tw, th] of [[townTile('f', FW, FH, paintFlags), FW, FH], [townTile('m', MW, MH, paintFlagMarks), MW, MH]]) {
+      const pat = ctx.createPattern(tile, 'repeat');
+      if (pat.setTransform && typeof DOMMatrix !== 'undefined') pat.setTransform(new DOMMatrix().scale(tw / tile.width, th / tile.height));
+      ctx.fillStyle = pat;
+      ctx.fillRect(x0, y0, w, h);
+    }
+  }
+
+  /**
+   * Along the top of the plaza, from top down to the wall's foot: the dusk and the fog beyond the
+   * wall, a shape in it far bigger than the gate (a hill, a tree or something alive: nobody can
+   * tell), the road leaving through the gate's gap, the wall's stakes and a few houses by it.
+   * t: seconds (0 keeps the fog still).
+   */
+  function townWall(ctx, x0, x1, top, foot, gateX, t) {
+    const w = x1 - x0, u = SPEC.gate.size / 100, gap = ((GATE.inner + GATE.outer) / 2) * u;
+    const far = foot - 46, hgt = Math.max(30, far - top);
+    ctx.save();
+    let gl = ctx.createLinearGradient(0, top, 0, foot);
+    gl.addColorStop(0, '#161c30'); gl.addColorStop(0.55, '#2b3050'); gl.addColorStop(1, '#4b4664');
+    ctx.fillStyle = gl; ctx.fillRect(x0, top, w, foot - top);
+    // the shape in the fog, off to one side of the road
+    const cx = gateX + Math.min(230, w * 0.22), H = clamp(hgt * 0.7, 40, 230), B = foot - 24, P = far - H;
+    ctx.fillStyle = 'rgba(34,38,62,0.92)';
+    ctx.beginPath(); ctx.moveTo(cx - 200, B);
+    ctx.bezierCurveTo(cx - 150, B - H * 0.5, cx - 110, P + H * 0.24, cx - 56, P + H * 0.12);
+    ctx.bezierCurveTo(cx - 24, P + 2, cx + 18, P - 2, cx + 46, P + H * 0.1);
+    ctx.bezierCurveTo(cx + 116, P + H * 0.22, cx + 160, B - H * 0.5, cx + 210, B);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(34,38,62,0.92)'; ctx.lineCap = 'round';
+    for (const [bx, dir] of [[cx - 22, -1], [cx + 24, 1]]) {
+      const by = P + 6, tipx = bx + dir * H * 0.16, tipy = P - H * 0.34;
+      ctx.lineWidth = 7; ctx.beginPath(); ctx.moveTo(bx, by); ctx.quadraticCurveTo(bx + dir * 2, (by + tipy) / 2, tipx, tipy); ctx.stroke();
+      ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(bx + dir * H * 0.05, P - H * 0.12); ctx.lineTo(bx + dir * H * 0.2, P - H * 0.2); ctx.stroke();
+    }
+    // the ground beyond the wall, dark, running off into the fog, and the road out on it
+    const gy = foot - 84;
+    gl = ctx.createLinearGradient(0, gy, 0, foot);
+    gl.addColorStop(0, 'rgba(38,40,58,0)'); gl.addColorStop(0.45, 'rgba(38,40,58,0.85)'); gl.addColorStop(1, '#23242f');
+    ctx.fillStyle = gl; ctx.fillRect(x0, gy, w, foot - gy);
+    const vy = foot - GATE.inner * u * 2.3, rw = GATE.inner * u * 0.62;
+    gl = ctx.createLinearGradient(0, vy, 0, foot);
+    gl.addColorStop(0, 'rgba(150,140,126,0)'); gl.addColorStop(0.55, 'rgba(150,140,126,0.6)'); gl.addColorStop(1, 'rgba(168,156,138,0.95)');
+    ctx.fillStyle = gl; ctx.beginPath();
+    ctx.moveTo(gateX - rw, foot); ctx.quadraticCurveTo(gateX - rw * 0.4, (vy + foot) / 2, gateX - 1.5, vy);
+    ctx.lineTo(gateX + 1.5, vy); ctx.quadraticCurveTo(gateX + rw * 0.4, (vy + foot) / 2, gateX + rw, foot); ctx.closePath(); ctx.fill();
+    // drifting bands of fog over it all
+    for (let k = 0; k < 3; k++) {
+      const by = top + (far - top) * (0.3 + k * 0.28), period = 440, rx = 250, ry = 20 + k * 6;
+      const off = mod((t || 0) * (5 + k * 3) + k * 150, period);
+      for (let bx = x0 - period + off; bx < x1 + rx; bx += period) {
+        ctx.save(); ctx.translate(bx, by); ctx.scale(1, ry / rx);
+        const fg = ctx.createRadialGradient(0, 0, 0, 0, 0, rx);
+        fg.addColorStop(0, 'rgba(206,204,228,0.2)'); fg.addColorStop(1, 'rgba(206,204,228,0)');
+        ctx.fillStyle = fg; ctx.beginPath(); ctx.arc(0, 0, rx, 0, TAU); ctx.fill();
+        ctx.restore();
+      }
+    }
+    gl = ctx.createLinearGradient(0, foot - 70, 0, foot - 30);
+    gl.addColorStop(0, 'rgba(120,118,150,0)'); gl.addColorStop(1, 'rgba(120,118,150,0.28)');
+    ctx.fillStyle = gl; ctx.fillRect(x0, foot - 70, w, 40);
+    // the wall's shadow on the stones, then the wall, open where the gate stands
+    gl = ctx.createLinearGradient(0, foot, 0, foot + 16);
+    gl.addColorStop(0, 'rgba(10,10,18,0.45)'); gl.addColorStop(1, 'rgba(10,10,18,0)');
+    ctx.fillStyle = gl; ctx.fillRect(x0, foot, w, 16);
+    ctx.beginPath(); ctx.rect(x0, foot - 90, gateX - gap - x0, 100); ctx.rect(gateX + gap, foot - 90, x1 - gateX - gap, 100); ctx.clip();
+    const P0 = FENCE.n * FENCE.step;
+    for (let x = Math.floor(x0 / P0) * P0; x < x1; x += P0) draw(ctx, 'fence', x, foot, { still: true });
+    ctx.restore();
+    // a few houses by the wall, away from the gate
+    let n = 0;
+    for (const off of [70, 200]) {
+      for (const side of [-1, 1]) {
+        const hx = side < 0 ? x0 + off : x1 - off;
+        if (Math.abs(hx - gateX) < gap + 130) continue;
+        draw(ctx, 'house', hx, foot, { t: t, phase: n * 0.37, v: (off === 70) === (side < 0) ? 0 : 1, still: !t });
+        n++;
+      }
+    }
+  }
+
   // ================================================================ the opening
 
   /*
@@ -3087,7 +3372,9 @@
   SPEC.light = { size: 28, box: { x0: -50, y0: -50, x1: 50, y1: 50 }, loop: { frames: 8, fps: 6, loop: true, still: 0 }, paint: (g, S, anim, f, o) => paintLight(g, S, f / 8, clamp(o.tier | 0, 0, 2)), key: (o) => 't' + clamp(o.tier | 0, 0, 2) };
   SPEC.crate = { size: 62, box: { x0: -30, y0: -30, x1: 36, y1: 34 }, loop: { frames: 8, fps: 4, loop: true, still: 6 }, paint: (g, S, anim, f) => paintCrate(g, S, f / 8), texture: paperGrain, alpha: 0.2 };
   SPEC.lighthouse = { size: 150, box: { x0: -50, y0: -136, x1: 50, y1: 58 }, loop: { frames: 8, fps: 3, loop: true, still: 0 }, paint: (g, S, anim, f) => paintLighthouse(g, S, f / 8), texture: paperGrain, alpha: 0.3 };
-  SPEC.board = { size: 96, box: { x0: -40, y0: -46, x1: 40, y1: 48 }, loop: { frames: 8, fps: 3, loop: true, still: 0 }, paint: (g, S, anim, f) => paintBoard(g, S, f / 8), texture: paperGrain, alpha: 0.3 };
+  SPEC.gate = { size: 92, box: { x0: -74, y0: -134, x1: 96, y1: 24 }, loop: { frames: 8, fps: 4, loop: true, still: 0 }, paint: (g, S, anim, f) => paintGate(g, S, f / 8), texture: paperGrain, alpha: 0.3 };
+  SPEC.house = { size: 120, box: { x0: -56, y0: -158, x1: 56, y1: 10 }, loop: { frames: 8, fps: 3, loop: true, still: 0 }, paint: (g, S, anim, f, o) => paintHouse(g, S, f / 8, o.v ? 1 : 0), key: (o) => 'v' + (o.v ? 1 : 0), texture: paperGrain, alpha: 0.3 };
+  SPEC.fence = { size: 100, box: { x0: -4, y0: -66, x1: FENCE.n * FENCE.step + 4, y1: 4 }, loop: { frames: 1, fps: 1, loop: true, still: 0 }, paint: (g, S) => paintFence(g, S), texture: paperGrain, alpha: 0.3 };
   SPEC.ship = { size: 160, box: { x0: -80, y0: -118, x1: 80, y1: 52 }, loop: { frames: 8, fps: 3, loop: true, still: 0 }, paint: (g, S, anim, f) => paintShip(g, S, f / 8), texture: paperGrain, alpha: 0.3 };
 
   function lookKey(code, look) {
@@ -3209,7 +3496,7 @@
     draw: draw, ground: ground, fog: fog, beam: beam, night: night, fx: fx, setRes: setRes, reset: reset,
     /** Small pictures: every ICON code, and the world codes fitted to a square. */
     ICONS: Object.keys(ICON),
-    icon: icon, iconURL: iconURL, warmIcons: warmIcons, quay: quay, quayEdge: quayEdge,
+    icon: icon, iconURL: iconURL, warmIcons: warmIcons, quay: quay, quayEdge: quayEdge, townFloor: townFloor, townWall: townWall,
     /** The opening's five pictures (see the opening above): picture k, f 0..1 through it. */
     opening: opening, OPENING: SCENES.length,
     tick: tick, warm: warm,
