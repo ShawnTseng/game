@@ -50,10 +50,10 @@
     'ask.chars': '換角色？',
     'ask.apply': '套用？',
     'ask.load': '蓋掉現在的存檔？',
-    'hero.pioneer.name': '開路人',
-    'hero.lookout.name': '瞭望手',
-    'hero.stargazer.name': '觀星人',
-    'hero.lamplighter.name': '掌燈人',
+    'hero.pioneer.name': '劍士',
+    'hero.lookout.name': '弓箭手',
+    'hero.stargazer.name': '法師',
+    'hero.lamplighter.name': '牧師',
 
     // The desk (one map per character) and the character maker. Only a character's level says "Lv".
     'char.lv': 'Lv {lv}',
@@ -104,7 +104,7 @@
 
     'name.slash': '寬刃劍',
     'name.arrow': '長弓',
-    'name.star': '星盤杖',
+    'name.star': '星杖',
     'name.lamp': '提燈',
     'name.stew': '魚湯',
     'name.tailwind': '順風',
@@ -276,10 +276,10 @@
     'ask.chars': 'Switch character?',
     'ask.apply': 'Apply?',
     'ask.load': 'Replace your save?',
-    'hero.pioneer.name': 'Pioneer',
-    'hero.lookout.name': 'Lookout',
-    'hero.stargazer.name': 'Stargazer',
-    'hero.lamplighter.name': 'Lamplighter',
+    'hero.pioneer.name': 'Swordsman',
+    'hero.lookout.name': 'Archer',
+    'hero.stargazer.name': 'Mage',
+    'hero.lamplighter.name': 'Priest',
 
     // The desk (one map per character) and the character maker. Only a character's level says "Lv".
     'char.lv': 'Lv {lv}',
@@ -330,7 +330,7 @@
 
     'name.slash': 'Broadsword',
     'name.arrow': 'Longbow',
-    'name.star': 'Astrolabe Staff',
+    'name.star': 'Star Staff',
     'name.lamp': 'Lantern',
     'name.stew': 'Fish Stew',
     'name.tailwind': 'Tailwind',
