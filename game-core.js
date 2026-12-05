@@ -1,0 +1,1118 @@
+/*
+ * game-core.js: pure game state and update logic. No DOM, no display text.
+ * Ids and numbers only; game.js draws it and i18n.js names it.
+ *
+ * Browser: plain <script> after fair.js; sets globalThis.GameCore.
+ * Node: require or import it; it requires ./fair.js itself.
+ *
+ * Randomness:
+ *   - level-up cards and supply crates use Fair (seeded, verifiable, logged);
+ *   - everything else (spawn spots, enemy mix, small drops) uses a separate
+ *     mulberry32 PRNG. That part is NOT covered by the fairness check.
+ */
+(function (root, factory) {
+  'use strict';
+  if (typeof module === 'object' && module && module.exports) {
+    module.exports = factory(require('./fair.js'));
+  } else {
+    root.GameCore = factory(root.Fair);
+  }
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (Fair) {
+  'use strict';
+
+  // ---------------------------------------------------------------- constants
+
+  const TICKS_PER_SEC = 60;
+  const DT = 1 / TICKS_PER_SEC;
+  const BOSS_TIME = 270;          // 4:30
+  const ELITE_EVERY = 60;         // a Big Saucer every 60 s
+  const RING_FIRST = 40;
+  const RING_EVERY = 45;
+  const MAX_ALIVE = 520;
+  const CELL = 64;
+  const GRID = 64;                // 64 x 64 cells of 64 px around the player
+  const SMALL_MAX_R = 20;         // enemies bigger than this live in st.bigs, not in the grid
+  const MAX_LEVEL = 5;
+  const INVULN = 0.6;             // seconds of invulnerability after a hit
+  const PLAYER_R = 16;
+  const PLAYER_HP = 100;
+  const PLAYER_SPEED = 200;
+  const PICKUP_R = 80;
+  const GEM_CAP = 500;
+  const BOMB_DMG = 900;
+  const KNIFE_R = 18;
+  const ROCKET_R = 8;
+  const SHOT_R = 9;
+  const HEAL_CHEST = 0.5;
+  const HEAL_FALLBACK = 0.3;
+  const MAX_EVENTS = 900;
+
+  const HEROES = Object.freeze([
+    Object.freeze({ id: 'blade', weapon: 'knife' }),
+    Object.freeze({ id: 'rocketeer', weapon: 'rocket' }),
+    Object.freeze({ id: 'crisp', weapon: 'sonic' }),
+  ]);
+
+  const WEAPON_IDS = Object.freeze(['knife', 'rocket', 'sonic', 'chain']);
+  const PASSIVE_IDS = Object.freeze(['fans', 'speed', 'heat', 'magnet']);
+
+  // Each weapon: the stats shown on cards, and one row per level (Lv1 to Lv5).
+  const WEAPONS = {
+    knife: {
+      stats: ['count', 'dmg', 'radius'],
+      spin: 4.0,       // rad/s
+      hitCd: 0.4,      // a knife hits the same enemy at most once per 0.4 s
+      levels: [
+        { count: 2, dmg: 12, radius: 80 },
+        { count: 3, dmg: 14, radius: 92 },
+        { count: 3, dmg: 18, radius: 104 },
+        { count: 4, dmg: 22, radius: 116 },
+        { count: 5, dmg: 27, radius: 130 },
+      ],
+    },
+    rocket: {
+      stats: ['count', 'dmg', 'blast', 'turn', 'cd'],
+      speed: 330,
+      life: 2.6,
+      levels: [
+        { count: 1, dmg: 26, blast: 52, turn: 2.6, cd: 1.5 },
+        { count: 2, dmg: 28, blast: 56, turn: 3.0, cd: 1.5 },
+        { count: 2, dmg: 34, blast: 64, turn: 3.4, cd: 1.4 },
+        { count: 3, dmg: 38, blast: 72, turn: 3.8, cd: 1.3 },
+        { count: 4, dmg: 46, blast: 84, turn: 4.4, cd: 1.2 },
+      ],
+    },
+    sonic: {
+      stats: ['dmg', 'radius', 'cd', 'push'],
+      expand: 0.35,    // seconds for the ring to reach full size
+      levels: [
+        { dmg: 14, radius: 120, cd: 2.2, push: 300 },
+        { dmg: 18, radius: 135, cd: 2.0, push: 320 },
+        { dmg: 23, radius: 150, cd: 1.8, push: 340 },
+        { dmg: 28, radius: 170, cd: 1.6, push: 360 },
+        { dmg: 35, radius: 200, cd: 1.35, push: 400 },
+      ],
+    },
+    chain: {
+      stats: ['dmg', 'bounces', 'cd'],
+      range: 360,      // first target must be this close to the player
+      hop: 150,        // each bounce must be this close to the last target
+      levels: [
+        { dmg: 18, bounces: 2, cd: 1.5 },
+        { dmg: 22, bounces: 3, cd: 1.4 },
+        { dmg: 27, bounces: 4, cd: 1.3 },
+        { dmg: 32, bounces: 5, cd: 1.2 },
+        { dmg: 40, bounces: 7, cd: 1.1 },
+      ],
+    },
+  };
+
+  // Per level.
+  const PASSIVES = {
+    fans: { hp: 20 },      // +20 max HP and heal 20
+    speed: { pct: 10 },    // +10% move speed
+    heat: { pct: 10 },     // +10% damage
+    magnet: { pct: 30 },   // +30% pickup radius
+  };
+
+  // Tuned 12/5 with the test autopilot over 48 runs: the first numbers (boss HP 7000;
+  // damage swarm 6, normal 8, fast 7, mecha 14, elite 16) won 25% of runs. These win
+  // about 60%, so a first-time player can usually reach the end.
+  const ENEMY_TYPES = {
+    swarm: { hp: 9, speed: 70, dmg: 5, r: 12, xp: 1 },
+    normal: { hp: 22, speed: 85, dmg: 7, r: 14, xp: 1 },
+    fast: { hp: 12, speed: 160, dmg: 6, r: 13, xp: 1 },
+    mecha: { hp: 80, speed: 55, dmg: 12, r: 18, xp: 3 },
+    elite: { hp: 450, speed: 64, dmg: 14, r: 32, xp: 10 },
+    boss: { hp: 5600, speed: 40, dmg: 22, r: 72, xp: 0 },
+  };
+
+  const BOSS = { shotEvery: 2.6, shotCount: 12, shotSpeed: 130, shotDmg: 12, shotLife: 9, minionEvery: 7, minions: 6 };
+
+  // This week's event (chosen by "last week's vote"): likes drop +50%.
+  const EVENT = Object.freeze({ id: 'hijack', likeBonus: 0.5 });
+
+  const VOTE_CANDIDATES = Object.freeze(['congee', 'ronaldough', 'messy']);
+
+  // ---------------------------------------------------------------- helpers
+
+  function mulberry32(seed) {
+    let a = seed >>> 0;
+    return function () {
+      a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function xpNeed(level) {
+    return Math.round(8 + 5 * level + 0.6 * level * level);
+  }
+
+  function spawnRate(t) {
+    return 2 + 0.05 * t + 0.00015 * t * t; // enemies per second
+  }
+
+  function hpScale(t) {
+    return 1 + t / 90;
+  }
+
+  function pushEvent(st, ev) {
+    if (st.events.length < MAX_EVENTS || ev.t !== 'dmg') st.events.push(ev);
+  }
+
+  // ---------------------------------------------------------------- create
+
+  /**
+   * opts: { heroId, serverSeed (32 bytes), playerSeed (string), gameplaySeed (uint32),
+   *         commitment (hex shown before the run; optional), viewW, viewH,
+   *         god (test only), noSpawn (test only) }
+   * The run keeps the commitment that was shown before it started, so the end-of-run
+   * check compares the revealed seed with that, not with a value recomputed later.
+   */
+  function createGame(opts) {
+    const hero = HEROES.find(function (h) { return h.id === opts.heroId; }) || HEROES[0];
+    const S = Fair.toBytes(opts.serverSeed);
+    if (S.length !== Fair.SEED_BYTES) throw new RangeError('server seed must be 32 bytes');
+    const C = Fair.commit(S);
+    if (opts.commitment != null && String(opts.commitment).toLowerCase() !== C) {
+      throw new Error('the commitment shown before the run does not match the server seed');
+    }
+    const st = {
+      hero: hero,
+      tick: 0,
+      time: 0,
+      phase: 'play', // play | levelup | chest | won | lost
+      rng: mulberry32(opts.gameplaySeed >>> 0),
+      view: { w: opts.viewW || 1280, h: opts.viewH || 720 },
+      god: !!opts.god,
+      noSpawn: !!opts.noSpawn,
+      player: {
+        x: 0, y: 0, r: PLAYER_R, hp: PLAYER_HP, maxHp: PLAYER_HP, inv: 0,
+        level: 1, xp: 0, xpNext: xpNeed(1),
+        weapons: { knife: 0, rocket: 0, sonic: 0, chain: 0 },
+        passives: { fans: 0, speed: 0, heat: 0, magnet: 0 },
+        faceX: 1, faceY: 0, moving: false,
+      },
+      enemies: [],
+      bigs: [],
+      gems: [],
+      chests: [],
+      rockets: [],
+      pulses: [],
+      shots: [],
+      ws: { knifeAngle: 0, rocketCd: 0.5, sonicCd: 0.3, chainCd: 0.7 },
+      grid: { head: new Int32Array(GRID * GRID), next: new Int32Array(1024), ox: 0, oy: 0 },
+      qa: [], qb: [], qc: [],
+      spawnAcc: 0,
+      nextEliteAt: ELITE_EVERY,
+      nextRingAt: RING_FIRST,
+      boss: null,
+      bossSpawnTime: null,
+      kills: 0,
+      bonusAcc: 0,
+      gemMerge: 0,
+      nextId: 1,
+      pulseSeq: 0,
+      pendingLevelUps: 0,
+      pendingChests: 0,
+      offer: null,
+      chestOffer: null,
+      offerSeq: 0,
+      fair: {
+        serverSeed: S,
+        commitment: opts.commitment != null ? String(opts.commitment).toLowerCase() : C,
+        playerSeed: String(opts.playerSeed),
+        nextDraw: 0,
+        log: [],
+      },
+      stats: { spawned: 0, levelUps: 0, chests: 0, elites: 0, hits: 0, damageTaken: 0, maxAlive: 0 },
+      events: [],
+      endReason: null, // boss | hp | surrender
+      endTime: null,
+    };
+    st.player.weapons[hero.weapon] = 1;
+    return st;
+  }
+
+  // ---------------------------------------------------------------- spatial grid
+
+  function buildGrid(st) {
+    const g = st.grid, es = st.enemies, p = st.player;
+    if (g.next.length < es.length) g.next = new Int32Array(Math.max(es.length * 2, 1024));
+    g.head.fill(-1);
+    g.ox = p.x - (GRID * CELL) / 2;
+    g.oy = p.y - (GRID * CELL) / 2;
+    for (let i = 0; i < es.length; i++) {
+      const e = es[i];
+      if (e.big) continue;
+      let cx = Math.floor((e.x - g.ox) / CELL);
+      let cy = Math.floor((e.y - g.oy) / CELL);
+      if (cx < 0) cx = 0; else if (cx >= GRID) cx = GRID - 1;
+      if (cy < 0) cy = 0; else if (cy >= GRID) cy = GRID - 1;
+      e.cx = cx; e.cy = cy;
+      const c = cy * GRID + cx;
+      g.next[i] = g.head[c];
+      g.head[c] = i;
+    }
+  }
+
+  /** Living enemies whose body overlaps the circle (x, y, r). Fills `out`, returns the count. */
+  function queryCircle(st, x, y, r, out) {
+    const g = st.grid, es = st.enemies, head = g.head, next = g.next;
+    let n = 0;
+    const reach = r + SMALL_MAX_R;
+    let x0 = Math.floor((x - reach - g.ox) / CELL), x1 = Math.floor((x + reach - g.ox) / CELL);
+    let y0 = Math.floor((y - reach - g.oy) / CELL), y1 = Math.floor((y + reach - g.oy) / CELL);
+    if (x0 < 0) x0 = 0; if (y0 < 0) y0 = 0;
+    if (x1 >= GRID) x1 = GRID - 1; if (y1 >= GRID) y1 = GRID - 1;
+    if (x0 >= GRID) x0 = GRID - 1; if (y0 >= GRID) y0 = GRID - 1;
+    if (x1 < 0) x1 = 0; if (y1 < 0) y1 = 0;
+    for (let cy = y0; cy <= y1; cy++) {
+      const row = cy * GRID;
+      for (let cx = x0; cx <= x1; cx++) {
+        for (let i = head[row + cx]; i !== -1; i = next[i]) {
+          const e = es[i];
+          if (e.dead) continue;
+          const dx = e.x - x, dy = e.y - y, rr = r + e.r;
+          if (dx * dx + dy * dy <= rr * rr) out[n++] = e;
+        }
+      }
+    }
+    const bigs = st.bigs;
+    for (let k = 0; k < bigs.length; k++) {
+      const e = bigs[k];
+      if (e.dead) continue;
+      const dx = e.x - x, dy = e.y - y, rr = r + e.r;
+      if (dx * dx + dy * dy <= rr * rr) out[n++] = e;
+    }
+    return n;
+  }
+
+  function nearestEnemy(st, x, y, maxR, exclude) {
+    const n = queryCircle(st, x, y, maxR, st.qc);
+    let best = null, bd = Infinity;
+    for (let k = 0; k < n; k++) {
+      const e = st.qc[k];
+      if (exclude && exclude.indexOf(e) !== -1) continue;
+      const dx = e.x - x, dy = e.y - y, d2 = dx * dx + dy * dy;
+      if (d2 < bd) { bd = d2; best = e; }
+    }
+    return best;
+  }
+
+  function nearestK(st, x, y, maxR, k) {
+    const n = queryCircle(st, x, y, maxR, st.qc);
+    const picked = [];
+    for (let round = 0; round < k; round++) {
+      let best = null, bd = Infinity;
+      for (let q = 0; q < n; q++) {
+        const e = st.qc[q];
+        if (picked.indexOf(e) !== -1) continue;
+        const dx = e.x - x, dy = e.y - y, d2 = dx * dx + dy * dy;
+        if (d2 < bd) { bd = d2; best = e; }
+      }
+      if (!best) break;
+      picked.push(best);
+    }
+    return picked;
+  }
+
+  // ---------------------------------------------------------------- spawning
+
+  function spawnPoint(st, margin) {
+    const hw = st.view.w / 2 + margin, hh = st.view.h / 2 + margin;
+    let u = st.rng() * (4 * hw + 4 * hh);
+    let x, y;
+    if (u < 2 * hw) { x = -hw + u; y = -hh; }
+    else if ((u -= 2 * hw) < 2 * hh) { x = hw; y = -hh + u; }
+    else if ((u -= 2 * hh) < 2 * hw) { x = hw - u; y = hh; }
+    else { u -= 2 * hw; x = -hw; y = hh - u; }
+    return { x: st.player.x + x, y: st.player.y + y };
+  }
+
+  function spawnEnemy(st, type, x, y, hpMul) {
+    const T = ENEMY_TYPES[type];
+    if (!T) throw new Error('unknown enemy type ' + type);
+    const mul = hpMul || hpScale(st.time);
+    const hp = Math.round(T.hp * mul);
+    const e = {
+      id: st.nextId++, type: type, x: x, y: y, vx: 0, vy: 0,
+      hp: hp, maxHp: hp, r: T.r, dmg: T.dmg,
+      speed: T.speed * (0.92 + 0.16 * st.rng()),
+      flash: 0, kh: [-9, -9, -9, -9, -9, -9], pulseMark: 0,
+      dead: false, big: T.r > SMALL_MAX_R, elite: type === 'elite', boss: type === 'boss',
+      cx: 0, cy: 0, cdShot: 0, cdSpawn: 0,
+    };
+    st.enemies.push(e);
+    if (e.big) st.bigs.push(e);
+    st.stats.spawned++;
+    return e;
+  }
+
+  function pickEnemyType(st, t) {
+    const wSwarm = 10;
+    const wNormal = t < 15 ? 0 : Math.min(9, (t - 15) / 12);
+    const wFast = t < 50 ? 0 : Math.min(6, (t - 50) / 20);
+    const wMecha = t < 110 ? 0 : Math.min(5, (t - 110) / 30);
+    let u = st.rng() * (wSwarm + wNormal + wFast + wMecha);
+    if ((u -= wSwarm) < 0) return 'swarm';
+    if ((u -= wNormal) < 0) return 'normal';
+    if ((u -= wFast) < 0) return 'fast';
+    return 'mecha';
+  }
+
+  function spawnRing(st) {
+    const p = st.player;
+    const count = Math.min(40, 18 + Math.floor(st.time / 12));
+    const radius = Math.max(st.view.w, st.view.h) * 0.62;
+    for (let i = 0; i < count; i++) {
+      if (st.enemies.length >= MAX_ALIVE) break;
+      const a = (Math.PI * 2 * i) / count;
+      spawnEnemy(st, 'swarm', p.x + Math.cos(a) * radius, p.y + Math.sin(a) * radius);
+    }
+    pushEvent(st, { t: 'ring' });
+  }
+
+  function spawnStep(st) {
+    if (st.noSpawn) return;
+    const t = st.time;
+    if (!st.boss && t >= BOSS_TIME) {
+      const pos = spawnPoint(st, 140);
+      const b = spawnEnemy(st, 'boss', pos.x, pos.y, 1);
+      b.cdShot = 2.0;
+      b.cdSpawn = 4.0;
+      st.boss = b;
+      st.bossSpawnTime = t;
+      pushEvent(st, { t: 'boss' });
+    }
+    if (t >= st.nextEliteAt) {
+      st.nextEliteAt += ELITE_EVERY;
+      const pos = spawnPoint(st, 80);
+      spawnEnemy(st, 'elite', pos.x, pos.y);
+      st.stats.elites++;
+      pushEvent(st, { t: 'elite' });
+    }
+    if (!st.boss && t >= st.nextRingAt) {
+      st.nextRingAt += RING_EVERY;
+      spawnRing(st);
+    }
+    let rate = spawnRate(t);
+    if (st.boss) rate *= 0.45;
+    st.spawnAcc += rate * DT;
+    while (st.spawnAcc >= 1) {
+      st.spawnAcc -= 1;
+      if (st.enemies.length >= MAX_ALIVE) continue;
+      const pos = spawnPoint(st, 60);
+      spawnEnemy(st, pickEnemyType(st, t), pos.x, pos.y);
+    }
+  }
+
+  // ---------------------------------------------------------------- movement
+
+  function movePlayer(st, input) {
+    const p = st.player;
+    let dx = (input && input.x) || 0, dy = (input && input.y) || 0;
+    const len = Math.sqrt(dx * dx + dy * dy);
+    if (len > 1e-6) {
+      dx /= len; dy /= len;
+      p.faceX = dx; p.faceY = dy; p.moving = true;
+    } else {
+      p.moving = false;
+    }
+    const sp = PLAYER_SPEED * (1 + (PASSIVES.speed.pct / 100) * p.passives.speed);
+    p.x += dx * sp * DT;
+    p.y += dy * sp * DT;
+    if (p.inv > 0) p.inv = Math.max(0, p.inv - DT);
+  }
+
+  function moveEnemies(st) {
+    const p = st.player, es = st.enemies;
+    const damp = Math.exp(-7 * DT);
+    const farX = st.view.w * 1.1 + 200, farY = st.view.h * 1.1 + 200;
+    for (let i = 0; i < es.length; i++) {
+      const e = es[i];
+      if (e.dead) continue;
+      const dx = p.x - e.x, dy = p.y - e.y;
+      if (!e.big && (dx > farX || dx < -farX || dy > farY || dy < -farY)) {
+        // Left far behind: come back in from the edge of the view.
+        const pos = spawnPoint(st, 60);
+        e.x = pos.x; e.y = pos.y; e.vx = 0; e.vy = 0;
+        continue;
+      }
+      const d = Math.sqrt(dx * dx + dy * dy) || 1;
+      let sp = e.speed;
+      if (e.big && d > 950) sp *= 3; // big ones catch up when far away
+      const stop = d < (p.r + e.r) * 0.5 ? 0 : 1;
+      e.x += (dx / d * sp * stop + e.vx) * DT;
+      e.y += (dy / d * sp * stop + e.vy) * DT;
+      e.vx *= damp; e.vy *= damp;
+      if (e.flash > 0) e.flash -= DT;
+    }
+  }
+
+  /** Soft push so small enemies do not stack into one point. */
+  function separate(st) {
+    const g = st.grid, es = st.enemies, head = g.head, next = g.next;
+    for (let i = 0; i < es.length; i++) {
+      const a = es[i];
+      if (a.big || a.dead) continue;
+      const cx0 = a.cx > 0 ? a.cx - 1 : 0, cx1 = a.cx < GRID - 1 ? a.cx + 1 : GRID - 1;
+      const cy0 = a.cy > 0 ? a.cy - 1 : 0, cy1 = a.cy < GRID - 1 ? a.cy + 1 : GRID - 1;
+      for (let cy = cy0; cy <= cy1; cy++) {
+        for (let cx = cx0; cx <= cx1; cx++) {
+          for (let j = head[cy * GRID + cx]; j !== -1; j = next[j]) {
+            if (j <= i) continue;
+            const b = es[j];
+            if (b.dead) continue;
+            let dx = b.x - a.x, dy = b.y - a.y;
+            const min = (a.r + b.r) * 0.85;
+            const d2 = dx * dx + dy * dy;
+            if (d2 >= min * min) continue;
+            let d = Math.sqrt(d2);
+            if (d < 0.01) { dx = (i & 1) ? 1 : -1; dy = (j & 1) ? 0.5 : -0.5; d = 1.118; }
+            const push = ((min - d) * 0.25) / d;
+            a.x -= dx * push; a.y -= dy * push;
+            b.x += dx * push; b.y += dy * push;
+          }
+        }
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------- damage
+
+  function hurtPlayer(st, amount) {
+    const p = st.player;
+    if (p.inv > 0 || st.phase !== 'play') return;
+    p.inv = INVULN;
+    st.stats.hits++;
+    pushEvent(st, { t: 'hurt', v: amount });
+    if (st.god) return;
+    p.hp = Math.max(0, p.hp - amount);
+    st.stats.damageTaken += amount;
+    if (p.hp <= 0) {
+      st.phase = 'lost';
+      st.endReason = 'hp';
+      st.endTime = st.time;
+    }
+  }
+
+  function damageEnemy(st, e, amount, fromX, fromY, knock) {
+    if (e.dead) return;
+    const dmg = Math.max(1, Math.round(amount));
+    e.hp -= dmg;
+    e.flash = 0.1;
+    pushEvent(st, { t: 'dmg', x: e.x, y: e.y - e.r, v: dmg });
+    if (knock > 0) {
+      const dx = e.x - fromX, dy = e.y - fromY;
+      const d = Math.sqrt(dx * dx + dy * dy) || 1;
+      const k = knock * (e.boss ? 0.04 : e.elite ? 0.25 : 1);
+      e.vx += (dx / d) * k;
+      e.vy += (dy / d) * k;
+    }
+    if (e.hp <= 0) killEnemy(st, e);
+  }
+
+  function dropGem(st, x, y, v) {
+    if (st.gems.length >= GEM_CAP) {
+      // Too many on the ground: add the value to an existing like instead.
+      st.gemMerge = (st.gemMerge + 1) % st.gems.length;
+      st.gems[st.gemMerge].v += v;
+      return;
+    }
+    st.gems.push({ x: x, y: y, v: v, mag: false, sp: 0 });
+  }
+
+  function killEnemy(st, e) {
+    e.dead = true;
+    e.hp = 0;
+    st.kills++;
+    pushEvent(st, { t: 'kill', x: e.x, y: e.y, type: e.type });
+    if (e.boss) return;
+    let v = ENEMY_TYPES[e.type].xp;
+    if (e.type === 'normal' && st.rng() < 0.15) v = 3;
+    if (e.type === 'mecha' && st.rng() < 0.15) v = 10;
+    if (e.elite) {
+      dropGem(st, e.x - 14, e.y, 10);
+      dropGem(st, e.x + 14, e.y, 10);
+      st.chests.push({ id: st.nextId++, x: e.x, y: e.y });
+      pushEvent(st, { t: 'chestDrop', x: e.x, y: e.y });
+    } else {
+      dropGem(st, e.x, e.y, v);
+    }
+    // This week's event: every kill adds likeBonus; each whole 1 drops one more like.
+    st.bonusAcc += EVENT.likeBonus;
+    if (st.bonusAcc >= 1) {
+      st.bonusAcc -= 1;
+      dropGem(st, e.x + 10 - 20 * st.rng(), e.y + 10 - 20 * st.rng(), v);
+    }
+  }
+
+  function contactDamage(st) {
+    const p = st.player;
+    if (p.inv > 0) return;
+    const n = queryCircle(st, p.x, p.y, p.r * 0.8, st.qa);
+    let worst = 0;
+    for (let k = 0; k < n; k++) if (st.qa[k].dmg > worst) worst = st.qa[k].dmg;
+    if (worst > 0) hurtPlayer(st, worst);
+  }
+
+  // ---------------------------------------------------------------- weapons
+
+  function dmgMul(st) {
+    return 1 + (PASSIVES.heat.pct / 100) * st.player.passives.heat;
+  }
+
+  function knifeLayout(st) {
+    const lv = st.player.weapons.knife;
+    if (!lv) return null;
+    const L = WEAPONS.knife.levels[lv - 1];
+    return { count: L.count, radius: L.radius, angle: st.ws.knifeAngle };
+  }
+
+  function knifeStep(st, mul) {
+    const p = st.player, ws = st.ws, W = WEAPONS.knife;
+    const L = W.levels[p.weapons.knife - 1];
+    ws.knifeAngle = (ws.knifeAngle + W.spin * DT) % (Math.PI * 2);
+    const dmg = L.dmg * mul;
+    for (let k = 0; k < L.count; k++) {
+      const a = ws.knifeAngle + (Math.PI * 2 * k) / L.count;
+      const kx = p.x + Math.cos(a) * L.radius, ky = p.y + Math.sin(a) * L.radius;
+      const n = queryCircle(st, kx, ky, KNIFE_R, st.qa);
+      for (let q = 0; q < n; q++) {
+        const e = st.qa[q];
+        if (st.time - e.kh[k] < W.hitCd) continue;
+        e.kh[k] = st.time;
+        damageEnemy(st, e, dmg, p.x, p.y, 40);
+      }
+    }
+  }
+
+  function explode(st, x, y, radius, dmg) {
+    const n = queryCircle(st, x, y, radius, st.qb);
+    for (let k = 0; k < n; k++) damageEnemy(st, st.qb[k], dmg, x, y, 140);
+    pushEvent(st, { t: 'boom', x: x, y: y, r: radius });
+  }
+
+  function rocketStep(st, mul) {
+    const p = st.player, ws = st.ws, W = WEAPONS.rocket;
+    const L = W.levels[p.weapons.rocket - 1];
+    ws.rocketCd -= DT;
+    if (ws.rocketCd <= 0) {
+      const targets = nearestK(st, p.x, p.y, 650, L.count);
+      if (targets.length > 0) {
+        ws.rocketCd = L.cd;
+        for (let i = 0; i < L.count; i++) {
+          const tgt = targets[i % targets.length];
+          const base = Math.atan2(tgt.y - p.y, tgt.x - p.x);
+          const spread = (i - (L.count - 1) / 2) * 0.35;
+          st.rockets.push({
+            x: p.x, y: p.y, ang: base + spread, life: W.life, target: tgt,
+            dmg: L.dmg * mul, blast: L.blast, turn: L.turn,
+          });
+        }
+      } else {
+        ws.rocketCd = 0.2;
+      }
+    }
+  }
+
+  function updateRockets(st) {
+    const rs = st.rockets, W = WEAPONS.rocket;
+    for (let i = rs.length - 1; i >= 0; i--) {
+      const r = rs[i];
+      r.life -= DT;
+      if (!r.target || r.target.dead) r.target = nearestEnemy(st, r.x, r.y, 500, null);
+      if (r.target) {
+        const want = Math.atan2(r.target.y - r.y, r.target.x - r.x);
+        let diff = want - r.ang;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        const maxTurn = r.turn * DT;
+        r.ang += diff > maxTurn ? maxTurn : diff < -maxTurn ? -maxTurn : diff;
+      }
+      r.x += Math.cos(r.ang) * W.speed * DT;
+      r.y += Math.sin(r.ang) * W.speed * DT;
+      let boom = r.life <= 0;
+      if (!boom) boom = queryCircle(st, r.x, r.y, ROCKET_R, st.qa) > 0;
+      if (boom) {
+        explode(st, r.x, r.y, r.blast, r.dmg);
+        rs[i] = rs[rs.length - 1];
+        rs.pop();
+      }
+    }
+  }
+
+  function sonicStep(st, mul) {
+    const p = st.player, ws = st.ws, W = WEAPONS.sonic;
+    const L = W.levels[p.weapons.sonic - 1];
+    ws.sonicCd -= DT;
+    if (ws.sonicCd <= 0) {
+      ws.sonicCd = L.cd;
+      st.pulses.push({ id: ++st.pulseSeq, age: 0, r: 0, maxR: L.radius, dmg: L.dmg * mul, push: L.push });
+      pushEvent(st, { t: 'pulse' });
+    }
+  }
+
+  function updatePulses(st) {
+    const p = st.player, W = WEAPONS.sonic, ps = st.pulses;
+    for (let i = ps.length - 1; i >= 0; i--) {
+      const pu = ps[i];
+      pu.age += DT;
+      pu.r = pu.maxR * Math.min(1, pu.age / W.expand);
+      if (pu.age <= W.expand + DT) {
+        const n = queryCircle(st, p.x, p.y, pu.r, st.qa);
+        for (let k = 0; k < n; k++) {
+          const e = st.qa[k];
+          if (e.pulseMark === pu.id) continue; // at most once per pulse
+          e.pulseMark = pu.id;
+          damageEnemy(st, e, pu.dmg, p.x, p.y, pu.push);
+        }
+      }
+      if (pu.age >= W.expand + 0.25) {
+        ps[i] = ps[ps.length - 1];
+        ps.pop();
+      }
+    }
+  }
+
+  function chainStep(st, mul) {
+    const p = st.player, ws = st.ws, W = WEAPONS.chain;
+    const L = W.levels[p.weapons.chain - 1];
+    ws.chainCd -= DT;
+    if (ws.chainCd > 0) return;
+    const first = nearestEnemy(st, p.x, p.y, W.range, null);
+    if (!first) { ws.chainCd = 0.15; return; }
+    ws.chainCd = L.cd;
+    const hit = [first];
+    const pts = [p.x, p.y, first.x, first.y];
+    let cur = first;
+    for (let b = 0; b < L.bounces; b++) {
+      const nx = nearestEnemy(st, cur.x, cur.y, W.hop, hit);
+      if (!nx) break;
+      hit.push(nx);
+      pts.push(nx.x, nx.y);
+      cur = nx;
+    }
+    for (let k = 0; k < hit.length; k++) damageEnemy(st, hit[k], L.dmg * mul, p.x, p.y, 0);
+    pushEvent(st, { t: 'chain', pts: pts });
+  }
+
+  function weaponsStep(st) {
+    const w = st.player.weapons, mul = dmgMul(st);
+    if (w.knife) knifeStep(st, mul);
+    if (w.rocket) rocketStep(st, mul);
+    if (w.sonic) sonicStep(st, mul);
+    if (w.chain) chainStep(st, mul);
+    updateRockets(st);
+    updatePulses(st);
+  }
+
+  // ---------------------------------------------------------------- boss
+
+  function bossStep(st) {
+    const b = st.boss;
+    if (!b || b.dead) return;
+    b.cdShot -= DT;
+    b.cdSpawn -= DT;
+    if (b.cdShot <= 0) {
+      b.cdShot = BOSS.shotEvery;
+      const off = st.time * 0.7;
+      for (let i = 0; i < BOSS.shotCount; i++) {
+        const a = off + (Math.PI * 2 * i) / BOSS.shotCount;
+        st.shots.push({
+          x: b.x + Math.cos(a) * b.r * 0.8, y: b.y + Math.sin(a) * b.r * 0.8,
+          vx: Math.cos(a) * BOSS.shotSpeed, vy: Math.sin(a) * BOSS.shotSpeed,
+          r: SHOT_R, dmg: BOSS.shotDmg, life: BOSS.shotLife,
+        });
+      }
+      pushEvent(st, { t: 'bossShot' });
+    }
+    if (b.cdSpawn <= 0) {
+      b.cdSpawn = BOSS.minionEvery;
+      for (let i = 0; i < BOSS.minions; i++) {
+        if (st.enemies.length >= MAX_ALIVE) break;
+        const a = (Math.PI * 2 * i) / BOSS.minions;
+        spawnEnemy(st, i % 2 ? 'normal' : 'swarm', b.x + Math.cos(a) * (b.r + 24), b.y + Math.sin(a) * (b.r + 24));
+      }
+    }
+  }
+
+  function shotsStep(st) {
+    const p = st.player, ss = st.shots;
+    for (let i = ss.length - 1; i >= 0; i--) {
+      const s = ss[i];
+      s.x += s.vx * DT;
+      s.y += s.vy * DT;
+      s.life -= DT;
+      const dx = s.x - p.x, dy = s.y - p.y, rr = s.r + p.r * 0.8;
+      let gone = s.life <= 0;
+      if (!gone && dx * dx + dy * dy <= rr * rr) {
+        hurtPlayer(st, s.dmg);
+        gone = true;
+      }
+      if (gone) {
+        ss[i] = ss[ss.length - 1];
+        ss.pop();
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------- pickups
+
+  function pickupRadius(st) {
+    return PICKUP_R * (1 + (PASSIVES.magnet.pct / 100) * st.player.passives.magnet);
+  }
+
+  function gainXp(st, v) {
+    const p = st.player;
+    p.xp += v;
+    while (p.xp >= p.xpNext) {
+      p.xp -= p.xpNext;
+      p.level++;
+      p.xpNext = xpNeed(p.level);
+      st.pendingLevelUps++;
+    }
+  }
+
+  function pickupsStep(st) {
+    const p = st.player, gems = st.gems;
+    const pr = pickupRadius(st), pr2 = pr * pr;
+    const grab = p.r + 6;
+    for (let i = gems.length - 1; i >= 0; i--) {
+      const g = gems[i];
+      const dx = p.x - g.x, dy = p.y - g.y, d2 = dx * dx + dy * dy;
+      if (!g.mag && d2 < pr2) { g.mag = true; g.sp = 160; }
+      if (!g.mag) continue;
+      const d = Math.sqrt(d2) || 1;
+      g.sp = Math.min(1100, g.sp + 1500 * DT);
+      const step = Math.min(d, g.sp * DT);
+      g.x += (dx / d) * step;
+      g.y += (dy / d) * step;
+      if (d - step <= grab) {
+        gainXp(st, g.v);
+        gems[i] = gems[gems.length - 1];
+        gems.pop();
+      }
+    }
+    const cs = st.chests;
+    for (let i = cs.length - 1; i >= 0; i--) {
+      const c = cs[i];
+      const dx = p.x - c.x, dy = p.y - c.y, rr = p.r + 22;
+      if (dx * dx + dy * dy <= rr * rr) {
+        cs.splice(i, 1);
+        st.pendingChests++;
+      }
+    }
+  }
+
+  function cleanup(st) {
+    const es = st.enemies;
+    let w = 0;
+    for (let r = 0; r < es.length; r++) if (!es[r].dead) es[w++] = es[r];
+    es.length = w;
+    const bs = st.bigs;
+    w = 0;
+    for (let r = 0; r < bs.length; r++) if (!bs[r].dead) bs[w++] = bs[r];
+    bs.length = w;
+    if (es.length > st.stats.maxAlive) st.stats.maxAlive = es.length;
+  }
+
+  // ---------------------------------------------------------------- level-ups and crates
+
+  /** The current level-up pool, in a fixed order. label = "<id>#<level after picking>". */
+  function levelUpPool(st) {
+    const p = st.player, PW = Fair.PUBLIC_WEIGHTS, pool = [];
+    for (let i = 0; i < WEAPON_IDS.length; i++) {
+      const id = WEAPON_IDS[i], lv = p.weapons[id];
+      if (lv === 0) pool.push({ id: 'w:' + id, label: id + '#1', category: 'weapon_new', w: PW.weapon_new });
+      else if (lv < MAX_LEVEL) pool.push({ id: 'w:' + id, label: id + '#' + (lv + 1), category: 'weapon_up', w: PW.weapon_up });
+    }
+    for (let i = 0; i < PASSIVE_IDS.length; i++) {
+      const id = PASSIVE_IDS[i], lv = p.passives[id];
+      if (lv < MAX_LEVEL) pool.push({ id: 'p:' + id, label: id + '#' + (lv + 1), category: 'passive', w: PW.passive });
+    }
+    return pool;
+  }
+
+  function weaponChanges(id, from, to) {
+    const def = WEAPONS[id];
+    if (from === 0) {
+      return def.stats.map(function (s) { return { stat: s, to: def.levels[0][s] }; });
+    }
+    const a = def.levels[from - 1], b = def.levels[to - 1];
+    return def.stats.filter(function (s) { return a[s] !== b[s]; })
+      .map(function (s) { return { stat: s, from: a[s], to: b[s] }; });
+  }
+
+  function makeCard(st, step) {
+    const parts = step.id.split(':');
+    const kind = parts[0] === 'w' ? 'weapon' : 'passive';
+    const target = parts[1];
+    const from = kind === 'weapon' ? st.player.weapons[target] : st.player.passives[target];
+    return {
+      id: step.id, label: step.label, category: step.category, w: step.w, W: step.W, n: step.n,
+      kind: kind, target: target, from: from, to: from + 1,
+      changes: kind === 'weapon' ? weaponChanges(target, from, from + 1) : [],
+    };
+  }
+
+  function startLevelUp(st) {
+    const pool = levelUpPool(st);
+    st.offerSeq++;
+    st.stats.levelUps++;
+    const level = st.player.level - st.pendingLevelUps + 1;
+    if (pool.length === 0) {
+      // Everything maxed: nothing to draw, so nothing is logged.
+      st.offer = {
+        seq: st.offerSeq, level: level, entryIndex: -1, fallback: true,
+        cards: [{ id: 'heal30', label: 'heal30', category: 'fallback', kind: 'heal', target: 'heal30', w: 0, W: 0, n: -1, changes: [] }],
+      };
+    } else {
+      const f = st.fair, n0 = f.nextDraw;
+      const res = Fair.drawDistinct(f.serverSeed, f.playerSeed, n0, pool, Fair.LEVELUP_PICKS);
+      f.nextDraw += res.drawNumbers.length;
+      f.log.push({
+        n: n0, kind: 'levelup',
+        pool: pool.map(function (it) { return { id: it.id, label: it.label, category: it.category, w: it.w }; }),
+        pickedIds: res.pickedIds.slice(), drawNumbers: res.drawNumbers.slice(),
+        level: level, chosenId: null,
+      });
+      st.offer = {
+        seq: st.offerSeq, level: level, entryIndex: f.log.length - 1, fallback: false,
+        cards: res.steps.map(function (s) { return makeCard(st, s); }),
+      };
+    }
+    st.phase = 'levelup';
+  }
+
+  function applyCard(st, card) {
+    const p = st.player;
+    if (card.kind === 'heal') {
+      p.hp = Math.min(p.maxHp, p.hp + p.maxHp * HEAL_FALLBACK);
+    } else if (card.kind === 'weapon') {
+      p.weapons[card.target] = Math.min(MAX_LEVEL, p.weapons[card.target] + 1);
+    } else {
+      p.passives[card.target] = Math.min(MAX_LEVEL, p.passives[card.target] + 1);
+      if (card.target === 'fans') {
+        p.maxHp += PASSIVES.fans.hp;
+        p.hp = Math.min(p.maxHp, p.hp + PASSIVES.fans.hp);
+      }
+    }
+  }
+
+  function nextPrompt(st) {
+    if (st.phase !== 'play') return;
+    if (st.pendingChests > 0) openChest(st);
+    else if (st.pendingLevelUps > 0) startLevelUp(st);
+  }
+
+  function chooseLevelUp(st, index) {
+    if (st.phase !== 'levelup' || !st.offer) return false;
+    const card = st.offer.cards[index];
+    if (!card) return false;
+    applyCard(st, card);
+    if (st.offer.entryIndex >= 0) st.fair.log[st.offer.entryIndex].chosenId = card.id;
+    st.pendingLevelUps = Math.max(0, st.pendingLevelUps - 1);
+    st.offer = null;
+    st.phase = 'play';
+    nextPrompt(st);
+    return true;
+  }
+
+  function anyWeaponUpgradable(st) {
+    const w = st.player.weapons;
+    return WEAPON_IDS.some(function (id) { return w[id] > 0 && w[id] < MAX_LEVEL; });
+  }
+
+  function openChest(st) {
+    st.pendingChests--;
+    const f = st.fair, n = f.nextDraw;
+    const pool = Fair.CHEST_TABLE.map(function (it) { return { id: it.id, label: it.label, category: it.category, w: it.w }; });
+    const res = Fair.drawDistinct(f.serverSeed, f.playerSeed, n, pool, 1);
+    f.nextDraw += 1;
+    f.log.push({ n: n, kind: 'chest', pool: pool, pickedIds: res.pickedIds.slice(), drawNumbers: res.drawNumbers.slice() });
+    st.stats.chests++;
+    st.offerSeq++;
+    const s = res.steps[0];
+    st.chestOffer = {
+      seq: st.offerSeq, entryIndex: f.log.length - 1, id: s.id, label: s.label, w: s.w, W: s.W, n: s.n,
+      table: pool,
+      effect: s.id === 'legend' && !anyWeaponUpgradable(st) ? 'legend_heal' : s.id,
+    };
+    st.phase = 'chest';
+  }
+
+  function applyChest(st, offer) {
+    const p = st.player;
+    switch (offer.effect) {
+      case 'heal':
+      case 'legend_heal':
+        p.hp = Math.min(p.maxHp, p.hp + p.maxHp * HEAL_CHEST);
+        break;
+      case 'vacuum':
+        for (let i = 0; i < st.gems.length; i++) { st.gems[i].mag = true; st.gems[i].sp = Math.max(st.gems[i].sp, 400); }
+        pushEvent(st, { t: 'vacuum' });
+        break;
+      case 'bomb': {
+        const hw = st.view.w / 2 + 40, hh = st.view.h / 2 + 40;
+        const es = st.enemies;
+        for (let i = 0; i < es.length; i++) {
+          const e = es[i];
+          if (e.dead) continue;
+          if (Math.abs(e.x - p.x) <= hw + e.r && Math.abs(e.y - p.y) <= hh + e.r) damageEnemy(st, e, BOMB_DMG, p.x, p.y, 200);
+        }
+        st.shots.length = 0;
+        pushEvent(st, { t: 'bomb' });
+        cleanup(st);
+        if (st.boss && st.boss.dead) win(st);
+        break;
+      }
+      case 'legend':
+        for (let i = 0; i < WEAPON_IDS.length; i++) {
+          const id = WEAPON_IDS[i];
+          if (p.weapons[id] > 0) p.weapons[id] = Math.min(MAX_LEVEL, p.weapons[id] + 1);
+        }
+        break;
+    }
+  }
+
+  function claimChest(st) {
+    if (st.phase !== 'chest' || !st.chestOffer) return false;
+    const offer = st.chestOffer;
+    st.chestOffer = null;
+    st.phase = 'play';
+    applyChest(st, offer);
+    nextPrompt(st);
+    return true;
+  }
+
+  function win(st) {
+    if (st.phase === 'won' || st.phase === 'lost') return;
+    st.phase = 'won';
+    st.endReason = 'boss';
+    st.endTime = st.time;
+  }
+
+  function surrender(st) {
+    if (st.phase === 'won' || st.phase === 'lost') return;
+    st.phase = 'lost';
+    st.endReason = 'surrender';
+    st.endTime = st.time;
+  }
+
+  // ---------------------------------------------------------------- whole-run check
+
+  /**
+   * verifyRun(proof): the full check behind "Recompute & verify".
+   * proof: { commitment, serverSeed (hex or bytes), playerSeed, heroId, draws, log }
+   *   1. Fair.verify: the seed matches the commitment shown before the run, every pick
+   *      recomputes, every weight is public, draw numbers have no gaps and the log holds
+   *      exactly `draws` draws.
+   *   2. A replay of the build: start from the hero's first weapon, apply each chosen
+   *      card and each Legendary crate in log order, and require every level-up pool
+   *      to equal the pool the game offers at that point (same items, labels, weights
+   *      and order), and every chosen card to be one of the cards drawn.
+   * Returns the same shape as Fair.verify.
+   */
+  function verifyRun(proof) {
+    const pr = proof || {};
+    const base = Fair.verify(pr.log, pr.serverSeed, pr.commitment, pr.playerSeed, { draws: pr.draws });
+    if (!base.ok) return base;
+    function fail(reason, details) {
+      return { ok: false, checked: base.checked, firstError: Object.assign({ reason: reason }, details || {}) };
+    }
+    const hero = HEROES.find(function (h) { return h.id === pr.heroId; });
+    if (!hero) return fail('hero');
+    const sim = { player: { weapons: {}, passives: {} } };
+    const p = sim.player;
+    for (let k = 0; k < WEAPON_IDS.length; k++) p.weapons[WEAPON_IDS[k]] = 0;
+    for (let k = 0; k < PASSIVE_IDS.length; k++) p.passives[PASSIVE_IDS[k]] = 0;
+    p.weapons[hero.weapon] = 1;
+    const log = pr.log;
+    for (let i = 0; i < log.length; i++) {
+      const e = log[i];
+      if (e.kind === 'chest') {
+        if (e.pickedIds[0] === 'legend') {
+          for (let k = 0; k < WEAPON_IDS.length; k++) {
+            const id = WEAPON_IDS[k];
+            if (p.weapons[id] > 0) p.weapons[id] = Math.min(MAX_LEVEL, p.weapons[id] + 1);
+          }
+        }
+        continue;
+      }
+      const want = levelUpPool(sim);
+      const same = e.pool.length === want.length && want.every(function (it, j) {
+        const got = e.pool[j];
+        return got.id === it.id && got.label === it.label && got.category === it.category && got.w === it.w;
+      });
+      if (!same) return fail('pool', { entry: i });
+      if (e.chosenId == null) {
+        // Only the last level-up can be left open (the run ended on it).
+        if (i !== log.length - 1) return fail('chosen', { entry: i });
+        continue;
+      }
+      if (e.pickedIds.indexOf(e.chosenId) === -1) return fail('chosen', { entry: i });
+      const parts = String(e.chosenId).split(':');
+      if (parts[0] === 'w') p.weapons[parts[1]] = Math.min(MAX_LEVEL, p.weapons[parts[1]] + 1);
+      else p.passives[parts[1]] = Math.min(MAX_LEVEL, p.passives[parts[1]] + 1);
+    }
+    return base;
+  }
+
+  // ---------------------------------------------------------------- the tick
+
+  /** Advance exactly one fixed step (DT). input: { x, y } in [-1, 1]. */
+  function update(st, input) {
+    if (st.phase !== 'play') return;
+    st.tick++;
+    st.time = st.tick / TICKS_PER_SEC;
+    movePlayer(st, input);
+    spawnStep(st);
+    moveEnemies(st);
+    buildGrid(st);
+    separate(st);
+    contactDamage(st);
+    if (st.phase !== 'play') return;
+    weaponsStep(st);
+    bossStep(st);
+    shotsStep(st);
+    if (st.phase !== 'play') return;
+    pickupsStep(st);
+    cleanup(st);
+    if (st.boss && st.boss.dead) { win(st); return; }
+    nextPrompt(st);
+  }
+
+  return {
+    DT: DT,
+    TICKS_PER_SEC: TICKS_PER_SEC,
+    BOSS_TIME: BOSS_TIME,
+    ELITE_EVERY: ELITE_EVERY,
+    MAX_LEVEL: MAX_LEVEL,
+    HEROES: HEROES,
+    WEAPON_IDS: WEAPON_IDS,
+    PASSIVE_IDS: PASSIVE_IDS,
+    WEAPONS: WEAPONS,
+    PASSIVES: PASSIVES,
+    ENEMY_TYPES: ENEMY_TYPES,
+    EVENT: EVENT,
+    VOTE_CANDIDATES: VOTE_CANDIDATES,
+    HEAL_CHEST: HEAL_CHEST,
+    HEAL_FALLBACK: HEAL_FALLBACK,
+    createGame: createGame,
+    update: update,
+    chooseLevelUp: chooseLevelUp,
+    claimChest: claimChest,
+    surrender: surrender,
+    verifyRun: verifyRun,
+    levelUpPool: levelUpPool,
+    knifeLayout: knifeLayout,
+    pickupRadius: pickupRadius,
+    spawnEnemy: spawnEnemy,
+    xpNeed: xpNeed,
+    mulberry32: mulberry32,
+  };
+});

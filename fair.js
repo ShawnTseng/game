@@ -1,0 +1,432 @@
+/*
+ * fair.js: verifiable draws for the v0 prototype.
+ *
+ * Browser: load with a plain <script>; it sets globalThis.Fair.
+ * Node: import or require it; module.exports is the same object.
+ *
+ * Everything here is synchronous and pure JS (SHA-256 and HMAC-SHA256 included),
+ * so it works from any origin without Web Crypto. crypto.getRandomValues is only
+ * used to make new seeds.
+ *
+ * Language-neutral on purpose: ids, numbers and reason codes only.
+ * All display text lives in i18n.js.
+ */
+(function (root, factory) {
+  'use strict';
+  var api = factory();
+  if (typeof module === 'object' && module && module.exports) module.exports = api;
+  if (root) root.Fair = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  'use strict';
+
+  // ---------------------------------------------------------------- bytes
+
+  const encoder = new TextEncoder();
+
+  function toBytes(x) {
+    if (x instanceof Uint8Array) return x;
+    if (typeof x === 'string') return encoder.encode(x);
+    if (ArrayBuffer.isView(x)) return new Uint8Array(x.buffer, x.byteOffset, x.byteLength);
+    if (x instanceof ArrayBuffer) return new Uint8Array(x);
+    throw new TypeError('expected a Uint8Array or a string');
+  }
+
+  function toHex(bytes) {
+    let s = '';
+    for (let i = 0; i < bytes.length; i++) s += (bytes[i] < 16 ? '0' : '') + bytes[i].toString(16);
+    return s;
+  }
+
+  function fromHex(hex) {
+    if (typeof hex !== 'string' || hex.length % 2 !== 0 || /[^0-9a-fA-F]/.test(hex)) {
+      throw new TypeError('expected an even-length hex string');
+    }
+    const out = new Uint8Array(hex.length / 2);
+    for (let i = 0; i < out.length; i++) out[i] = parseInt(hex.substr(i * 2, 2), 16);
+    return out;
+  }
+
+  // ---------------------------------------------------------------- SHA-256
+
+  const K = new Int32Array([
+    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+    0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+    0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+    0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+    0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+    0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+  ]);
+  const W64 = new Int32Array(64);
+
+  function sha256(input) {
+    const msg = toBytes(input);
+    const len = msg.length;
+    const total = Math.ceil((len + 9) / 64) * 64;
+    const buf = new Uint8Array(total);
+    buf.set(msg);
+    buf[len] = 0x80;
+    // Message length in bits as a 64-bit big-endian number.
+    const bitsHi = Math.floor(len / 0x20000000);
+    const bitsLo = (len * 8) >>> 0;
+    buf[total - 8] = bitsHi >>> 24;
+    buf[total - 7] = bitsHi >>> 16;
+    buf[total - 6] = bitsHi >>> 8;
+    buf[total - 5] = bitsHi;
+    buf[total - 4] = bitsLo >>> 24;
+    buf[total - 3] = bitsLo >>> 16;
+    buf[total - 2] = bitsLo >>> 8;
+    buf[total - 1] = bitsLo;
+
+    let h0 = 0x6a09e667 | 0, h1 = 0xbb67ae85 | 0, h2 = 0x3c6ef372 | 0, h3 = 0xa54ff53a | 0;
+    let h4 = 0x510e527f | 0, h5 = 0x9b05688c | 0, h6 = 0x1f83d9ab | 0, h7 = 0x5be0cd19 | 0;
+    const w = W64;
+
+    for (let off = 0; off < total; off += 64) {
+      for (let i = 0; i < 16; i++) {
+        const j = off + i * 4;
+        w[i] = (buf[j] << 24) | (buf[j + 1] << 16) | (buf[j + 2] << 8) | buf[j + 3];
+      }
+      for (let i = 16; i < 64; i++) {
+        const x = w[i - 15], y = w[i - 2];
+        const s0 = ((x >>> 7) | (x << 25)) ^ ((x >>> 18) | (x << 14)) ^ (x >>> 3);
+        const s1 = ((y >>> 17) | (y << 15)) ^ ((y >>> 19) | (y << 13)) ^ (y >>> 10);
+        w[i] = (w[i - 16] + s0 + w[i - 7] + s1) | 0;
+      }
+      let a = h0, b = h1, c = h2, d = h3, e = h4, f = h5, g = h6, h = h7;
+      for (let i = 0; i < 64; i++) {
+        const S1 = ((e >>> 6) | (e << 26)) ^ ((e >>> 11) | (e << 21)) ^ ((e >>> 25) | (e << 7));
+        const ch = (e & f) ^ (~e & g);
+        const t1 = (h + S1 + ch + K[i] + w[i]) | 0;
+        const S0 = ((a >>> 2) | (a << 30)) ^ ((a >>> 13) | (a << 19)) ^ ((a >>> 22) | (a << 10));
+        const maj = (a & b) ^ (a & c) ^ (b & c);
+        const t2 = (S0 + maj) | 0;
+        h = g; g = f; f = e; e = (d + t1) | 0;
+        d = c; c = b; b = a; a = (t1 + t2) | 0;
+      }
+      h0 = (h0 + a) | 0; h1 = (h1 + b) | 0; h2 = (h2 + c) | 0; h3 = (h3 + d) | 0;
+      h4 = (h4 + e) | 0; h5 = (h5 + f) | 0; h6 = (h6 + g) | 0; h7 = (h7 + h) | 0;
+    }
+
+    const out = new Uint8Array(32);
+    const hs = [h0, h1, h2, h3, h4, h5, h6, h7];
+    for (let i = 0; i < 8; i++) {
+      out[i * 4] = hs[i] >>> 24;
+      out[i * 4 + 1] = hs[i] >>> 16;
+      out[i * 4 + 2] = hs[i] >>> 8;
+      out[i * 4 + 3] = hs[i];
+    }
+    return out;
+  }
+
+  function hmacSha256(key, message) {
+    let k = toBytes(key);
+    if (k.length > 64) k = sha256(k);
+    const m = toBytes(message);
+    const inner = new Uint8Array(64 + m.length);
+    const outer = new Uint8Array(64 + 32);
+    for (let i = 0; i < 64; i++) {
+      const b = i < k.length ? k[i] : 0;
+      inner[i] = b ^ 0x36;
+      outer[i] = b ^ 0x5c;
+    }
+    inner.set(m, 64);
+    outer.set(sha256(inner), 64);
+    return sha256(outer);
+  }
+
+  // ---------------------------------------------------------------- seeds
+
+  function randomBytes(n) {
+    const c = typeof globalThis !== 'undefined' ? globalThis.crypto : null;
+    if (!c || typeof c.getRandomValues !== 'function') throw new Error('crypto.getRandomValues is not available');
+    const out = new Uint8Array(n);
+    c.getRandomValues(out);
+    return out;
+  }
+
+  const SEED_BYTES = 32;
+
+  function newServerSeed() {
+    return randomBytes(SEED_BYTES);
+  }
+
+  function randomUint32() {
+    const b = randomBytes(4);
+    return ((b[0] << 24) | (b[1] << 16) | (b[2] << 8) | b[3]) >>> 0;
+  }
+
+  /** Commitment C = SHA-256(S), as lowercase hex. */
+  function commit(serverSeed) {
+    return toHex(sha256(toBytes(serverSeed)));
+  }
+
+  // ---------------------------------------------------------------- draws
+
+  const TWO_POW_48 = 281474976710656;
+  const MAX_ATTEMPTS = 256; // each attempt is accepted with probability > 1/2
+
+  function drawMessage(playerSeed, n, a) {
+    return playerSeed + '|' + n + '|' + a;
+  }
+
+  function readU48(b) {
+    return b[0] * 1099511627776 + b[1] * 4294967296 + b[2] * 16777216 + b[3] * 65536 + b[4] * 256 + b[5];
+  }
+
+  /**
+   * Draw number n: a uniform integer r in [0, W).
+   * Attempt a uses HMAC-SHA256(key = S, msg = `${P}|${n}|${a}`); the first 6 bytes give u in [0, 2^48).
+   * Accept when u < floor(2^48 / W) * W, then r = u mod W. Otherwise retry with a + 1.
+   */
+  function uniformDraw(serverSeed, playerSeed, n, W) {
+    if (!Number.isSafeInteger(W) || W <= 0 || W > TWO_POW_48) {
+      throw new RangeError('total weight must be an integer from 1 to 2^48');
+    }
+    if (typeof playerSeed !== 'string') throw new TypeError('player seed must be a string');
+    const key = toBytes(serverSeed);
+    const limit = TWO_POW_48 - (TWO_POW_48 % W); // exactly floor(2^48 / W) * W
+    for (let a = 0; a < MAX_ATTEMPTS; a++) {
+      const u = readU48(hmacSha256(key, drawMessage(playerSeed, n, a)));
+      if (u < limit) return { r: u % W, u: u, attempts: a + 1 };
+    }
+    throw new Error('rejection sampling did not finish');
+  }
+
+  function totalWeight(weights) {
+    let W = 0;
+    for (let i = 0; i < weights.length; i++) {
+      const w = weights[i];
+      if (!Number.isSafeInteger(w) || w <= 0) throw new RangeError('weights must be positive integers');
+      W += w;
+    }
+    if (W <= 0) throw new RangeError('the pool is empty');
+    return W;
+  }
+
+  /** Weighted pick over integer weights, using the cumulative weights. */
+  function pickIndex(serverSeed, playerSeed, n, weights) {
+    const W = totalWeight(weights);
+    const d = uniformDraw(serverSeed, playerSeed, n, W);
+    let acc = 0;
+    for (let i = 0; i < weights.length; i++) {
+      acc += weights[i];
+      if (d.r < acc) return { index: i, W: W, r: d.r, attempts: d.attempts };
+    }
+    throw new Error('unreachable');
+  }
+
+  /**
+   * Draw up to `count` distinct items without replacement, using draw numbers
+   * startN, startN + 1, ... Each step draws from what is left of the pool.
+   */
+  function drawDistinct(serverSeed, playerSeed, startN, pool, count) {
+    const remaining = pool.slice();
+    const k = Math.min(count, remaining.length);
+    const pickedIds = [];
+    const drawNumbers = [];
+    const steps = [];
+    for (let j = 0; j < k; j++) {
+      const n = startN + j;
+      const res = pickIndex(serverSeed, playerSeed, n, remaining.map(function (it) { return it.w; }));
+      const item = remaining[res.index];
+      steps.push({ n: n, id: item.id, label: item.label, category: item.category, w: item.w, W: res.W, attempts: res.attempts });
+      pickedIds.push(item.id);
+      drawNumbers.push(n);
+      remaining.splice(res.index, 1);
+    }
+    return { pickedIds: pickedIds, drawNumbers: drawNumbers, steps: steps };
+  }
+
+  // ---------------------------------------------------------------- the public tables
+
+  /** The "open algorithm" weights. Every logged weight must equal the weight of its category. */
+  const PUBLIC_WEIGHTS = Object.freeze({
+    weapon_new: 8,     // a weapon you do not have yet
+    weapon_up: 12,     // an owned weapon that is not maxed
+    passive: 6,        // a passive that is not maxed
+    chest_heal: 40,
+    chest_vacuum: 30,
+    chest_bomb: 20,
+    chest_legend: 10,
+  });
+
+  const LEVELUP_CATEGORIES = Object.freeze(['weapon_new', 'weapon_up', 'passive']);
+  const LEVELUP_PICKS = 3;
+
+  /** Supply crate prize table. label is a language-neutral key (i18n.js turns it into text). */
+  const CHEST_TABLE = Object.freeze([
+    Object.freeze({ id: 'heal', label: 'heal', category: 'chest_heal', w: 40 }),
+    Object.freeze({ id: 'vacuum', label: 'vacuum', category: 'chest_vacuum', w: 30 }),
+    Object.freeze({ id: 'bomb', label: 'bomb', category: 'chest_bomb', w: 20 }),
+    Object.freeze({ id: 'legend', label: 'legend', category: 'chest_legend', w: 10 }),
+  ]);
+
+  // Reason codes for a failed check. The last four come from GameCore.verifyRun or
+  // from the draw count; i18n.js has a sentence for every one.
+  const ERROR_CODES = Object.freeze([
+    'seed-format', 'player-seed', 'commitment', 'log-format', 'entry-format', 'category',
+    'weight', 'duplicate', 'chest-table', 'draw-number', 'count', 'pick',
+    'draw-total', 'hero', 'pool', 'chosen',
+  ]);
+
+  // ---------------------------------------------------------------- verify
+
+  /**
+   * verify(log, S, C, P, opts) checks:
+   *   1. S is 32 bytes and SHA-256(S) == C, the commitment shown before the run
+   *   2. every logged pick equals the pick recomputed from the logged pool
+   *   3. every logged weight equals the public weight for its category
+   * It also checks that draw numbers run 0, 1, 2, ... with no gaps or reuse, that no
+   * level-up pool is empty, that every supply crate used the public prize table exactly
+   * (ids, labels and categories, in order) and, when opts.draws is given, that the log
+   * holds exactly that many draws. The weights are always PUBLIC_WEIGHTS, never ones
+   * passed in. It cannot tell whether a level-up pool was the right one for the player's
+   * build: GameCore.verifyRun replays the build for that.
+   * Returns { ok, checked, firstError }. checked counts the draws recomputed.
+   * firstError is { reason, ...details } with reason from ERROR_CODES, or null.
+   */
+  function verify(log, serverSeed, commitment, playerSeed, opts) {
+    const weights = PUBLIC_WEIGHTS;
+    const wantDraws = opts && opts.draws != null ? opts.draws : null;
+    let checked = 0;
+    function fail(reason, details) {
+      return { ok: false, checked: checked, firstError: Object.assign({ reason: reason }, details || {}) };
+    }
+
+    let S;
+    try {
+      S = typeof serverSeed === 'string' ? fromHex(serverSeed) : toBytes(serverSeed);
+    } catch (err) {
+      return fail('seed-format');
+    }
+    // Exactly 32 bytes. A key longer than 64 bytes would be hashed first, making the
+    // HMAC key equal to the public commitment, so anyone could compute the draws early.
+    if (S.length !== SEED_BYTES) return fail('seed-format');
+    if (typeof playerSeed !== 'string') return fail('player-seed');
+
+    const actualC = toHex(sha256(S));
+    const expectedC = typeof commitment === 'string' ? commitment.toLowerCase() : String(commitment);
+    if (actualC !== expectedC) return fail('commitment', { expected: expectedC, actual: actualC });
+
+    if (!Array.isArray(log)) return fail('log-format');
+
+    let nextN = 0;
+    for (let i = 0; i < log.length; i++) {
+      const e = log[i];
+      if (!e || (e.kind !== 'levelup' && e.kind !== 'chest') || !Array.isArray(e.pool) ||
+          !Array.isArray(e.pickedIds) || !Array.isArray(e.drawNumbers) || !Number.isSafeInteger(e.n)) {
+        return fail('entry-format', { entry: i });
+      }
+      // An empty level-up pool would log a "draw" that draws nothing.
+      if (e.kind === 'levelup' && e.pool.length === 0) return fail('entry-format', { entry: i });
+
+      // 3. Weights must match the public table, and ids must be unique.
+      const seen = new Set();
+      for (let j = 0; j < e.pool.length; j++) {
+        const it = e.pool[j];
+        if (!it || typeof it.id !== 'string') return fail('entry-format', { entry: i });
+        const okCategory = e.kind === 'chest' ? !LEVELUP_CATEGORIES.includes(it.category) : LEVELUP_CATEGORIES.includes(it.category);
+        if (!Object.prototype.hasOwnProperty.call(weights, it.category) || !okCategory) {
+          return fail('category', { entry: i, category: String(it.category), id: it.id, label: it.label });
+        }
+        if (it.w !== weights[it.category]) {
+          return fail('weight', { entry: i, id: it.id, label: it.label, expected: weights[it.category], actual: it.w });
+        }
+        if (seen.has(it.id)) return fail('duplicate', { entry: i, id: it.id, label: it.label });
+        seen.add(it.id);
+      }
+      if (e.kind === 'chest') {
+        const same = e.pool.length === CHEST_TABLE.length && CHEST_TABLE.every(function (c, j) {
+          // The label is what the screen shows, so it must match too: otherwise a Heal
+          // could be shown as Legendary and still pass.
+          return e.pool[j].id === c.id && e.pool[j].category === c.category && e.pool[j].label === c.label;
+        });
+        if (!same) return fail('chest-table', { entry: i });
+      }
+
+      // Draw numbers must continue the sequence: no skipping, no reuse.
+      if (e.n !== nextN) return fail('draw-number', { entry: i, expected: nextN, actual: e.n });
+      const expectedCount = e.kind === 'chest' ? 1 : Math.min(LEVELUP_PICKS, e.pool.length);
+      if (e.pickedIds.length !== expectedCount || e.drawNumbers.length !== expectedCount) {
+        return fail('count', { entry: i, expected: expectedCount, actual: e.pickedIds.length });
+      }
+
+      // 2. Recompute every pick from the logged pool.
+      const remaining = e.pool.slice();
+      for (let j = 0; j < expectedCount; j++) {
+        const n = e.drawNumbers[j];
+        if (n !== e.n + j) return fail('draw-number', { entry: i, expected: e.n + j, actual: n });
+        const res = pickIndex(S, playerSeed, n, remaining.map(function (it) { return it.w; }));
+        const want = remaining[res.index];
+        const got = e.pickedIds[j];
+        if (got !== want.id) {
+          const gotItem = e.pool.find(function (it) { return it.id === got; });
+          return fail('pick', {
+            entry: i, n: n, expected: want.id, actual: got,
+            expectedLabel: want.label, actualLabel: gotItem ? gotItem.label : null,
+          });
+        }
+        remaining.splice(res.index, 1);
+        checked++;
+      }
+      nextN = e.n + expectedCount;
+    }
+    if (wantDraws !== null && nextN !== wantDraws) return fail('draw-total', { expected: wantDraws, actual: nextN });
+    return { ok: true, checked: checked, firstError: null };
+  }
+
+  /**
+   * One row per logged draw, with the weight w of the picked item and the total weight W
+   * of what was left at that step. Needs no seed. Used for display only.
+   */
+  function describeDraws(log) {
+    const rows = [];
+    const counters = { levelup: 0, chest: 0 };
+    for (let i = 0; i < log.length; i++) {
+      const e = log[i];
+      counters[e.kind] = (counters[e.kind] || 0) + 1;
+      const remaining = e.pool.slice();
+      for (let j = 0; j < e.pickedIds.length; j++) {
+        let W = 0;
+        for (let q = 0; q < remaining.length; q++) W += remaining[q].w;
+        const id = e.pickedIds[j];
+        const idx = remaining.findIndex(function (it) { return it.id === id; });
+        const item = idx >= 0 ? remaining[idx] : e.pool.find(function (it) { return it.id === id; });
+        rows.push({
+          entry: i, kind: e.kind, kindIndex: counters[e.kind], step: j + 1, n: e.drawNumbers[j],
+          id: id, label: item ? item.label : null, w: idx >= 0 ? item.w : 0, W: W,
+          found: idx >= 0, chosen: e.chosenId === id,
+        });
+        if (idx >= 0) remaining.splice(idx, 1);
+      }
+    }
+    return rows;
+  }
+
+  return {
+    toBytes: toBytes,
+    toHex: toHex,
+    fromHex: fromHex,
+    sha256: sha256,
+    hmacSha256: hmacSha256,
+    randomBytes: randomBytes,
+    newServerSeed: newServerSeed,
+    randomUint32: randomUint32,
+    commit: commit,
+    drawMessage: drawMessage,
+    uniformDraw: uniformDraw,
+    pickIndex: pickIndex,
+    drawDistinct: drawDistinct,
+    verify: verify,
+    describeDraws: describeDraws,
+    PUBLIC_WEIGHTS: PUBLIC_WEIGHTS,
+    LEVELUP_CATEGORIES: LEVELUP_CATEGORIES,
+    LEVELUP_PICKS: LEVELUP_PICKS,
+    CHEST_TABLE: CHEST_TABLE,
+    ERROR_CODES: ERROR_CODES,
+    SEED_BYTES: SEED_BYTES,
+    TWO_POW_48: TWO_POW_48,
+  };
+});

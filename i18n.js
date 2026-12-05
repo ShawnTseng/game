@@ -1,0 +1,456 @@
+/*
+ * i18n.js: every user-facing string, in Traditional Chinese (zh) and English (en).
+ * Templates use {name} placeholders; numbers are passed in, never written into the code.
+ *
+ * Browser: plain <script>; sets globalThis.I18N.  Node: require or import it.
+ * Rule for this file: no em dash or en dash anywhere (test-i18n.mjs checks it).
+ */
+(function (root, factory) {
+  'use strict';
+  var api = factory();
+  if (typeof module === 'object' && module && module.exports) module.exports = api;
+  if (root) root.I18N = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  'use strict';
+
+  const LANGS = ['zh', 'en'];
+
+  const zh = {
+    'doc.title': '熱搜保衛戰（暫名）',
+    'game.name': '熱搜保衛戰',
+    'game.working': '（暫名）',
+    'story': '外星人想用洗版佔領地球的社群平台。迷因英雄挺身而出，守住你的動態牆！',
+    'lang.zh': '中文',
+    'lang.en': 'English',
+
+    'title.pickHero': '選一位英雄',
+    'title.start': '開始保衛（Enter）',
+    'title.controls': '用 WASD、方向鍵，或按住畫面拖曳來移動，武器會自動攻擊。撿 👍 升級，ESC／P 或右上角的按鈕暫停。{time} 外星母艦出現，打倒它就贏。',
+    'hero.weaponLine': '起手武器：{icon} {weapon}',
+    'hero.selected': '◆ 已選',
+    'hero.blade.name': '皮衣刀客',
+    'hero.blade.flavor': '皮衣一披、刀法精準，每一刀都切在外星人的要害。',
+    'hero.rocketeer.name': '馬一龍',
+    'hero.rocketeer.flavor': '點火、升空、鎖定，洗版的外星人一路送回太空。',
+    'hero.crisp.name': '泰勒酥',
+    'hero.crisp.flavor': '一開嗓就是一波音浪，把外星人推出你的動態牆。',
+
+    'fair.title': '這局的公平承諾',
+    'fair.commitLabel': '承諾碼（開局前公開，是伺服器種子的 SHA-256 指紋）',
+    'fair.seedLabel': '玩家種子（可以改成你想要的字）',
+    'fair.reroll': '換一個',
+    'fair.note': '每次升級和補給箱，都由「伺服器種子＋玩家種子＋抽卡編號」算出來。結束時公開伺服器種子，你可以自己重算每一抽。',
+    'fair.demo': '示範版：伺服器種子現在是在你的瀏覽器產生，用來示範怎麼核對。要真的防作弊，之後會改由伺服器或區塊鏈產生和保管。',
+    'seedWords': '珍奶,雞排,滷肉飯,芒果冰,小籠包,鹹酥雞,豆花,鳳梨酥,胡椒餅,蔥抓餅',
+
+    'event.title': '本週活動',
+    'event.text': '「外星人搶熱搜」：讚掉落 +50%',
+    'event.note': '上週社群投票選出。',
+
+    'vote.title': '下週登場的迷因英雄',
+    'vote.button': '投一票',
+    'vote.count': '{n} 票',
+    'vote.count.one': '{n} 票',
+    'vote.note': '這個原型的票只存在這台電腦上。之後會把每位玩家的票記在鏈上，大家一起計票。',
+    'vote.congee': '粥董',
+    'vote.ronaldough': '西螺',
+    'vote.messy': '梅嘻',
+
+    'hud.hp': '血量 {hp} / {max}',
+    'hud.hpLow': '△ 血量低 {hp} / {max}',
+    'hud.xp': 'Lv {lv}．讚 {xp} / {next}',
+    'hud.kills': '擊退 {n}',
+    'hud.event': '本週活動「外星人搶熱搜」：讚掉落 +50%',
+    'hud.pauseHint': 'ESC／P 暫停，看公開機率表',
+    'hud.pause': '暫停',
+    'hud.boss': '{name} {hp} / {max}',
+    'hud.slotLv': 'Lv{lv}',
+    'banner.elite': '大飛碟來了！打倒它會掉補給箱 🎁',
+    'banner.boss': '外星母艦來了！打倒它就贏',
+    'banner.ring': '外星人包圍網！',
+    'enemy.elite': '大飛碟',
+    'enemy.boss': '外星母艦',
+
+    'lvl.title': '升級！Lv {lv}',
+    'lvl.sub': '選一張。三張是用這局的種子抽出來的，機率寫在卡上。',
+    'lvl.fallbackSub': '所有武器和被動都滿級了，這次給回血。',
+    'lvl.poolToggle': '這次的完整抽卡池',
+    'lvl.note': '按 1／2／3 或點卡片。三張不重複：每抽到一張，就從剩下的再抽，所以第二、三張的分母比較小。',
+    'cat.weapon_new': '✚ 新武器',
+    'cat.weapon_up': '▲ 武器升級',
+    'cat.passive': '● 被動',
+    'cat.fallback': '♥ 回血',
+    'card.prob': '機率 {prob}',
+    'card.draw': '第 {k} 抽．抽卡 #{n}',
+    'card.noDraw': '不用抽：只剩這個',
+    'prob': '{w}/{W} = {pct}%',
+    'prob.unknown': '機率不明',
+    'item.lv': '{name} Lv{lv}',
+    'item.heal30': '回血 {pct}%',
+    'item.heal30.desc': '立刻回復 {pct}% 最大血量',
+
+    'name.knife': '飛刀',
+    'name.rocket': '火箭',
+    'name.sonic': '音波',
+    'name.chain': '轉發',
+    'name.fans': '粉絲加持',
+    'name.speed': '演算法加速',
+    'name.heat': '熱度',
+    'name.magnet': '流量磁鐵',
+    'intro.knife': '繞著你轉的飛刀。每把刀砍同一隻外星人，至少隔 {cd} 秒。',
+    'intro.rocket': '追蹤最近的外星人，撞到就爆炸。',
+    'intro.sonic': '向外擴散的音波圈，把外星人震開。每波每隻只打一次。',
+    'intro.chain': '先打最近的外星人，再轉發給附近的下一隻。',
+    'stat.change': '{stat} {from}→{to}',
+    'stat.base': '{stat} {value}',
+    'stat.knife.count': '刀數',
+    'stat.knife.dmg': '傷害',
+    'stat.knife.radius': '軌道半徑',
+    'stat.rocket.count': '每輪火箭',
+    'stat.rocket.dmg': '傷害',
+    'stat.rocket.blast': '爆炸範圍',
+    'stat.rocket.turn': '追蹤轉向',
+    'stat.rocket.cd': '冷卻秒數',
+    'stat.sonic.dmg': '傷害',
+    'stat.sonic.radius': '範圍',
+    'stat.sonic.cd': '冷卻秒數',
+    'stat.sonic.push': '擊退',
+    'stat.chain.dmg': '傷害',
+    'stat.chain.bounces': '彈跳次數',
+    'stat.chain.cd': '冷卻秒數',
+    'pdesc.fans': '最大血量 +{hp}，並回血 {hp}',
+    'pdesc.speed': '移動速度 +{pct}%',
+    'pdesc.heat': '傷害 +{pct}%',
+    'pdesc.magnet': '撿讚範圍 +{pct}%',
+
+    'chest.title': '補給箱 🎁',
+    'chest.sub': '獎品表是公開的，結果用這局的種子算出來。',
+    'chest.col.prize': '獎品',
+    'chest.col.weight': '權重',
+    'chest.col.chance': '機率',
+    'chest.heal': '回血 50%',
+    'chest.vacuum': '吸取全部讚',
+    'chest.bomb': '清屏炸彈',
+    'chest.legend': '傳說：所有武器 +1 等',
+    'chest.legendNote': '武器都滿級時，「傳說」改成回血 50%。',
+    'chest.rolling': '開箱中…',
+    'chest.result': '抽中：{prize}（機率 {prob}．抽卡 #{n}）',
+    'chest.legendMaxed': '武器都滿級了，改成回血 50%。',
+    'chest.claim': '收下（Enter）',
+    'chest.won': '◆ 抽中',
+
+    'pause.title': '暫停',
+    'pause.algoTitle': '演算法公開',
+    'pause.poolTitle': '升級抽卡池（現在）',
+    'pause.col.option': '選項',
+    'pause.col.category': '類別',
+    'pause.col.weight': '權重',
+    'pause.col.first': '當第一張的機率',
+    'pause.rules': '規則：還沒有的武器權重 {wNew}，已有的武器升級 {wUp}，被動 {wPassive}。每次升級抽 {k} 張不重複：抽到一張後，從剩下的再抽。全部滿級時改給「回血 {heal}%」。',
+    'pause.empty': '抽卡池是空的：全部滿級，升級會改給回血。',
+    'pause.chestTitle': '補給箱獎品表',
+    'pause.total': '合計',
+    'pause.resume': '繼續（ESC）',
+    'pause.giveUp': '結束這局，看驗證',
+
+    'end.win': '◆ 守住了！外星母艦被擊退',
+    'end.lose': '✕ 動態牆被洗版了',
+    'end.surrender': '△ 你先撤退了',
+    'end.stats': '{hero}．撐了 {time}．擊退 {kills} 隻外星人．Lv {lv}',
+    'end.again': '再來一局',
+    'share.title': '分享卡',
+    'share.copy': '複製分享文字',
+    'share.copied': '◆ 已複製',
+    'share.copyFail': '△ 沒辦法自動複製，請手動選取',
+    'share.head.win': '{game}｜守住了！',
+    'share.head.lose': '{game}｜被洗版了',
+    'share.head.surrender': '{game}｜先撤退',
+    'share.hero': '英雄：{emoji} {hero}',
+    'share.stats': '撐了 {time}．擊退 {kills} 隻外星人．Lv {lv}',
+    'share.rarest': '最稀有的一抽：{item}（機率 {prob}）',
+    'share.noDraw': '最稀有的一抽：這局沒有抽卡',
+    'share.commit': '承諾碼：{c}',
+    'share.verifiable': '有這局的驗證資料，就能重算每一抽。',
+
+    'verify.title': '公平驗證',
+    'verify.commit': '承諾碼（開局前公開）',
+    'verify.seed': '伺服器種子（現在公開）',
+    'verify.player': '玩家種子',
+    'verify.recompute': '重新計算核對',
+    'verify.tamper': '試著竄改',
+    'verify.copyProof': '複製驗證資料',
+    'verify.copied': '◆ 驗證資料已複製（JSON）',
+    'verify.hint': '按「重新計算核對」，在你的瀏覽器重算一次。',
+    'verify.ok': '◆ 全部對得上（{n} 抽）',
+    'verify.ok.one': '◆ 全部對得上（{n} 抽）',
+    'verify.okDetail': '承諾碼、每一抽、每個權重和每次升級的卡池都核對過了，花了 {ms} 毫秒。',
+    'verify.fail': '✕ 對不上：{msg}',
+    'verify.failDetail': '核對到第 {n} 抽之後發現問題。',
+    'verify.failDetail.one': '核對到第 {n} 抽之後發現問題。',
+    'verify.tampered': '△ 已竄改',
+    'verify.noDraws': '這局沒有可以竄改的抽卡。',
+    'verify.tamperNote': '已把一筆紀錄改成別的結果，看看核對會不會抓到。',
+    'verify.rowLevel': '升級 #{k} 第 {step} 抽：{item}（機率 {prob}）',
+    'verify.rowChest': '補給箱 #{k}：{item}（機率 {prob}）',
+    'verify.chosen': '← 你選的',
+    'verify.how': '怎麼核對：SHA-256(伺服器種子) 要等於開局前公開的承諾碼；每一抽用 HMAC-SHA256(伺服器種子, 「玩家種子|抽卡編號|嘗試次數」) 重算；每個權重都要等於公開表；再從英雄的第一把武器重播這局，每次升級的卡池都要跟當時該有的一樣。',
+    'verify.err.seed-format': '伺服器種子的格式不對',
+    'verify.err.player-seed': '玩家種子的格式不對',
+    'verify.err.commitment': '種子的指紋 {actual} 和開局前的承諾碼 {expected} 不同',
+    'verify.err.log-format': '紀錄的格式不對',
+    'verify.err.entry-format': '第 {entry} 筆紀錄的格式不對',
+    'verify.err.category': '第 {entry} 筆有公開表裡沒有的類別「{category}」',
+    'verify.err.weight': '第 {entry} 筆：{item} 的權重是 {actual}，公開表是 {expected}',
+    'verify.err.duplicate': '第 {entry} 筆：{item} 出現兩次',
+    'verify.err.chest-table': '第 {entry} 筆：補給箱的獎品表和公開表不同',
+    'verify.err.draw-number': '第 {entry} 筆：抽卡編號應該是 #{expected}，紀錄寫 #{actual}',
+    'verify.err.count': '第 {entry} 筆：應該抽 {expected} 次，紀錄有 {actual} 次',
+    'verify.err.pick': '抽卡 #{n}：重算是「{expected}」，紀錄寫「{actual}」',
+    'verify.err.draw-total': '這局應該有 {expected} 抽，紀錄有 {actual} 抽',
+    'verify.err.hero': '紀錄裡的英雄不對',
+    'verify.err.pool': '第 {entry} 筆：升級卡池跟這個英雄當時該有的不同（多了、少了或順序被換過）',
+    'verify.err.chosen': '第 {entry} 筆：選的卡不在抽出來的卡裡',
+  };
+
+  const en = {
+    'doc.title': 'Trending Defense (working title)',
+    'game.name': 'Trending Defense',
+    'game.working': ' (working title)',
+    'story': 'Aliens want to take over Earth’s social platforms by flooding every feed. Meme heroes step up to defend yours!',
+    'lang.zh': '中文',
+    'lang.en': 'English',
+
+    'title.pickHero': 'Pick a hero',
+    'title.start': 'Start defending (Enter)',
+    'title.controls': 'Move with WASD, the arrow keys, or by holding and dragging on the screen. Weapons fire on their own. Grab 👍 to level up. ESC, P or the button at the top right pauses. At {time} the Alien Mothership arrives: defeat it to win.',
+    'hero.weaponLine': 'Starts with: {icon} {weapon}',
+    'hero.selected': '◆ Selected',
+    'hero.blade.name': 'Jacket Blade',
+    'hero.blade.flavor': 'Jacket on, knife work precise. Every cut lands right where the aliens feel it.',
+    'hero.rocketeer.name': 'Rocket Ma',
+    'hero.rocketeer.flavor': 'Ignition, liftoff, lock-on. Spam aliens get a one-way trip back to space.',
+    'hero.crisp.name': 'Taylor Crisp',
+    'hero.crisp.flavor': 'One note and a sound wave rolls out, pushing aliens right off your feed.',
+
+    'fair.title': 'Fairness commitment for this run',
+    'fair.commitLabel': 'Commitment (shown before the run: the SHA-256 fingerprint of the server seed)',
+    'fair.seedLabel': 'Player seed (type anything you like)',
+    'fair.reroll': 'New word',
+    'fair.note': 'Every level-up and Supply Crate is computed from server seed + player seed + draw number. The server seed is revealed at the end, so you can recompute every draw yourself.',
+    'fair.demo': 'Demo build: for now the server seed is made in your browser, to show how the check works. Real cheat-proofing comes later, when a server or a blockchain makes and keeps the seed.',
+    'seedWords': 'boba,mango,dumpling,noodle,waffle,pudding,taco,mochi,pretzel,cookie',
+
+    'event.title': 'This week’s event',
+    'event.text': 'Aliens Hijack Trending: likes +50%',
+    'event.note': 'Chosen by last week’s community vote.',
+
+    'vote.title': 'Next week’s meme hero',
+    'vote.button': 'Vote',
+    'vote.count': '{n} votes',
+    'vote.count.one': '{n} vote',
+    'vote.note': 'In this prototype, votes stay on this computer. Later, every player’s vote will be counted on chain.',
+    'vote.congee': 'Congee Chief',
+    'vote.ronaldough': 'Ronaldough',
+    'vote.messy': 'Messy',
+
+    'hud.hp': 'HP {hp} / {max}',
+    'hud.hpLow': '△ Low HP {hp} / {max}',
+    'hud.xp': 'Lv {lv} · likes {xp} / {next}',
+    'hud.kills': 'Defeated {n}',
+    'hud.event': 'This week’s event · Aliens Hijack Trending: likes +50%',
+    'hud.pauseHint': 'ESC or P: pause and see the open odds',
+    'hud.pause': 'Pause',
+    'hud.boss': '{name} {hp} / {max}',
+    'hud.slotLv': 'Lv{lv}',
+    'banner.elite': 'Big Saucer incoming! Defeat it for a Supply Crate 🎁',
+    'banner.boss': 'Alien Mothership incoming! Defeat it to win',
+    'banner.ring': 'Alien encirclement!',
+    'enemy.elite': 'Big Saucer',
+    'enemy.boss': 'Alien Mothership',
+
+    'lvl.title': 'Level up! Lv {lv}',
+    'lvl.sub': 'Pick one. These three were drawn with this run’s seeds; the odds are on each card.',
+    'lvl.fallbackSub': 'Every weapon and passive is maxed, so this one is a heal.',
+    'lvl.poolToggle': 'Full pool for this draw',
+    'lvl.note': 'Press 1, 2 or 3, or click a card. No repeats: after each draw the next comes from what is left, so cards 2 and 3 have smaller totals.',
+    'cat.weapon_new': '✚ New weapon',
+    'cat.weapon_up': '▲ Weapon upgrade',
+    'cat.passive': '● Passive',
+    'cat.fallback': '♥ Heal',
+    'card.prob': 'Chance {prob}',
+    'card.draw': 'Draw {k} · #{n}',
+    'card.noDraw': 'No draw: the only option',
+    'prob': '{w}/{W} = {pct}%',
+    'prob.unknown': 'unknown chance',
+    'item.lv': '{name} Lv{lv}',
+    'item.heal30': 'Heal {pct}%',
+    'item.heal30.desc': 'Restore {pct}% of max HP now',
+
+    'name.knife': 'Orbit Knives',
+    'name.rocket': 'Homing Rockets',
+    'name.sonic': 'Sound Wave',
+    'name.chain': 'Repost Chain',
+    'name.fans': 'Fan Boost',
+    'name.speed': 'Algo Speed',
+    'name.heat': 'Hype',
+    'name.magnet': 'Traffic Magnet',
+    'intro.knife': 'Knives that circle you. Each knife hits the same alien at most once every {cd} s.',
+    'intro.rocket': 'Seek the nearest aliens and explode on impact.',
+    'intro.sonic': 'An expanding ring that knocks aliens back. Hits each alien once per pulse.',
+    'intro.chain': 'Zaps the nearest alien, then reposts to the next one nearby.',
+    'stat.change': '{stat} {from}→{to}',
+    'stat.base': '{stat} {value}',
+    'stat.knife.count': 'Knives',
+    'stat.knife.dmg': 'Damage',
+    'stat.knife.radius': 'Orbit radius',
+    'stat.rocket.count': 'Rockets per volley',
+    'stat.rocket.dmg': 'Damage',
+    'stat.rocket.blast': 'Blast radius',
+    'stat.rocket.turn': 'Homing turn',
+    'stat.rocket.cd': 'Cooldown (s)',
+    'stat.sonic.dmg': 'Damage',
+    'stat.sonic.radius': 'Radius',
+    'stat.sonic.cd': 'Cooldown (s)',
+    'stat.sonic.push': 'Knockback',
+    'stat.chain.dmg': 'Damage',
+    'stat.chain.bounces': 'Bounces',
+    'stat.chain.cd': 'Cooldown (s)',
+    'pdesc.fans': 'Max HP +{hp} and heal {hp}',
+    'pdesc.speed': 'Move speed +{pct}%',
+    'pdesc.heat': 'Damage +{pct}%',
+    'pdesc.magnet': 'Like pickup radius +{pct}%',
+
+    'chest.title': 'Supply Crate 🎁',
+    'chest.sub': 'The prize table is public. The result comes from this run’s seeds.',
+    'chest.col.prize': 'Prize',
+    'chest.col.weight': 'Weight',
+    'chest.col.chance': 'Chance',
+    'chest.heal': 'Heal 50%',
+    'chest.vacuum': 'Vacuum all likes',
+    'chest.bomb': 'Screen Clear Bomb',
+    'chest.legend': 'Legendary: all weapons +1 level',
+    'chest.legendNote': 'If every weapon is maxed, Legendary heals 50% instead.',
+    'chest.rolling': 'Opening…',
+    'chest.result': 'You got: {prize} (chance {prob} · draw #{n})',
+    'chest.legendMaxed': 'All weapons are maxed, so you heal 50% instead.',
+    'chest.claim': 'Claim (Enter)',
+    'chest.won': '◆ Won',
+
+    'pause.title': 'Paused',
+    'pause.algoTitle': 'Open Algorithm',
+    'pause.poolTitle': 'Level-up pool (right now)',
+    'pause.col.option': 'Option',
+    'pause.col.category': 'Type',
+    'pause.col.weight': 'Weight',
+    'pause.col.first': 'Chance as card 1',
+    'pause.rules': 'Rules: a weapon you lack has weight {wNew}, an upgrade to one you own {wUp}, a passive {wPassive}. Each level-up draws {k} different cards: after each draw, the next comes from what is left. When everything is maxed you get Heal {heal}%.',
+    'pause.empty': 'The pool is empty: everything is maxed, so level-ups heal instead.',
+    'pause.chestTitle': 'Supply Crate prize table',
+    'pause.total': 'Total',
+    'pause.resume': 'Resume (ESC)',
+    'pause.giveUp': 'End run and verify',
+
+    'end.win': '◆ Feed defended! The Mothership is down',
+    'end.lose': '✕ Your feed got flooded',
+    'end.surrender': '△ You retreated',
+    'end.stats': '{hero} · survived {time} · defeated {kills} aliens · Lv {lv}',
+    'end.again': 'Play again',
+    'share.title': 'Share card',
+    'share.copy': 'Copy share text',
+    'share.copied': '◆ Copied',
+    'share.copyFail': '△ Could not copy automatically. Please select the text.',
+    'share.head.win': '{game} | Feed defended!',
+    'share.head.lose': '{game} | Flooded',
+    'share.head.surrender': '{game} | Retreated',
+    'share.hero': 'Hero: {emoji} {hero}',
+    'share.stats': 'Survived {time} · defeated {kills} aliens · Lv {lv}',
+    'share.rarest': 'Rarest draw: {item} (chance {prob})',
+    'share.noDraw': 'Rarest draw: no draws this run',
+    'share.commit': 'Commitment: {c}',
+    'share.verifiable': 'With this run’s proof data, anyone can recompute every draw.',
+
+    'verify.title': 'Fairness check',
+    'verify.commit': 'Commitment (shown before the run)',
+    'verify.seed': 'Server seed (revealed now)',
+    'verify.player': 'Player seed',
+    'verify.recompute': 'Recompute & verify',
+    'verify.tamper': 'Try tampering',
+    'verify.copyProof': 'Copy proof data',
+    'verify.copied': '◆ Proof data copied (JSON)',
+    'verify.hint': 'Press Recompute & verify to redo the math in your browser.',
+    'verify.ok': '◆ Everything matches ({n} draws)',
+    'verify.ok.one': '◆ Everything matches ({n} draw)',
+    'verify.okDetail': 'Commitment, every draw, every weight and every level-up pool checked in {ms} ms.',
+    'verify.fail': '✕ Mismatch: {msg}',
+    'verify.failDetail': 'Found after {n} draws checked out.',
+    'verify.failDetail.one': 'Found after {n} draw checked out.',
+    'verify.tampered': '△ Tampered',
+    'verify.noDraws': 'There are no draws to tamper with in this run.',
+    'verify.tamperNote': 'One logged pick now shows a different result. Watch the check catch it.',
+    'verify.rowLevel': 'Level-up #{k}, draw {step}: {item} (chance {prob})',
+    'verify.rowChest': 'Supply Crate #{k}: {item} (chance {prob})',
+    'verify.chosen': '← your pick',
+    'verify.how': 'How it checks: SHA-256(server seed) must equal the commitment shown before the run; every draw is recomputed with HMAC-SHA256(server seed, "player seed|draw number|attempt"); every weight must match the public table; then the run is replayed from the hero’s first weapon, and every level-up pool must be the one the game offers at that point.',
+    'verify.err.seed-format': 'the server seed is malformed',
+    'verify.err.player-seed': 'the player seed is malformed',
+    'verify.err.commitment': 'the seed’s fingerprint {actual} differs from the commitment {expected}',
+    'verify.err.log-format': 'the log is malformed',
+    'verify.err.entry-format': 'record {entry} is malformed',
+    'verify.err.category': 'record {entry} uses a category that is not in the public table: {category}',
+    'verify.err.weight': 'record {entry}: {item} has weight {actual}, the public table says {expected}',
+    'verify.err.duplicate': 'record {entry}: {item} appears twice',
+    'verify.err.chest-table': 'record {entry}: the crate table differs from the public one',
+    'verify.err.draw-number': 'record {entry}: the draw number should be #{expected}, the log says #{actual}',
+    'verify.err.count': 'record {entry}: expected {expected} draws, the log has {actual}',
+    'verify.err.pick': 'draw #{n}: recomputed {expected}, the log says {actual}',
+    'verify.err.draw-total': 'this run should have {expected} draws, the log has {actual}',
+    'verify.err.hero': 'the hero in the proof is not valid',
+    'verify.err.pool': 'record {entry}: the level-up pool differs from the one this hero had at that point (items added, removed or reordered)',
+    'verify.err.chosen': 'record {entry}: the chosen card is not one of the cards drawn',
+  };
+
+  const STRINGS = { zh: zh, en: en };
+  const PLACEHOLDER = /\{([A-Za-z0-9_]+)\}/g;
+
+  function format(template, params) {
+    return template.replace(PLACEHOLDER, function (m, k) {
+      return params && Object.prototype.hasOwnProperty.call(params, k) && params[k] != null ? String(params[k]) : m;
+    });
+  }
+
+  function placeholders(template) {
+    const out = [];
+    String(template).replace(PLACEHOLDER, function (m, k) {
+      if (out.indexOf(k) === -1) out.push(k);
+      return m;
+    });
+    return out.sort();
+  }
+
+  function has(lang, key) {
+    return Object.prototype.hasOwnProperty.call(STRINGS[lang] || {}, key);
+  }
+
+  /**
+   * Text for a key. Falls back to Chinese, then shows [key] so a gap is easy to spot.
+   * When params.n is 1 and "<key>.one" exists, that singular form is used ("1 vote").
+   */
+  function t(lang, key, params) {
+    const table = STRINGS[lang] || STRINGS.zh;
+    if (params && String(params.n) === '1' && Object.prototype.hasOwnProperty.call(table, key + '.one')) key += '.one';
+    let s = Object.prototype.hasOwnProperty.call(table, key) ? table[key] : STRINGS.zh[key];
+    if (s === undefined) return '[' + key + ']';
+    return params ? format(s, params) : s;
+  }
+
+  /** ?lang=zh|en wins, then the saved choice, then the browser language (zh* means Chinese). */
+  function pickLang(opts) {
+    const o = opts || {};
+    const m = /[?&]lang=(zh|en)(?:&|#|$)/i.exec(o.search || '');
+    if (m) return m[1].toLowerCase();
+    if (o.stored === 'zh' || o.stored === 'en') return o.stored;
+    return /^zh/i.test(o.navLang || '') ? 'zh' : 'en';
+  }
+
+  return { LANGS: LANGS, STRINGS: STRINGS, t: t, format: format, placeholders: placeholders, has: has, pickLang: pickLang };
+});
