@@ -81,8 +81,8 @@
     'look.skin': '膚色',
 
     'info.demo': '△ 示範版：秘密碼現在是在你的瀏覽器產生，用來示範怎麼核對，還不能防止作者作弊。之後會改由伺服器或區塊鏈產生和保管。',
-    'seedWords': '燈塔,霧港,星盤,長弓,提燈,海霧,貝殼,羅盤,船錨,漂流木',
-    'charNames': '阿帆,小霧,海生,阿浪,曉航,星禾,遠舟,雨晴',
+    'seedWords': '地圖,羅盤,營火,腳印,背包,繩子,帳篷,望遠鏡,貝殼,漂流木',
+    'charNames': '阿森,小霧,海生,阿浪,曉光,星禾,遠山,雨晴',
 
 
     'hud.hp': '♥ {hp} / {max}',
@@ -140,7 +140,7 @@
     'pause.chestTitle': '寶箱獎品表',
     'pause.total': '合計',
     'pause.resume': '▶ 繼續',
-    'pause.giveUp': '⚓ 撤退',
+    'pause.giveUp': '↩ 撤退',
 
     // The end screen: how it ended in big words over its own picture, the night's two numbers, and
     // what the character got (experience, a level).
@@ -151,7 +151,7 @@
     'end.exp': '+{n} 經驗值',
     'end.lvUp': '升級！',
     'end.again': '▶ 再出發',
-    'end.lobby': '⚓ 回城',
+    'end.lobby': '🏠 回城',
     'share.copied': '◆ 已複製',
     'share.copyFail': '△ 請手動複製',
 
@@ -307,7 +307,7 @@
     'look.skin': 'Skin',
 
     'info.demo': '△ Demo build: for now the secret code is made in your browser to show how the check works, so it cannot stop the author from cheating yet. Later a server or a blockchain will make and keep it.',
-    'seedWords': 'lantern,driftwood,compass,anchor,seashell,harbor,starlight,longbow,tide,sail',
+    'seedWords': 'map,compass,campfire,footprint,backpack,rope,tent,spyglass,seashell,driftwood',
     'charNames': 'Wren,Skye,Rowan,Robin,Marin,Brook,Kit,Sol',
 
 
@@ -366,7 +366,7 @@
     'pause.chestTitle': 'Chest prize table',
     'pause.total': 'Total',
     'pause.resume': '▶ Resume',
-    'pause.giveUp': '⚓ Retreat',
+    'pause.giveUp': '↩ Retreat',
 
     // The end screen: how it ended in big words over its own picture, the night's two numbers, and
     // what the character got (experience, a level).
@@ -377,7 +377,7 @@
     'end.exp': '+{n} XP',
     'end.lvUp': 'Level up!',
     'end.again': '▶ Play again',
-    'end.lobby': '⚓ Back to town',
+    'end.lobby': '🏠 Back to town',
     'share.copied': '◆ Copied',
     'share.copyFail': '△ Copy it by hand',
 

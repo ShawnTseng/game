@@ -118,7 +118,7 @@ kbd.key { display: inline-block; min-width: 30px; text-align: center; font-famil
 .create-stage { flex: 0 0 260px; display: flex; flex-direction: column; align-items: center; gap: 4px; }
 .make-fig { display: block; width: 260px; height: 300px; }
 .make-job { font-size: 16px; font-weight: 700; opacity: .8; }
-/* the name, under the picture like the name over a head in Fog Harbor; a pen line under it */
+/* the name, under the picture like the name over a head in town; a pen line under it */
 .make-name { width: 220px; max-width: 100%; padding: 4px 8px; font: inherit; font-size: 22px; font-weight: 800; text-align: center; color: #2b2112; background: rgba(255,255,255,.35); border: 0; border-bottom: 2px solid rgba(43,33,18,.45); border-radius: 6px 6px 0 0; outline: none; }
 .make-name:focus { background: rgba(255,255,255,.7); border-bottom-color: #2f56c8; }
 .make-name::placeholder { color: rgba(43,33,18,.45); }
@@ -221,11 +221,12 @@ table.odds tr.picked td { color: var(--gold); }
 @keyframes prize { from { transform: scale(.4); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 
 /* End: the outcome in big words over its own picture and sky: made it to dawn (sun over a warm
-   sky), defeated (the lighthouse in the night, its beam), retreated (the ship in grey fog). */
+   sky), defeated (your lantern in the sand at night, its glow low down), retreated (back to the
+   town's gate in grey fog). */
 .end-panel { max-width: 560px; text-align: center; }
 .end-head { display: flex; flex-direction: column; align-items: center; gap: 6px; margin: -4px -6px 14px; padding: 18px 12px 16px; border-radius: 14px; overflow: hidden; }
 .end-head.win { background: linear-gradient(180deg, #3a2f6c 0%, #9b4f7f 52%, #f0a35a 100%); }
-.end-head.lose { background: conic-gradient(from 200deg at 50% 18%, transparent 0deg, rgba(255,232,150,.32) 14deg, transparent 30deg), linear-gradient(180deg, #08112a 0%, #172a57 100%); }
+.end-head.lose { background: radial-gradient(ellipse 60% 45% at 50% 100%, rgba(255,214,130,.2), transparent 70%), linear-gradient(180deg, #08112a 0%, #172a57 100%); }
 .end-head.surrender { background: repeating-linear-gradient(180deg, rgba(255,255,255,.07) 0 10px, transparent 10px 26px), linear-gradient(180deg, #59627a 0%, #2b313f 100%); }
 .end-pic { display: block; line-height: 0; font-size: 72px; }
 .end-pic img { display: block; }

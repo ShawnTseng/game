@@ -158,7 +158,7 @@
     snakelet: { emoji: '🐍', world: true }, lacedragon: { emoji: '🦎', world: true }, flyfish: { emoji: '🐟', world: true },
     crab: { emoji: '🦀', world: true }, serpent: { emoji: '🐉', world: true }, islandfish: { emoji: '🐋', world: true },
     light: { glyph: '✦', world: true }, crate: { emoji: '📦', world: true }, dawn: { emoji: '🌅' },
-    ship: { emoji: '⛵', world: true }, lighthouse: { world: true }, gate: { emoji: '🚪', world: true },
+    gate: { emoji: '🚪', world: true }, fallen: { emoji: '🏮' }, retreat: { emoji: '🚶' },
     'slot.power': { emoji: '⚔️' }, 'slot.area': { emoji: '⭕' }, 'slot.speed': { emoji: '⏩' },
     'slot.hp': { emoji: '🧥' }, 'slot.move': { emoji: '👟' }, 'slot.pickup': { emoji: '🕸️' },
     // A level-up card says what kind it is by shape (new, upgrade, boost, heal), not by words,
@@ -179,10 +179,10 @@
 
   // Small pictures on the page: world-art.js draws a code as a sticker the size of the text beside
   // it (every attack, boost, prize, skill slot, card number and job, the monsters, the crate, the
-  // glimmer, and the lighthouse and the ship that end a night). A string carries a picture as a
+  // glimmer, the gate, and the pictures that end a night). A string carries a picture as a
   // mark (picMark), so a dictionary line can place it, and setRich turns the marks into pictures.
   // Copied text keeps the text form (icon).
-  const PICS = new Set(World && World.iconURL ? World.ICONS.concat(World.MONSTERS, ['crate', 'light', 'lighthouse', 'ship']) : []);
+  const PICS = new Set(World && World.iconURL ? World.ICONS.concat(World.MONSTERS, ['crate', 'light', 'gate']) : []);
   const PIC_MARK = /\uE000([^\uE001]*)\uE001/;
   function picMark(code) {
     return PICS.has(code) ? '\uE000' + code + '\uE001' : icon(code);
@@ -347,21 +347,20 @@
 
   /**
    * The first night's beach behind everything, for the world rectangle (x0, y0, w, h): sand with
-   * fog lying low, and now and then the lighthouse's light sweeping past (tm: the run's seconds).
+   * fog lying low. No light sweeps past any more: there is no lighthouse in the world.
    */
-  function drawBeach(x0, y0, w, h, tm) {
+  function drawBeach(x0, y0, w, h) {
     if (!World) {
       ctx.fillStyle = '#2b2d36';
       ctx.fillRect(x0, y0, w, h);
       return;
     }
     World.ground(ctx, x0, y0, w, h, { fog: 0.75 });
-    if (!reduceMotion && !plain) World.beam(ctx, x0, y0, w, h, tm + 2);
   }
 
-  // A machine that cannot keep up gets a plainer night for the rest of the visit: no sweeping light
-  // and no dark edges, the two layers that cover the whole screen. The sign is most frames of a run
-  // arriving later than 40 a second would.
+  // A machine that cannot keep up gets a plainer night for the rest of the visit: no dark edges,
+  // the layer that covers the whole screen. The sign is most frames of a run arriving later than
+  // 40 a second would.
   let plain = false, lateFrames = 0;
   function noteFrameTime(realDt) {
     if (plain) return;
@@ -1425,7 +1424,7 @@
     const camX = p.x - VW / 2 + sx, camY = p.y - VH / 2 + sy;
     // whole device pixels, so the sand stays sharp while you walk
     ctx.setTransform(dpr, 0, 0, dpr, Math.round(-camX * dpr), Math.round(-camY * dpr));
-    drawBeach(camX, camY, VW, VH, tm);
+    drawBeach(camX, camY, VW, VH);
     const v = { x0: camX - 140, y0: camY - 140, x1: camX + VW + 140, y1: camY + VH + 140 };
     drawStarMarks();
     drawPulses();
@@ -2028,8 +2027,9 @@
   function outcomeOf(st) {
     return st.endReason === 'boss' ? 'win' : st.endReason === 'surrender' ? 'surrender' : 'lose';
   }
-  // How a night ended, as a picture over its own sky: dawn; the lighthouse that brings you back; the ship home.
-  const OUTCOME_PIC = { win: 'dawn', lose: 'lighthouse', surrender: 'ship' };
+  // How a night ended, as a picture over its own sky: dawn; your lantern fallen in the sand, still
+  // lit; you from behind, walking back to the town's gate.
+  const OUTCOME_PIC = { win: 'dawn', lose: 'fallen', surrender: 'retreat' };
 
   /**
    * The end: how the night ended in big words over its picture, how long it lasted and how many
@@ -2522,9 +2522,10 @@
 
   // ------------------------------------------------------------ ⚙️ 戰績: four numbers
 
-  // Each over its picture and a word or two: runs (the ship), made it to dawn (dawn), the longest
-  // night and the most defeated in one (as the HUD shows them). The rest of the record stays in the save.
-  const STAT_MARK = { 'stats.runs': 'ship', 'stats.wins': 'dawn', 'stats.best': '⏱', 'stats.most': '💀' };
+  // Each over its picture and a word or two: runs (the gate you go out by), made it to dawn
+  // (dawn), the longest night and the most defeated in one (as the HUD shows them). The rest of
+  // the record stays in the save.
+  const STAT_MARK = { 'stats.runs': 'gate', 'stats.wins': 'dawn', 'stats.best': '⏱', 'stats.most': '💀' };
   function renderStats() {
     loadSave();
     const box = $('statsBody');

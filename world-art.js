@@ -7,7 +7,7 @@
  *             prints of old-map sea monsters, so dark printer's ink with pale cut lines; the
  *             elite and the boss peel white where the blank touched them, and look out in orange
  *   pickups   light (the XP a monster leaves; tier 0 to 2), crate (driftwood, from an elite)
- *   harbour   lighthouse ship (the opening's, and the pictures that end a night)
+ *   harbour   lighthouse ship (the opening's)
  *   town      gate (the way out: an old stone arch in the wall), house, fence (the wall's stakes)
  *   ground    the first night's beach, foggy sand: WorldArt.ground; the town's plaza: townFloor,
  *             townWall; the opening's quay: quay, quayEdge
@@ -1781,6 +1781,7 @@
   const IRON = ['#8a96a3', '#5c6773', '#c1cad3'];
   const SOUP = ['#eaa95a', '#c07a2c', '#f9d18f'];
   const FISH = ['#9fb2c1', '#6f8396', '#d0dce6'];
+  const SAND = ['#d3c19c', '#a08d6c', '#ece0c4'];   // the beach at night, a little warmer so it reads small
   const MARK = ['#fff6d6', '#e6d3a6', '#ffffff'];   // the plus, the arrow up: cream
   const RIM = [247, 238, 219];                      // the paper rim
 
@@ -1962,23 +1963,24 @@
     figure(g, [{ raw: (q) => { for (const [x, y, r] of [[-24, -21, 9.5], [-21, 27, 7], [10, 5, 15]]) sparkle(q, x, y, r, S); } }], S);
   }
 
-  /** The lighthouse flash: the tower, its lamp throwing rays out. */
+  /** Screen-wide blast: a ragged burst, orange round yellow round a white-hot middle. */
   function iconBomb(g, S) {
-    const ly = -2;
-    const tower = (q) => { q.moveTo(-9, ly + 8); q.lineTo(9, ly + 8); q.lineTo(15, 37); q.lineTo(-15, 37); q.closePath(); };
+    // n points between radius r and R; every point a little shorter or longer, so it is ragged, not a star
+    const burst = (q, n, R, r, a0, wob) => {
+      for (let i = 0; i < n * 2; i++) {
+        const a = a0 + (i * Math.PI) / n, k = i % 2 ? r : R * (1 - (wob * ((i * 7) % 5)) / 5);
+        if (i) q.lineTo(Math.cos(a) * k, Math.sin(a) * k); else q.moveTo(Math.cos(a) * k, Math.sin(a) * k);
+      }
+      q.closePath();
+    };
     figure(g, [
       { raw: (q) => {
-        const gl = q.createRadialGradient(0, ly, 4, 0, ly, 40); gl.addColorStop(0, 'rgba(255,240,180,0.9)'); gl.addColorStop(1, 'rgba(255,226,140,0)');
-        q.fillStyle = gl; q.beginPath(); circle(q, 0, ly, 40); q.fill();
-        for (let i = 0; i < 5; i++) {
-          const a = -Math.PI + (i * Math.PI) / 4, c = Math.cos(a), s = Math.sin(a), r0 = 21, r1 = 38, w = 7;
-          q.beginPath(); q.moveTo(c * r1, ly + s * r1); q.lineTo(c * r0 - s * w, ly + s * r0 + c * w); q.lineTo(c * r0 + s * w, ly + s * r0 - c * w); q.closePath();
-          q.lineJoin = 'round'; q.fillStyle = '#fff1bd'; q.fill(); q.lineWidth = S.il * 1.3; q.strokeStyle = INK; q.stroke();
-        }
+        const gl = q.createRadialGradient(0, 0, 8, 0, 0, 48); gl.addColorStop(0, 'rgba(255,226,150,0.6)'); gl.addColorStop(1, 'rgba(255,206,120,0)');
+        q.fillStyle = gl; q.beginPath(); circle(q, 0, 0, 48); q.fill();
       } },
-      { path: tower, col: WHITE, detail: (q) => { q.save(); q.beginPath(); tower(q); q.clip(); q.fillStyle = EMBER[0]; q.fillRect(-16, 12, 32, 8); q.fillRect(-16, 27, 32, 8); q.restore(); } },
-      { path: (q) => q.rect(-8, ly - 8, 16, 16), col: GLASS, light: (q) => { q.fillStyle = 'rgba(255,255,236,0.95)'; q.fillRect(-4, ly - 8, 8, 16); } },
-      { path: (q) => { q.moveTo(-12, ly - 7); q.lineTo(0, ly - 18); q.lineTo(12, ly - 7); q.closePath(); }, col: C.roof },
+      { path: (q) => burst(q, 11, 45, 25, -Math.PI / 2, 0.2), col: EMBER },
+      { path: (q) => burst(q, 9, 30, 16, -Math.PI / 2 + 0.24, 0.16), col: SUN, heavy: false },
+      { path: (q) => circle(q, 0, 0, 10), col: WHITE, heavy: false, ink: false, light: (q) => { q.fillStyle = '#fffdf2'; q.beginPath(); circle(q, 1.5, -1.5, 7); q.fill(); } },
     ], S);
   }
 
@@ -2092,6 +2094,93 @@
     ], S);
   }
 
+  /** Fallen (a night lost): your lantern on its side, half in the sand, still lit, the flame still standing up. */
+  function iconFallen(g, S) {
+    // the lantern of the lamp picture, a size up, turned onto its side round o
+    const o = { x: 1, y: -9 }, a = Math.PI / 2 - 0.1, K = 1.2, G = on(o, 0, 8 * K, a);
+    const W = (fn) => (q) => { q.save(); q.translate(o.x, o.y); q.rotate(a); q.scale(K, K); fn(q); q.restore(); };
+    // the sand: a low drift behind, and a lip of it over the lantern's lower edge
+    const top = (q) => { q.moveTo(-44, 15); q.bezierCurveTo(-30, 3, -14, 5, 0, 3); q.bezierCurveTo(16, 2, 32, 1, 44, 13); };
+    const drift = (q) => { top(q); q.bezierCurveTo(30, 24, -24, 25, -44, 15); q.closePath(); };
+    const lipTop = (q) => { q.moveTo(-26, 9); q.bezierCurveTo(-16, 3, -4, 6, 6, 4.5); q.bezierCurveTo(16, 3.5, 24, 5, 29, 9); };
+    const lip = (q) => { lipTop(q); q.bezierCurveTo(12, 14, -12, 14, -26, 9); q.closePath(); };
+    const glass = (q) => { q.moveTo(-12, -6); q.lineTo(12, -6); q.lineTo(10.5, 22); q.lineTo(-10.5, 22); q.closePath(); };
+    const sandLines = (path) => (q) => { q.beginPath(); path(q); q.stroke(); };
+    figure(g, [
+      { raw: (q) => {
+        const gl = q.createRadialGradient(G.x, G.y, 6, G.x, G.y, 44); gl.addColorStop(0, 'rgba(255,226,140,0.55)'); gl.addColorStop(1, 'rgba(255,214,110,0)');
+        q.fillStyle = gl; q.beginPath(); circle(q, G.x, G.y, 44); q.fill();
+      } },
+      { path: drift, col: SAND, heavy: false, ink: false, detail: sandLines(top),
+        light: (q) => {
+          q.save(); q.translate(G.x, 9); q.scale(1, 0.35);
+          const gl = q.createRadialGradient(0, 0, 2, 0, 0, 38); gl.addColorStop(0, 'rgba(255,238,184,0.9)'); gl.addColorStop(1, 'rgba(255,228,160,0)');
+          q.fillStyle = gl; q.beginPath(); circle(q, 0, 0, 38); q.fill(); q.restore();
+        } },
+      { path: W((q) => ringPath(q, 0, -19, 4.6, 2)), col: BRASS },
+      { path: W(glass), col: GLASS,
+        light: (q) => {
+          const gl = q.createRadialGradient(G.x, G.y, 1, G.x, G.y, 18); gl.addColorStop(0, 'rgba(255,255,240,1)'); gl.addColorStop(1, 'rgba(255,240,180,0)');
+          q.fillStyle = gl; q.fillRect(G.x - 20, G.y - 20, 40, 40);
+          const x = G.x - 1, y = G.y - 9.5, k = 1.02;
+          q.beginPath(); q.moveTo(x, y); q.bezierCurveTo(x + 4 * k, y + 5 * k, x + 6 * k, y + 9 * k, x + 5.5 * k, y + 12 * k); q.arc(x, y + 12 * k, 5.5 * k, 0, Math.PI, false); q.bezierCurveTo(x - 6 * k, y + 9 * k, x - 4 * k, y + 5 * k, x, y); q.closePath();
+          q.fillStyle = EMBER[0]; q.fill(); q.beginPath(); ell(q, x, y + 13 * k, 2.4 * k, 3.4 * k, 0); q.fillStyle = '#fff6d0'; q.fill();
+        } },
+      { path: W((q) => { q.moveTo(-14, -5); q.bezierCurveTo(-13, -17, 13, -17, 14, -5); q.closePath(); }), col: BRASS },
+      { path: W((q) => q.rect(-13, 21, 26, 7)), col: BRASS },
+      { path: lip, col: SAND, heavy: false, ink: false, detail: sandLines(lipTop) },
+    ], S);
+  }
+
+  /**
+   * Retreat (back to town before dawn): you from behind, lantern in hand, walking up the road to the
+   * town's gate (the arch in the wall, as in town), the town's light in its opening.
+   */
+  function iconRetreat(g, S) {
+    const I = 12, O = 21, Y = -15, B = 0; // the arch: inner and outer radius, where it springs, its foot
+    const opening = (q) => { q.moveTo(-I, B); q.lineTo(-I, Y); q.arc(0, Y, I, Math.PI, 0); q.lineTo(I, B); q.closePath(); };
+    const arch = (q) => { q.moveTo(-O, B); q.lineTo(-O, Y); q.arc(0, Y, O, Math.PI, 0); q.lineTo(O, B); q.lineTo(I, B); q.lineTo(I, Y); q.arc(0, Y, I, 0, Math.PI, true); q.lineTo(-I, B); q.closePath(); };
+    const wall = (side) => (q) => q.rect(side < 0 ? -43 : O - 2, -9, 43 - O + 2, 9 + B);
+    const courses = (side) => (q) => {
+      const x0 = side < 0 ? -43 : O, x1 = side < 0 ? -O : 43, mid = (x0 + x1) / 2;
+      q.globalAlpha = 0.5; q.beginPath(); q.moveTo(x0, -4.5); q.lineTo(x1, -4.5); q.moveTo(mid - 3, -9); q.lineTo(mid - 3, -4.5); q.moveTo(mid + 5, -4.5); q.lineTo(mid + 5, B); q.stroke(); q.globalAlpha = 1;
+    };
+    const road = (q) => { q.moveTo(-I + 1, B); q.lineTo(I - 1, B); q.lineTo(31, 44); q.lineTo(-31, 44); q.closePath(); };
+    const P = { x: -3, y: -3 }, L = { x: 15, y: 35 }, cloak = JOBS.pioneer.top, skin = SKINS.tan;
+    const at = (fn) => local(P, 0, fn);
+    figure(g, [
+      { path: wall(-1), col: C.stone, detail: courses(-1) },
+      { path: wall(1), col: C.stone, detail: courses(1) },
+      { path: opening, col: GLASS, heavy: false, ink: false,
+        light: (q) => { const gl = q.createRadialGradient(0, B, 2, 0, B, 26); gl.addColorStop(0, 'rgba(255,255,236,0.95)'); gl.addColorStop(1, 'rgba(255,240,190,0)'); q.fillStyle = gl; q.fillRect(-I, Y - I, I * 2, B - Y + I); } },
+      { path: arch, col: C.stone, detail: (q) => {
+        q.globalAlpha = 0.6; q.beginPath();
+        for (let k = 1; k < 6; k++) { const b = Math.PI + (k * Math.PI) / 6; q.moveTo(Math.cos(b) * I, Y + Math.sin(b) * I); q.lineTo(Math.cos(b) * O, Y + Math.sin(b) * O); }
+        q.stroke(); q.globalAlpha = 1;
+      } },
+      { path: (q) => { q.moveTo(-4, Y - I + 1); q.lineTo(4, Y - I + 1); q.lineTo(5.5, Y - O - 2.5); q.lineTo(-5.5, Y - O - 2.5); q.closePath(); }, col: C.stone },
+      { path: road, col: SAND, heavy: false },
+      // you, from behind: legs mid-step, coat, the arm with the lantern, the pack, the back of your head
+      { raw: (q) => {
+        const gl = q.createRadialGradient(L.x, L.y, 2, L.x, L.y, 17); gl.addColorStop(0, 'rgba(255,226,140,0.75)'); gl.addColorStop(1, 'rgba(255,214,110,0)');
+        q.fillStyle = gl; q.beginPath(); circle(q, L.x, L.y, 17); q.fill();
+      } },
+      { path: at((q) => { q.rect(-8.5, 36, 6, 8); q.rect(1, 36, 6, 6); }), col: JOBS.pioneer.legs },
+      { path: at((q) => { q.rect(-9.2, 42, 7.4, 4.4); q.rect(0.4, 40.5, 7.4, 3.8); }), col: JOBS.pioneer.boots },
+      { path: at((q) => { q.moveTo(-12.5, 21); q.quadraticCurveTo(-0.5, 15.5, 11.5, 21); q.lineTo(14, 37); q.quadraticCurveTo(-0.5, 40.5, -15, 37); q.closePath(); }), col: cloak },
+      { path: (q) => { q.moveTo(L.x - 4.6, L.y - 4.5); q.lineTo(L.x, L.y - 8.5); q.lineTo(L.x + 4.6, L.y - 4.5); q.closePath(); }, col: BRASS },
+      { path: (q) => q.rect(L.x - 3.6, L.y - 4.5, 7.2, 8.5), col: GLASS, light: (q) => { q.fillStyle = 'rgba(255,255,240,0.85)'; q.fillRect(L.x - 1.6, L.y - 4.5, 3.2, 8.5); } },
+      { path: (q) => q.rect(L.x - 4.6, L.y + 4, 9.2, 2.6), col: BRASS },
+      { path: at((q) => tube(q, [{ x: 10.5, y: 22 }, { x: 17.5, y: 29.5 }], [3.4, 3])), col: cloak },
+      { path: at((q) => circle(q, 17.8, 30.2, 2.6)), col: skin },
+      { path: at((q) => { q.moveTo(-9, 21); q.lineTo(8, 21); q.quadraticCurveTo(9.5, 21, 9.5, 23); q.lineTo(9.5, 33); q.quadraticCurveTo(9.5, 35, 7.5, 35); q.lineTo(-8.5, 35); q.quadraticCurveTo(-10.5, 35, -10.5, 33); q.lineTo(-10.5, 23); q.quadraticCurveTo(-10.5, 21, -9, 21); q.closePath(); }), col: LEATHER,
+        detail: at((q) => { q.beginPath(); q.moveTo(-10.5, 27); q.quadraticCurveTo(-0.5, 30, 9.5, 27); q.stroke(); q.beginPath(); circle(q, -0.5, 28.6, 1.3); q.fill(); }) },
+      { path: at((q) => { ell(q, -7.6, 12.5, 2.2, 3, 0); ell(q, 6.6, 12.5, 2.2, 3, 0); }), col: skin },
+      { path: at((q) => circle(q, -0.5, 11.5, 7.6)), col: HAIRS.chestnut,
+        detail: at((q) => { q.globalAlpha = 0.55; q.beginPath(); q.moveTo(-3.5, 5); q.quadraticCurveTo(-5, 11, -3, 17); q.moveTo(2.5, 5.5); q.quadraticCurveTo(3.5, 11, 2, 17); q.stroke(); q.globalAlpha = 1; }) },
+    ], S);
+  }
+
   // The jobs' signs, for the page (end line, the save, My Stats): what each one carries, not its face,
   // because a character's own look is chosen and the job's face would be someone else's.
 
@@ -2184,6 +2273,7 @@
     slash: iconSlash, arrow: iconArrow, star: iconStar, lamp: iconLamp,
     stew: iconStew, tailwind: iconTailwind, courage: iconCourage, lodestone: iconLodestone,
     heal: iconHeal, heal30: iconHeal, vacuum: iconVacuum, bomb: iconBomb, legend: iconLegend, dawn: iconDawn,
+    fallen: iconFallen, retreat: iconRetreat,
     'slot.power': iconPower, 'slot.area': iconArea, 'slot.speed': iconSpeed, 'slot.hp': iconHp, 'slot.move': iconMove, 'slot.pickup': iconLodestone,
     'stat.dmg': iconPower, 'stat.arc': iconArea, 'stat.blast': iconArea, 'stat.radius': iconArea, 'stat.cd': iconTime, 'stat.heal': iconHeal,
     'stat.pierce': iconPierce,
@@ -2192,6 +2282,7 @@
   // World pictures as small pictures: the part that says who it is, fitted to the square.
   const FIT = {
     light: { x0: -30, y0: -30, x1: 30, y1: 30 },
+    gate: { x0: -66, y0: -130, x1: 80, y1: 12 },   // the arch and its lantern (My Stats: nights you went out)
   };
 
   /** A rim of paper round everything solid on c (rpx device pixels), behind it. */
