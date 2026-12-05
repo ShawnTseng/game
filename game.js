@@ -21,6 +21,12 @@
   // steps into Fog Harbor; any key or a tap skips them. Off: a new character goes straight to Fog
   // Harbor, as before (the pictures are in world-art.js, the one line is #openLine).
   const OPENING_ON = true;
+  // The odds (owner, 12/6: a run is no place for an odds table). Off: a run shows no odds and no
+  // draws, and a crate shows only its prize; every draw is still sealed before the run and checked
+  // in code (fair.js, test-fair.mjs). On: the odds come back one ⓘ away on the level-up, the pause
+  // and the crate (which rolls through every prize again), and the end screen's ⓘ lists the run's
+  // every draw with its check.
+  const ODDS_ON = false;
   const DT = Core.DT;
   const $ = (id) => document.getElementById(id);
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -100,7 +106,6 @@
   }
 
   function applyLang() {
-    disarmReset(); // its label comes back in the new language below
     document.documentElement.lang = lang === 'zh' ? 'zh-Hant-TW' : 'en';
     document.title = t('doc.title');
     document.querySelectorAll('[data-i18n]').forEach((node) => { node.textContent = t(node.dataset.i18n); });
@@ -118,9 +123,12 @@
     });
     if (visible('skillsOv')) renderSkills();
     if (visible('statsOv')) renderStats();
-    if (visible('saveOv')) checkCode($('codeIn').value, false);
+    if (visible('keysOv')) renderKeys();
+    if (visible('saveOv')) showRestoreMsg('', ''); // a message in the other language goes
+    if (asking) $('askText').textContent = t(asking.key);
     if (menu === 'desk') renderDesk();
     if (menu === 'create') renderCreate();
+    meSig = '';
     slotSig = '';
     hudCache = {};
   }
@@ -160,16 +168,13 @@
   function slotCode(job, slot) {
     return ART['slot.' + job + '.' + slot] ? 'slot.' + job + '.' + slot : 'slot.' + slot;
   }
-  /** A skill slot's text form, for copied text. */
-  function slotIcon(job, slot) {
-    return icon(slotCode(job, slot));
-  }
 
   // Small pictures on the page: world-art.js draws a code as a sticker the size of the text beside
-  // it (every attack, boost, prize, skill slot, card number and job, the monsters, the crate and
-  // the glimmer). A string carries a picture as a mark (picMark), so a dictionary line can place
-  // it, and setRich turns the marks into pictures. Copied text keeps the text form (icon).
-  const PICS = new Set(World && World.iconURL ? World.ICONS.concat(World.MONSTERS, ['crate', 'light']) : []);
+  // it (every attack, boost, prize, skill slot, card number and job, the monsters, the crate, the
+  // glimmer, and the lighthouse and the ship that end a night). A string carries a picture as a
+  // mark (picMark), so a dictionary line can place it, and setRich turns the marks into pictures.
+  // Copied text keeps the text form (icon).
+  const PICS = new Set(World && World.iconURL ? World.ICONS.concat(World.MONSTERS, ['crate', 'light', 'lighthouse', 'ship']) : []);
   const PIC_MARK = /\uE000([^\uE001]*)\uE001/;
   function picMark(code) {
     return PICS.has(code) ? '\uE000' + code + '\uE001' : icon(code);
@@ -177,9 +182,9 @@
   // A picture's CSS size where it sits, about the text beside it: [wide, up to 760 px, up to 600 px].
   const PIC_PX = {
     slot: [17, 17, 14], card: [46, 40, 40], line: [18, 18, 18], title: [44, 44, 40], bar: [20, 20, 17], boss: [40, 40, 36],
-    banner: [28, 28, 19], table: [18, 18, 18], end: [20, 20, 20], why: [17, 17, 17], hero: [24, 24, 21],
+    table: [18, 18, 18], why: [17, 17, 17], hero: [24, 24, 21], prize: [56, 56, 48], outcome: [76, 76, 60],
     node: [18, 18, 18], need: [14, 14, 14], detail: [22, 22, 22], block: [15, 15, 15], msg: [17, 17, 17],
-    job: [22, 22, 20], slots: [16, 16, 16], gear: [18, 18, 18],
+    stat: [30, 30, 26], gear: [18, 18, 18],
   };
   const NARROW = matchMedia('(max-width: 600px)'), MID = matchMedia('(max-width: 760px)');
   function picPx(where) {
@@ -380,19 +385,17 @@
   const STICK_R = 56;
   let stick = null;        // { id, x0, y0, x, y, far } in CSS pixels; far: moved too much to be a tap
 
-  // The save: the characters, their trees, My Stats.
+  // The save: the characters, their trees, the record.
   let save = null;          // the save as last read from this browser
   let saveLocked = false;   // a newer version wrote it: show it, never write over it
   let selSlot = null;       // the slot in the tree's detail bar
   let grown = null;         // { slot: level before } for the dots that just filled (looks only)
-  let spGain = null;        // what the run that just ended added: { got, pts }
+  let spGain = null;        // what the run that just ended added: { exp, lv0, lv1, sp, pts }
   let flyTimer = null;
-  let pendingRestore = null; // a checked backup, waiting for "Restore"
-  let lastBadCode = '';
 
   // UI-only effects. These use Math.random: looks only, never game results.
   let dmgNums = [], booms = [], slashes = [], trails = [], heals = [], puffs = [];
-  let shakeT = 0, hurtT = 0, bombT = 0, bannerT = 0, healT = 0;
+  let shakeT = 0, hurtT = 0, bombT = 0, healT = 0;
   const LIFE = { slash: 0.22, puff: 0.4 }; // seconds a cut and a monster's last ink flecks last
   let pose = null;                 // how your job moves in a run (jobPose)
   let avatarFace = 1;              // which way you face in the plaza: right 1, left -1
@@ -406,8 +409,10 @@
   const media = (q) => !!(window.matchMedia && window.matchMedia(q).matches);
   const reduceMotion = media('(prefers-reduced-motion: reduce)');
   const touchFirst = media('(hover: none) and (pointer: coarse)');
-  const PANELS = ['skillsOv', 'saveOv', 'statsOv']; // one at a time; back up and My Stats open from ⚙️
-  let hintOn = !storageGet(SEEN_KEY); // the controls hint shows until you first move
+  // One window at a time: the skill tree, and from ⚙️ the save file, the record and the keys. A
+  // question (askOv) sits over them.
+  const PANELS = ['skillsOv', 'saveOv', 'statsOv', 'keysOv'];
+  let hintOn = !storageGet(SEEN_KEY); // on a touch screen, how to move shows under you until you first move
   let labelHits = [];                  // screen boxes of the plaza labels, so a tap on a label counts
   let drawnBoxes = [];                 // every label drawn on the plaza last frame (the test page checks overlaps)
   let hoverId = null;
@@ -425,6 +430,14 @@
     const c = curChar();
     return c ? c.job : lastJob;
   }
+  /** What a character is called; one made before names (only while the save cannot be written) goes by its job. */
+  function charName(c) {
+    return c.name || t('hero.' + c.job + '.name');
+  }
+  /** The names a new character can start with, in this language (the maker fills in the first free one). */
+  function namePool() {
+    return t('charNames').split(',');
+  }
 
   function markSeen() {
     if (!hintOn) return;
@@ -432,22 +445,67 @@
     storageSet(SEEN_KEY, '1');
   }
 
-  function panelOpen() { return PANELS.some(visible); }
+  function panelOpen() { return PANELS.some(visible) || visible('askOv'); }
   function closePanels() {
     PANELS.forEach(hide);
-    disarmReset();
+    dropAsk();
+    plan = null;
   }
   function openPanel(id) {
-    if (id === 'skillsOv' && !curChar()) return;
+    if (id === 'skillsOv' && (!SKILLS_ON || !curChar())) return;
     closePanels();
-    $('gearMenu').open = false;
+    closeGear();
     keys.clear();
     stick = null;
-    if (id === 'skillsOv') {
-      openSkills();
-      renderSkills();
-    }
+    if (id === 'skillsOv') openSkills();
+    if (id === 'statsOv') renderStats();
+    if (id === 'keysOv') renderKeys();
     show(id);
+  }
+  /**
+   * Esc, K (the skill tree) or a press beside a window: a question only closes; the skill tree asks
+   * first when its plan is not applied.
+   */
+  function closeByUser() {
+    if (visible('askOv')) dropAsk();
+    else if (visible('skillsOv') && planDirty() && !saveLocked) ask('ask.apply', applyPlan, closePanels);
+    else closePanels();
+  }
+
+  // ⚙️: 選擇角色 only in Fog Harbor (the desk and the maker are where you choose); 語言 opens the two languages under it.
+  function gearItems() {
+    $('btnCharsOpen').classList.toggle('hidden', !lobby);
+  }
+  function closeGear() {
+    $('gearMenu').open = false;
+    showLangs(false);
+  }
+  function showLangs(on) {
+    $('langSwitch').classList.toggle('hidden', !on);
+    $('btnLangOpen').setAttribute('aria-expanded', on ? 'true' : 'false');
+  }
+
+  // A question before a step that leaves something behind: changing character, closing the skill
+  // tree with its plan not applied, loading a save file over this one. 確定 runs yes, 取消 runs no
+  // (when there is one); Esc or a press beside it only closes the question.
+  let asking = null; // { key, yes, no } while a question is open
+  function ask(key, yes, no) {
+    asking = { key: key, yes: yes, no: no || null };
+    $('askText').textContent = t(key);
+    keys.clear();
+    stick = null;
+    show('askOv');
+    $('btnAskYes').focus();
+  }
+  function answerAsk(ok) {
+    const a = asking;
+    dropAsk();
+    const fn = a && (ok ? a.yes : a.no);
+    if (fn) fn();
+  }
+  function dropAsk() {
+    asking = null;
+    hide('askOv');
   }
 
   /** Fog Harbor with the character chosen on the desk: only you stand here. */
@@ -464,7 +522,9 @@
       warmed = warmedPics = false;
     }
     lobby = Lobby.createLobby(c.job, VW, VH);
+    meSig = '';
     show('lobbyUi');
+    gearItems();
     show('langBox');
   }
 
@@ -477,9 +537,10 @@
     endShown = false;
     clearTimeout(chestTimer);
     stopFly();
-    ['hud', 'levelOv', 'chestOv', 'pauseOv', 'endOv', 'banner', 'bossBar', 'lobbyUi'].forEach(hide);
+    growSeq++;
+    ['hud', 'levelOv', 'chestOv', 'pauseOv', 'endOv', 'bossBar', 'lobbyUi'].forEach(hide);
     closePanels();
-    $('gearMenu').open = false;
+    closeGear();
     keys.clear();
     stick = null;
     hoverId = null;
@@ -536,7 +597,8 @@
   }
 
   function renderLobby(nowSec) {
-    if (SKILLS_ON) renderSkillsBtn();
+    renderMe();
+    drawFigs(nowSec, meFigs);
     const v = lobbyView(), s = v.scale, tm = reduceMotion ? 0 : nowSec;
     const ui = clamp(s, 0.85, 1.35); // labels grow and shrink with the plaza, within reason
     const spots = lobby.plaza.spots;
@@ -618,11 +680,11 @@
   /** The page's small pictures a run can show, at their sizes on this screen. */
   function runPics() {
     const at = (codes, where) => codes.map((c) => [c, picPx(where)]);
-    const items = Core.WEAPON_IDS.concat(Core.PASSIVE_IDS), bosses = [Core.ELITE, Core.BOSS_TYPE];
+    const items = Core.WEAPON_IDS.concat(Core.PASSIVE_IDS), prizes = Fair.CHEST_TABLE.map((c) => c.id);
     return [].concat(at(items, 'slot'), at(items.concat(['heal30']), 'card'), at(Core.WEAPON_IDS, 'line'),
-      at(Object.keys(ART).filter((k) => k.startsWith('stat.')), 'line'), at(['light'], 'bar'), at(bosses, 'boss'),
-      at(bosses.concat(['crate', 'dawn']), 'banner'), at(['light', 'crate'], 'title'),
-      at(items.concat(Fair.CHEST_TABLE.map((c) => c.id)), 'table'), at([curJob()], 'end'), at([Core.BOSS_TYPE], 'why'))
+      at(Object.keys(ART).filter((k) => k.startsWith('stat.')), 'line'), at(['light'], 'bar'), at([Core.BOSS_TYPE], 'boss'),
+      at(['light', 'crate'], 'title'), at(prizes, 'prize'), at(Object.values(OUTCOME_PIC), 'outcome'),
+      ODDS_ON ? at(items.concat(prizes), 'table') : [], at([Core.BOSS_TYPE], 'why'))
       .filter((q) => PICS.has(q[0]));
   }
 
@@ -639,6 +701,25 @@
     ctx.stroke();
     ctx.setLineDash([]);
     drawArt('ship', x, y - 8, 96, false, { t: tm, size: PLAZA_SIZE.ship });
+  }
+
+  // Top left in Fog Harbor, you: your head, name and level with how far to the next one, and how
+  // many skill points wait. It opens your skills.
+  const meFigs = [{ cv: $('meFig'), kind: 'head', still: true, zoom: 1.5, drawn: '', src: () => curChar() || { job: lastJob, look: {} } }];
+  let meSig = '';
+  function renderMe() {
+    const c = curChar();
+    if (!c) return;
+    const n = pointsWaiting();
+    const sig = lang + '|' + c.id + '|' + charName(c) + '|' + c.exp + '|' + n;
+    if (sig === meSig) return;
+    meSig = sig;
+    $('meName').textContent = charName(c);
+    $('meLv').textContent = Skills.LEVELS ? t('char.lv', { lv: Save.level(c) }) : '';
+    $('meXp').classList.toggle('hidden', !Skills.LEVELS);
+    $('meXp').firstElementChild.style.width = (Skills.levelFrac(c.exp) * 100).toFixed(1) + '%';
+    $('skillsBadge').textContent = n > 0 ? String(n) : '';
+    $('skillsBadge').classList.toggle('hidden', n <= 0);
   }
 
   /** You in the plaza: walking or standing, facing left or right (up and down keep the last one). */
@@ -682,13 +763,7 @@
       box = pill(t('lobby.ship'), p.x, p.y, {
         size: 18 * ui, bold: true, padX: 18 * ui, padY: 8 * ui, fill: '#2f56c8',
         stroke: hot ? '#ffffff' : '#8fb3ff', lineWidth: hot ? 3 : 2, color: '#ffffff',
-      });
-      if (!touchFirst) {
-        const k = toScreen(v, sp.x, sp.y + 74);
-        note(pill(t('key.enter'), k.x, k.y, {
-          size: 12 * ui, padX: 8 * ui, padY: 3 * ui, radius: 6, fill: 'rgba(10,12,28,0.85)', stroke: 'rgba(255,255,255,0.4)', color: '#aab2d8',
-        }), 'ship-key');
-      }
+      }); // its key, like every key, is listed once in ⚙️ 快捷鍵 and nowhere on the plaza
     } else if (sp.kind === 'board') {
       p = toScreen(v, sp.x, sp.y - 6);
       note(drawNotice(t('board.effect', { icon: picMark('light'), pct: Math.round(Core.EVENT.bonus * 100) }), p.x, p.y, ui), sp.id);
@@ -733,55 +808,41 @@
     return { x0: x - w / 2, y0: y - h / 2, x1: x + w / 2, y1: y + h / 2 };
   }
 
-  /** Under my feet: my level, with how far it is to the next one as a gold line along the tag's foot. */
+  /**
+   * Over my head: my name, the way a name floats over a player in an online game (my level is in
+   * the corner and on the desk). Under my feet, on a touch screen until I first move: how to move.
+   */
   function drawAvatarLabels(v, a, ui) {
-    const p = toScreen(v, a.x, a.y);
-    const y = p.y + 34 * v.scale + 12 * ui; // just under the feet
     const c = curChar();
-    const tag = { size: 13 * ui, bold: true, padX: 10 * ui, padY: 4 * ui, fill: 'rgba(10,12,28,0.8)', stroke: 'rgba(255,255,255,0.35)', color: '#ffffff' };
-    if (Skills.LEVELS && c) {
-      const box = note(pill(t('char.lv', { lv: Save.level(c) }), p.x, y - 1 * ui, tag), 'me');
-      xpLine(box, Skills.levelFrac(c.exp), ui);
-    } else {
-      note(pill(t('hero.' + a.heroId + '.name'), p.x, y, tag), 'me');
-    }
-    if (hintOn) {
-      note(pill(t(touchFirst ? 'lobby.hintTouch' : 'lobby.hintKeys'), p.x, y + 27 * ui, {
+    const top = toScreen(v, a.x, a.y + headTop(a.heroId));
+    const y = Math.max(top.y - 13 * ui, 14 * ui); // stays on the screen when I stand at the top
+    note(pill(c ? charName(c) : t('hero.' + a.heroId + '.name'), top.x, y, {
+      size: 14 * ui, bold: true, padX: 9 * ui, padY: 3 * ui, fill: 'rgba(10,12,28,0.6)', stroke: 'rgba(255,255,255,0.3)', lineWidth: 1, color: '#ffffff',
+    }), 'me');
+    if (hintOn && touchFirst) {
+      const p = toScreen(v, a.x, a.y);
+      note(pill(t('lobby.hintTouch'), p.x, p.y + 34 * v.scale + 14 * ui, {
         size: 13 * ui, bold: true, padX: 10 * ui, padY: 5 * ui, fill: 'rgba(255,209,102,0.14)', stroke: '#ffd166', dash: [4, 3], color: '#ffd166',
       }), 'me-hint');
     }
   }
 
-  /** A thin bar inside a tag's foot, filled as far as frac (0 to 1). */
-  function xpLine(box, frac, ui) {
-    const r = (box.y1 - box.y0) / 2, x0 = box.x0 + r * 0.9, x1 = box.x1 - r * 0.9, y = box.y1 - 3.2 * ui;
-    ctx.lineCap = 'round';
-    ctx.lineWidth = 2.4 * ui;
-    ctx.strokeStyle = 'rgba(255,255,255,0.2)';
-    ctx.beginPath();
-    ctx.moveTo(x0, y);
-    ctx.lineTo(x1, y);
-    ctx.stroke();
-    if (frac > 0) {
-      ctx.strokeStyle = '#ffd166';
-      ctx.beginPath();
-      ctx.moveTo(x0, y);
-      ctx.lineTo(x0 + (x1 - x0) * Math.min(1, frac), y);
-      ctx.stroke();
-    }
-    ctx.lineCap = 'butt';
+  /** Where a figure's hair ends above the point it stands on, at its size in the plaza (world units, negative). */
+  function headTop(code) {
+    return World && World.SIZE[code] ? -0.51 * World.SIZE[code] : -24;
   }
 
   // ------------------------------------------------------------ the desk and the character maker
 
-  // The desk: one map per character, showing how it looks (its job is what it holds) and its level;
-  // the blank map makes a new one. A map's 🗑 deletes it on the second press within DEL_MS.
+  // The desk: one map per character, showing how it looks (its job is what it holds), its name and
+  // its level; the blank map makes a new one. A map's 🗑 deletes it on the second press within DEL_MS.
   const DEL_MS = 4000;
   const TILTS = [-1.6, 1.2, -0.7, 1.7, -1.2, 0.8, -1.9, 1.4]; // maps lie a little crooked on the desk
   const LOOK_ROWS = [['face', 'makeFace'], ['hair', 'makeHair'], ['hairColor', 'makeHairColor'], ['skin', 'makeSkin']];
   let armed = null;         // { id, timer } while a 🗑 waits for its second press
   let figs = [];            // the character pictures on the open screen (see drawFigs)
-  let make = null;          // the character maker: { job, look, touched (a look was picked by hand) }
+  // the character maker: { job, look, touched (a look was picked by hand), named (the name was typed in) }
+  let make = null;
 
   function hideScreens() {
     ['deskOv', 'createOv'].forEach(hide);
@@ -802,6 +863,7 @@
     menu = 'desk';
     renderDesk();
     show('deskOv');
+    gearItems();
     show('langBox');
   }
 
@@ -826,13 +888,17 @@
     const wrap = el('div', 'map');
     wrap.dataset.id = String(c.id);
     wrap.style.setProperty('--tilt', TILTS[i % TILTS.length] + 'deg');
-    const open = el('button', 'map-open'), lv = Save.level(c), name = t('hero.' + c.job + '.name');
+    const open = el('button', 'map-open'), lv = Save.level(c), name = charName(c);
     open.type = 'button';
     open.setAttribute('aria-label', Skills.LEVELS ? name + ' ' + t('char.lv', { lv: lv }) : name);
-    // the picture shows the job by what it holds, so only the level is written under it
+    // the picture shows the job by what it holds; under it the name, the level and how far to the next
     const cv = el('canvas', 'map-fig');
-    open.append(cv);
-    if (Skills.LEVELS) open.append(el('span', 'map-lv', t('char.lv', { lv: lv })), barEl('map-xp', Skills.levelFrac(c.exp)));
+    open.append(cv, el('span', 'map-name', name));
+    if (Skills.LEVELS) {
+      const row = el('span', 'map-row');
+      row.append(el('span', 'map-lv', t('char.lv', { lv: lv })), barEl('map-xp', Skills.levelFrac(c.exp)));
+      open.append(row);
+    }
     open.addEventListener('click', () => enterChar(c.id));
     const del = el('button', 'map-del', '🗑');
     del.type = 'button';
@@ -887,7 +953,10 @@
     showLobby();
   }
 
-  /** The character maker: a job and a look, no name. It starts on a job you do not have yet. */
+  /**
+   * The character maker: a job, a look and a name (filled in with a free one, ready to use). It
+   * starts on a job you do not have yet.
+   */
   function showCreate() {
     loadSave();
     if (saveLocked || !Save.canMake(save)) return;
@@ -897,20 +966,35 @@
     const have = new Set(Save.known(save).map((c) => c.job));
     const next = Core.HEROES.find((h) => !have.has(h.id));
     const job = have.size && next ? next.id : lastJob;
-    make = { job: job, look: jobLook(job), touched: false };
+    make = { job: job, look: jobLook(job), touched: false, named: false };
     $('btnMakeBack').classList.toggle('hidden', !Save.known(save).length);
     renderCreate();
     show('createOv');
+    gearItems();
     show('langBox');
+  }
+
+  /** The name a new character gets unless another is typed: the first default name no character has yet. */
+  function defaultName() {
+    return Save.freeNames(save, namePool())[0] || t('hero.' + make.job + '.name');
+  }
+
+  /** While a name is typed: only Chinese, English letters, digits and spaces, at most Save.MAX_NAME. */
+  function keepNameChars(input) {
+    const kept = Array.from(input.value.normalize('NFKC')).filter((ch) => /[\p{Script=Han}A-Za-z0-9 ]/u.test(ch)).slice(0, Save.MAX_NAME).join('');
+    if (kept !== input.value) input.value = kept;
   }
 
   function jobLook(job) {
     return World ? World.jobLook(job) : {};
   }
 
-  /** Build the maker's choices: every job and every look, each drawn the way it would look on you. */
+  /** Build the maker's choices: every job and every look, each drawn the way it would look on you; and the name. */
   function renderCreate() {
     if (!make) return;
+    const nameIn = $('makeName'), def = defaultName();
+    nameIn.placeholder = def; // emptied, it still shows the name it will get
+    if (!make.named) nameIn.value = def; // in the language shown, until a name is typed
     figs = [{ cv: $('makeFig'), kind: 'stage', drawn: '', src: () => make }];
     const jobs = $('makeJobs');
     jobs.textContent = '';
@@ -974,9 +1058,10 @@
   function makeNow() {
     if (!make) return;
     const job = make.job, look = make.look;
+    const name = Save.cleanName($('makeName').value) || defaultName(); // nothing left of it: the default
     let id = 0;
     changeSave((sv) => {
-      const c = Save.makeChar(sv, job, look);
+      const c = Save.makeChar(sv, job, look, name);
       if (c) id = c.id;
       return !!c;
     });
@@ -1050,13 +1135,14 @@
   }
 
   /**
-   * The character pictures on the desk and in the maker, each on its own small canvas: a map's
-   * whole figure, the maker's stage (it stands, and every few seconds shows its attack), and the
-   * heads that show each look. A canvas is drawn again only when what it shows changes.
+   * The character pictures on the desk and in the maker (figs), each on its own small canvas: a
+   * map's whole figure, the maker's stage (it stands, and every few seconds shows its attack), and
+   * the heads that show each look; in Fog Harbor, your head in the corner (meFigs). A canvas is
+   * drawn again only when what it shows changes.
    */
-  function drawFigs(nowSec) {
+  function drawFigs(nowSec, list) {
     if (!World) return;
-    for (const f of figs) {
+    for (const f of list || figs) {
       const cv = f.cv, w = cv.clientWidth, h = cv.clientHeight;
       if (!w || !h) continue;
       const src = f.src(), look = src.look || {};
@@ -1088,7 +1174,7 @@
       const o = { look: look, anim: anim, frame: frame, res: dpr };
       if (f.kind === 'head') {
         o.head = true;
-        o.size = Math.min(w, h) * 1.75;
+        o.size = Math.min(w, h) * (f.zoom || 1.75);
         const u = o.size / 100;
         World.draw(g, src.job, w / 2 + 1 * u, h / 2 + 25.5 * u, o);
       } else {
@@ -1129,7 +1215,7 @@
     endShown = false;
     dmgNums = []; booms = []; slashes = []; trails = []; heals = []; puffs = [];
     pose = newPose();
-    shakeT = hurtT = bombT = bannerT = healT = 0;
+    shakeT = hurtT = bombT = healT = 0;
     slotSig = '';
     hudCache = {};
     keys.clear();
@@ -1138,8 +1224,9 @@
     canvas.style.cursor = '';
     clearTimeout(chestTimer);
     stopFly();
-    ['lobbyUi', 'langBox', 'endOv', 'levelOv', 'chestOv', 'pauseOv', 'banner', 'bossBar'].forEach(hide);
-    $('gearMenu').open = false;
+    growSeq++;
+    ['lobbyUi', 'langBox', 'endOv', 'levelOv', 'chestOv', 'pauseOv', 'bossBar'].forEach(hide);
+    closeGear();
     hideScreens();
     menu = null;
     closePanels();
@@ -1220,13 +1307,8 @@
 
   // ------------------------------------------------------------ effects
 
-  function showBanner(text) {
-    const b = $('banner');
-    setRich(b, text, 'banner');
-    b.classList.remove('hidden');
-    bannerT = 2.6;
-  }
-
+  // A run shows no banners: the serpent is told by how it looks (bigger, its ring and its health
+  // over it), the Island Fish by its bar at the top, a ring of monsters by closing in.
   function drainEvents() {
     const ev = state.events;
     for (let i = 0; i < ev.length; i++) {
@@ -1251,10 +1333,6 @@
           if (heals.length < 12) heals.push({ dx: (Math.random() - 0.5) * 34, age: 0 });
           break;
         case 'bomb': bombT = 0.45; shakeT = 0.35; break;
-        // What it is and what beating it gives, in pictures: the crate, or dawn. A ring of
-        // monsters needs no banner: you see it close in.
-        case 'elite': showBanner(t('banner.big', { icon: picMark(Core.ELITE), name: t('enemy.' + Core.ELITE), prize: picMark('crate') })); break;
-        case 'boss': showBanner(t('banner.big', { icon: picMark(Core.BOSS_TYPE), name: t('enemy.' + Core.BOSS_TYPE), prize: picMark('dawn') })); break;
         default: break;
       }
     }
@@ -1281,10 +1359,6 @@
     shakeT = Math.max(0, shakeT - dt);
     hurtT = Math.max(0, hurtT - dt);
     bombT = Math.max(0, bombT - dt);
-    if (bannerT > 0) {
-      bannerT -= dt;
-      if (bannerT <= 0) hide('banner');
-    }
   }
 
   // ------------------------------------------------------------ rendering
@@ -1455,6 +1529,16 @@
   }
 
   function drawBigDecor(e) {
+    if (e.elite) {
+      // the serpent glows: a warm light on the sand under it, so it stands out of a crowd by itself
+      const R = e.r * 2.1, gl = ctx.createRadialGradient(e.x, e.y, e.r * 0.4, e.x, e.y, R);
+      gl.addColorStop(0, 'rgba(255,214,120,0.34)');
+      gl.addColorStop(1, 'rgba(255,214,120,0)');
+      ctx.fillStyle = gl;
+      ctx.beginPath();
+      ctx.arc(e.x, e.y, R, 0, Math.PI * 2);
+      ctx.fill();
+    }
     ctx.beginPath();
     ctx.arc(e.x, e.y, e.r + 8, 0, Math.PI * 2);
     ctx.strokeStyle = e.boss ? 'rgba(200,150,255,0.8)' : 'rgba(255,209,102,0.8)';
@@ -1462,7 +1546,7 @@
     ctx.setLineDash(e.boss ? [14, 8] : [8, 6]);
     ctx.stroke();
     ctx.setLineDash([]);
-    // No name over it: the banner said it once when it came. Its health sits just over its head.
+    // No name over it and no banner when it comes: its size, glow and ring say what it is. Its health sits just over its head.
     if (e.elite) {
       const w = 70, f = Math.max(0, e.hp / e.maxHp), y = e.y + artTop(e.type) - 2;
       ctx.fillStyle = 'rgba(0,0,0,0.6)';
@@ -1724,7 +1808,7 @@
     const b = el('button', 'card');
     b.type = 'button';
     const top = el('div', 'card-top');
-    top.append(el('span', 'card-key', String(i + 1)), el('span', 'card-tag tag-' + card.category, icon('cat.' + card.category)));
+    top.append(el('span', 'card-tag tag-' + card.category, icon('cat.' + card.category))); // 1 2 3 pick it too: see ⚙️ 快捷鍵
     b.append(top, richEl('div', 'card-icon', picMark(card.target) || '?', 'card'));
     const m = /^([a-z]+)#(\d+)$/.exec(card.label || ''); // an attack or a boost: its dots after this card
     b.append(el('div', 'card-name', m ? t('name.' + m[1]) : itemName(card.label)));
@@ -1761,7 +1845,7 @@
     offer.cards.forEach((card, i) => box.append(cardEl(card, i)));
     const body = $('levelPoolBody');
     body.textContent = '';
-    if (offer.fallback) {
+    if (!ODDS_ON || offer.fallback) {
       hide('levelPoolDetails');
     } else {
       const entry = state.fair.log[offer.entryIndex];
@@ -1790,7 +1874,7 @@
 
   let chestTimer = null;
 
-  /** compact: the prizes only (the crate's roll); full: tickets and chances too (behind ⓘ). */
+  /** With ODDS_ON. compact: the prizes only (the crate's roll); full: tickets and chances too (behind ⓘ). */
   function fillChestTable(body, compact) {
     body.textContent = '';
     const W = Fair.CHEST_TABLE.reduce((s, it) => s + it.w, 0);
@@ -1803,21 +1887,39 @@
     if (!compact) body.append(tableRow(['', t('pause.total'), String(W), '100%'], 'total'));
   }
 
+  /**
+   * The crate the serpent dropped: its prize, big, as it comes out. With every attack maxed, the
+   * attack prize heals instead, so the prize shown is the heal. ODDS_ON: it first rolls through
+   * every prize (looks only: the prize was drawn when the crate opened), with the odds one ⓘ away.
+   */
   function showChest(offer) {
     hide('pauseOv');
+    const won = offer.effect === 'legend_heal' ? 'heal' : offer.id;
+    const res = $('chestResult');
+    res.textContent = '';
+    res.classList.remove('pop');
+    setRich($('chestTitle'), picMark('crate'), 'title'); // the crate, no name needed
+    $('btnClaim').disabled = true;
+    $('chestRoll').classList.toggle('hidden', !ODDS_ON);
+    $('chestOddsDetails').classList.toggle('hidden', !ODDS_ON);
+    show('chestOv');
+    clearTimeout(chestTimer);
+    const reveal = () => {
+      res.append(pic(won, 'prize'), el('span', null, t('chest.' + won)));
+      res.classList.add('pop');
+      $('btnClaim').disabled = false;
+    };
+    if (!ODDS_ON) {
+      reveal();
+      return;
+    }
     const body = $('chestBody');
     fillChestTable(body, true);
     fillChestTable($('chestOddsBody'), false);
     const rows = Array.from(body.querySelectorAll('tr[data-id]'));
     const target = rows.findIndex((r) => r.dataset.id === offer.id);
-    setRich($('chestTitle'), picMark('crate'), 'title'); // the crate the serpent dropped, no name needed
-    $('chestResult').textContent = '';
-    $('btnClaim').disabled = true;
-    show('chestOv');
-    // Looks only: the result was already computed when the crate opened.
     const total = 2 * rows.length + target + 1;
     let k = reduceMotion ? total - 1 : 0;
-    clearTimeout(chestTimer);
     const tick = () => {
       rows.forEach((r) => { r.classList.remove('hot'); r.firstChild.textContent = ''; });
       const r = rows[k % rows.length];
@@ -1830,8 +1932,7 @@
         r.classList.remove('hot');
         r.classList.add('won');
         r.firstChild.textContent = '◆';
-        if (offer.effect === 'legend_heal') $('chestResult').textContent = t('chest.legendMaxed');
-        $('btnClaim').disabled = false;
+        reveal();
       }
     };
     tick();
@@ -1846,9 +1947,16 @@
     syncPhase();
   }
 
-  // ------------------------------------------------------------ pause overlay: the open algorithm
+  // ------------------------------------------------------------ pause overlay (ODDS_ON: what a level-up can draw now)
 
   function showPause() {
+    $('oddsDetails').classList.toggle('hidden', !ODDS_ON);
+    $('oddsDetails').open = false;
+    if (ODDS_ON) fillPauseOdds();
+    show('pauseOv');
+  }
+
+  function fillPauseOdds() {
     const pool = Core.levelUpPool(state);
     const W = pool.reduce((s, it) => s + it.w, 0);
     const body = $('poolBody');
@@ -1870,40 +1978,36 @@
       k: Fair.LEVELUP_PICKS, heal: Math.round(Core.HEAL_FALLBACK * 100),
     });
     fillChestTable($('pauseChestBody'), false);
-    show('pauseOv');
   }
 
-  // ------------------------------------------------------------ end overlay, share card, verification
+  // ------------------------------------------------------------ end overlay, verification
 
   let proof = null;   // what was revealed: { commitment, serverSeed (hex), playerSeed, heroId, draws, log }
   let tamper = null;  // { log, entry, step } when the toggle is on
-  let shareText = '';
 
   function outcomeOf(st) {
     return st.endReason === 'boss' ? 'win' : st.endReason === 'surrender' ? 'surrender' : 'lose';
   }
+  // How a night ended, as a picture over its own sky: dawn; the lighthouse that brings you back; the ship home.
+  const OUTCOME_PIC = { win: 'dawn', lose: 'lighthouse', surrender: 'ship' };
 
-  /** The text Share copies: how it ended, the job (with the character's level after this run), the numbers. */
-  function buildShareText(st) {
-    const outcome = outcomeOf(st);
-    const c = Skills.LEVELS && runChar && save ? Save.char(save, runChar.id) : null;
-    return [
-      t('share.head.' + outcome, { game: t('game.name') }),
-      t('share.hero', { emoji: icon(st.hero.id), hero: t('hero.' + st.hero.id + '.name') }) + (c ? ' ' + t('char.lv', { lv: Save.level(c) }) : ''),
-      t('share.stats', { time: fmtTime(st.endTime), kills: fmtNum(st.kills) }),
-    ].join('\n');
-  }
-
+  /**
+   * The end: how the night ended in big words over its picture, how long it lasted and how many
+   * fell (two big numbers), what the character got (gainLine), and two ways on: again, or back to town.
+   */
   function showEnd() {
     const st = state, f = st.fair;
     clearTimeout(chestTimer);
-    ['levelOv', 'chestOv', 'pauseOv', 'banner', 'bossBar'].forEach(hide);
+    ['levelOv', 'chestOv', 'pauseOv', 'bossBar'].forEach(hide);
     paused = false;
     const outcome = outcomeOf(st);
-    const title = $('endTitle');
-    title.textContent = t('end.' + outcome);
-    title.className = 'end-title ' + outcome;
-    setRich($('endStats'), t('end.stats', { icon: picMark(st.hero.id), time: fmtTime(st.endTime), kills: fmtNum(st.kills) }), 'end');
+    $('endHead').className = 'end-head ' + outcome;
+    const p = pic(OUTCOME_PIC[outcome], 'outcome');
+    if (p.tagName === 'IMG') p.alt = ''; // the words under it say it
+    $('endPic').replaceChildren(p);
+    $('endTitle').textContent = t('end.' + outcome);
+    $('endTime').textContent = t('end.time', { time: fmtTime(st.endTime) });
+    $('endKills').textContent = t('hud.kills', { n: fmtNum(st.kills) });
     proof = {
       commitment: f.commitment,
       serverSeed: Fair.toHex(f.serverSeed),
@@ -1914,25 +2018,24 @@
     };
     if (SKILLS_ON) proof.skills = Object.assign({}, st.skills);
     spGain = awardRun(st, outcome);
-    renderSpLine();
-    shareText = buildShareText(st); // after the award: it names the character's new level
-    $('shareText').textContent = shareText;
-    hide('shareText');
-    $('shareMsg').textContent = '';
+    stopFly();
+    gainLine();
     $('proofMsg').textContent = '';
     tamper = null;
-    $('vC').textContent = proof.commitment;
-    $('vS').textContent = proof.serverSeed;
-    $('vP').textContent = proof.playerSeed;
-    const tg = $('tamperToggle');
-    tg.checked = false;
-    tg.disabled = proof.log.length === 0;
-    $('tamperNote').textContent = proof.log.length === 0 ? t('verify.noDraws') : '';
-    renderDrawList();
     $('verifyDetails').open = false; // each run's check starts folded
+    $('verifyDetails').classList.toggle('hidden', !ODDS_ON);
+    if (ODDS_ON) {
+      $('vC').textContent = proof.commitment;
+      $('vS').textContent = proof.serverSeed;
+      $('vP').textContent = proof.playerSeed;
+      const tg = $('tamperToggle');
+      tg.checked = false;
+      tg.disabled = proof.log.length === 0;
+      $('tamperNote').textContent = proof.log.length === 0 ? t('verify.noDraws') : '';
+      renderDrawList();
+    }
     show('endOv');
-    runVerify();   // checked at once; the button runs the same check again
-    stopFly();
+    if (ODDS_ON) runVerify(); // checked at once; the button runs the same check again
     if (spGain && spGain.sp > 0 && !Skills.LEVELS && !reduceMotion) flyTimer = setTimeout(flySp, 350);
   }
 
@@ -2056,6 +2159,15 @@
     if (r.problem === 'broken') storageSet(Save.KEY + '.broken', raw); // kept aside, never thrown away
     saveLocked = r.problem === 'newer';
     save = r.save;
+    if (!saveLocked && r.problem === null && raw) {
+      // A save from before version 4 is kept whole the first time it is read (version 4 takes off
+      // the characters version 3 made by itself); it is written as version 4 at once, so this
+      // happens once. Characters made before names get a default name, written the same way.
+      const old = r.from != null && r.from < Save.VERSION, pre4 = r.from != null && r.from < 4;
+      if (pre4 && storageGet(Save.BEFORE_V4_KEY) == null) storageSet(Save.BEFORE_V4_KEY, raw);
+      const named = Save.nameMissing(save, namePool()) > 0;
+      if ((old || named) && (!pre4 || storageGet(Save.BEFORE_V4_KEY) != null)) writeSave();
+    }
     return save;
   }
 
@@ -2074,30 +2186,12 @@
     return changed;
   }
 
-  /** The tree of the character in the plaza: { sp: points not learned, skills } (Save.treeView). */
-  function myTree() {
-    const c = curChar();
-    return c ? Save.treeView(c) : { sp: 0, skills: {} };
-  }
-
-  /** Change that tree in the save: fn(job, tree, save) returns true when it changed something. */
-  function changeTree(fn) {
-    return changeSave((sv) => {
-      const c = Save.char(sv, curId);
-      if (!c) return false;
-      const h = Save.treeView(c);
-      const changed = !!fn(c.job, h, sv);
-      c.skills = h.skills; // Reset all hands back a new object
-      return changed;
-    });
-  }
-
   function localDay() {
     const d = new Date();
     return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
   }
 
-  /** Skill points waiting to be learned: shown as a number on the Skills button. */
+  /** Skill points waiting to be learned: the number on your picture in the corner. */
   function pointsWaiting() {
     if (!SKILLS_ON || !save || saveLocked) return 0;
     const c = curChar();
@@ -2106,25 +2200,35 @@
     return Skills.canLearnAny(c.job, h) ? h.sp : 0;
   }
 
-  let badgeShown = -1;
-  function renderSkillsBtn() {
-    const n = pointsWaiting();
-    if (n === badgeShown) return;
-    badgeShown = n;
-    $('skillsBadge').textContent = n > 0 ? String(n) : '';
-    if (n > 0) show('skillsBadge');
-    else hide('skillsBadge');
-  }
-
   // ------------------------------------------------------------ the skill tree panel
+
+  // Every change in the tree is a plan until 確定: a click on a slot only picks it; ＋, －, 推薦 and
+  // 重置 change the plan, and the points left follow it; 確定 writes the plan, 取消 leaves the tree as
+  // it was when it opened. Closed another way with a plan not applied, it asks first (closeByUser).
+  // The plan is written into the save as it is then (another tab may have changed it), fitted to
+  // the points the character has.
+  // { id, job, from: the tree when it opened, h: the plan { sp, skills }, n: presses { learn, auto, minus, reset } }
+  let plan = null;
 
   function openSkills() {
     loadSave();
-    const id = curJob(), h = myTree(), nodes = Skills.tree(id);
-    const first = nodes.find((nd) => Skills.learnBlock(id, h, nd.slot) === null) || nodes[0];
+    const c = curChar();
+    if (!c) return;
+    const now = Save.treeView(c);
+    plan = {
+      id: c.id, job: c.job, from: { sp: now.sp, skills: Object.assign({}, now.skills) },
+      h: { sp: now.sp, skills: Object.assign({}, now.skills) }, n: { learn: 0, auto: 0, minus: 0, reset: 0 },
+    };
+    const nodes = Skills.tree(c.job);
+    const first = nodes.find((nd) => Skills.learnBlock(c.job, plan.h, nd.slot) === null) || nodes[0];
     selSlot = first ? first.slot : null;
     grown = null;
-    disarmReset();
+    renderSkills();
+  }
+
+  /** The plan is not the tree it started from. */
+  function planDirty() {
+    return !!plan && !Skills.sameLevels(plan.h.skills, plan.from.skills);
   }
 
   /** can: one more level now | max | lock: a slot it needs is not there yet | idle: not now. */
@@ -2132,15 +2236,22 @@
     const lv = h.skills[nd.slot] || 0;
     if (lv >= nd.max) return 'max';
     if (!Skills.needMet(nd, h.skills)) return 'lock';
-    return !saveLocked && Skills.learnBlock(curJob(), h, nd.slot) === null ? 'can' : 'idle';
+    return !saveLocked && Skills.learnBlock(plan.job, h, nd.slot) === null ? 'can' : 'idle';
   }
 
+  /**
+   * A slot: its picture, its name, ＋ when it can take a level and ◆ when full, and its level as
+   * dots. A level the plan adds is a hollow diamond and a level it takes back a crossed ring, so
+   * the plan shows by shape, not by colour alone.
+   */
   function nodeEl(h, nd) {
-    const id = curJob(), lv = h.skills[nd.slot] || 0, st = nodeState(h, nd), name = t(Skills.nameKey(id, nd.slot));
+    const id = plan.job, lv = h.skills[nd.slot] || 0, was = plan.from.skills[nd.slot] || 0;
+    const st = nodeState(h, nd), name = t(Skills.nameKey(id, nd.slot));
     const b = el('button', 'node ' + st + (nd.slot === selSlot ? ' sel' : ''));
     b.type = 'button';
     b.dataset.slot = nd.slot;
     b.setAttribute('aria-label', t('pips.aria', { name: name, lv: lv, max: nd.max }));
+    b.setAttribute('aria-pressed', nd.slot === selSlot ? 'true' : 'false');
     const top = el('span', 'n-top');
     top.append(richEl('span', 'n-icon', picMark(slotCode(id, nd.slot)), 'node'), el('span', 'n-name', name), el('span', 'n-mark', st === 'can' ? '＋' : st === 'max' ? '◆' : ''));
     b.append(top);
@@ -2154,31 +2265,39 @@
       const bot = el('span', 'n-bot'), dots = el('span', 'dots');
       const from = grown && Object.prototype.hasOwnProperty.call(grown, nd.slot) ? grown[nd.slot] : lv;
       for (let i = 0; i < nd.max; i++) {
-        const d = el('i', i < lv ? 'on' : null);
-        if (i >= from && i < lv && !reduceMotion) d.classList.add('new'); // the dot you just filled
+        const d = el('i', i < Math.min(lv, was) ? 'on' : i < lv ? 'plan' : i < was ? 'drop' : null);
+        if (i >= from && i < lv && !reduceMotion) d.classList.add('new'); // the dot just added
         dots.append(d);
       }
       bot.append(dots); // the dots are the level: no numbers next to them
       b.append(bot);
     }
-    b.addEventListener('click', () => learnOne(nd.slot));
+    b.addEventListener('click', () => pickSlot(nd.slot));
     return b;
   }
 
+  /** A click on a slot only picks it for the bar under the tree: ＋ and － change it. */
+  function pickSlot(slot) {
+    selSlot = slot;
+    grown = null;
+    renderSkills();
+  }
+
   function renderSkills() {
-    if (!SKILLS_ON || !save || !curChar()) return;
-    const id = curJob(), h = myTree(), tier = Skills.TIERS[0];
+    if (!SKILLS_ON || !plan) return;
+    const id = plan.job, h = plan.h, tier = Skills.TIERS[0];
     setRich($('skillsHero'), picMark(id) + ' ' + t('hero.' + id + '.name'), 'hero');
-    $('skillsPoints').textContent = t('skills.points', { n: h.sp });
+    $('skillsPoints').textContent = t('skills.points', { n: h.sp }); // the points the plan leaves
     $('btnAuto').disabled = saveLocked || Skills.autoPreview(id, h) === 0;
-    $('btnResetAll').disabled = saveLocked || Skills.used(id, h.skills, tier.tier) === 0;
-    if ($('btnResetAll').disabled) disarmReset();
+    $('btnReset').disabled = saveLocked || Skills.used(id, h.skills, tier.tier) === 0;
+    $('btnSkillsOk').disabled = saveLocked;
     $('skillsLocked').classList.toggle('hidden', !saveLocked);
     const used = Skills.used(id, h.skills, tier.tier), full = used >= tier.cap;
     const title = $('tierTitle');
     title.textContent = (full ? '◆ ' : '') + t('skills.tierTitle', { name: t('skills.tier1'), a: used, b: tier.cap });
     title.classList.toggle('full', full);
     const grid = $('treeGrid');
+    const refocus = grid.contains(document.activeElement); // a slot picked from the keyboard keeps the focus
     grid.textContent = '';
     const nodes = Skills.tree(id);
     for (const pos of Skills.layout(id, tier.tier)) {
@@ -2195,13 +2314,17 @@
       b.style.gridColumn = String(pos.col * 2 + 1);
       grid.append(b);
     }
+    if (refocus) {
+      const n = grid.querySelector('[data-slot="' + selSlot + '"]');
+      if (n) n.focus();
+    }
     renderDetail(h);
     grown = null;
   }
 
-  /** The bar under the tree: the chosen slot now and after one more level. */
+  /** The bar under the tree: the picked slot now and after one more level, with － and ＋. */
   function renderDetail(h) {
-    const id = curJob();
+    const id = plan.job;
     const nd = Skills.node(id, selSlot) || Skills.tree(id)[0];
     if (!nd) return;
     selSlot = nd.slot;
@@ -2214,90 +2337,72 @@
     const blockers = Skills.unlearnBlockers(id, h.skills, nd.slot);
     $('btnMinus').disabled = saveLocked || lv === 0 || blockers.length > 0;
     const plus = $('btnPlus');
-    plus.textContent = t('skills.plus'); // one point a level, said once behind ⓘ Rules
+    plus.textContent = t('skills.plus');
     plus.disabled = saveLocked || Skills.learnBlock(id, h, nd.slot) !== null;
     setRich($('sdBlock'), lv > 0 && blockers.length
       ? t('skills.undoFirst', { names: blockers.map((x) => picMark(slotCode(id, x))).join(' ') }) // the slots above it, by their pictures
       : '', 'block');
   }
 
-  /** A click on a slot: learn one level when it can, and show that slot in the bar either way. */
-  function learnOne(slot) {
-    let before = 0;
-    const ok = changeTree((job, h, sv) => {
-      before = h.skills[slot] || 0;
-      if (!Skills.learn(job, h, slot)) return false;
-      sv.stats.learn++;
-      Save.noteFull(sv, curId);
-      return true;
-    });
-    selSlot = slot;
-    grown = ok ? { [slot]: before } : null;
+  /** ＋: one more level of the picked slot, in the plan. */
+  function planPlus() {
+    if (!plan || !selSlot) return;
+    const before = plan.h.skills[selSlot] || 0;
+    if (!Skills.learn(plan.job, plan.h, selSlot)) return;
+    plan.n.learn++;
+    grown = { [selSlot]: before };
     renderSkills();
   }
 
-  function unlearnOne() {
-    const slot = selSlot;
-    changeTree((job, h, sv) => {
-      if (!Skills.unlearn(job, h, slot)) return false;
-      sv.stats.minus++;
-      return true;
-    });
+  /** －: one level less, in the plan (a level from before comes back too). */
+  function planMinus() {
+    if (!plan || !selSlot) return;
+    if (!Skills.unlearn(plan.job, plan.h, selSlot)) return;
+    plan.n.minus++;
+    grown = null;
     renderSkills();
   }
 
-  function autoAssign() {
-    let before = null;
-    const ok = changeTree((job, h, sv) => {
-      before = Object.assign({}, h.skills);
-      if (Skills.autoAssign(job, h) === 0) return false;
-      sv.stats.auto++;
-      Save.noteFull(sv, curId);
-      return true;
-    });
-    if (ok) {
-      grown = {};
-      for (const nd of Skills.tree(curJob())) grown[nd.slot] = before[nd.slot] || 0;
+  /** 推薦: the recommended levels for the points left, in the plan. */
+  function planAuto() {
+    if (!plan) return;
+    const before = Object.assign({}, plan.h.skills);
+    if (Skills.autoAssign(plan.job, plan.h) === 0) return;
+    plan.n.auto++;
+    grown = {};
+    for (const nd of Skills.tree(plan.job)) grown[nd.slot] = before[nd.slot] || 0;
+    renderSkills();
+  }
+
+  /** 重置: every level back, in the plan. */
+  function planReset() {
+    if (!plan) return;
+    if (Skills.resetAll(plan.job, plan.h) === 0) return;
+    plan.n.reset++;
+    grown = null;
+    renderSkills();
+  }
+
+  /** 確定: the plan goes into the save, fitted to the points the character has now, and the tree closes. */
+  function applyPlan() {
+    const p = plan;
+    if (p && planDirty() && !saveLocked) {
+      changeSave((sv) => {
+        const c = Save.char(sv, p.id);
+        if (!c) return false;
+        c.skills = Skills.fit(c.job, p.h.skills, Save.points(c));
+        sv.stats.learn += p.n.learn;
+        sv.stats.auto += p.n.auto;
+        sv.stats.minus += p.n.minus;
+        sv.stats.reset += p.n.reset;
+        Save.noteFull(sv, p.id);
+        return true;
+      });
     }
-    renderSkills();
+    closePanels();
   }
 
-  // ↺ hands every point back on its second press within DEL_MS, the way 🗑 deletes on the desk:
-  // the first press only marks it (orange, dashed, pulsing).
-  let resetArmed = null;
-  function pressReset() {
-    const b = $('btnResetAll');
-    if (b.disabled) return;
-    if (resetArmed) {
-      disarmReset();
-      resetAllSkills();
-      return;
-    }
-    resetArmed = setTimeout(disarmReset, DEL_MS);
-    b.classList.add('armed');
-    b.setAttribute('aria-label', t('skills.resetSure'));
-    b.title = t('skills.resetSure');
-  }
-  function disarmReset() {
-    if (!resetArmed) return;
-    clearTimeout(resetArmed);
-    resetArmed = null;
-    const b = $('btnResetAll');
-    b.classList.remove('armed');
-    b.setAttribute('aria-label', t('skills.resetAll'));
-    b.title = t('skills.resetAll');
-  }
-
-  function resetAllSkills() {
-    changeTree((job, h, sv) => {
-      if (Skills.resetAll(job, h) === 0) return false;
-      sv.stats.reset++;
-      return true;
-    });
-    renderSkills();
-  }
-
-  // ------------------------------------------------------------ back up and restore
+  // ------------------------------------------------------------ ⚙️ 存檔: the save file
 
   function showRestoreMsg(text, kind) {
     const m = setRich($('restoreMsg'), text, 'msg');
@@ -2305,71 +2410,17 @@
   }
 
   function openSavePanel() {
-    $('gearMenu').open = false;
-    $('codeIn').value = '';
-    $('codeOut').value = '';
-    hide('codeOut');
-    $('codeMsg').textContent = '';
-    pendingRestore = null;
-    lastBadCode = '';
-    $('btnRestore').disabled = true;
+    loadSave();
     showRestoreMsg('', '');
+    $('btnBackup').disabled = saveLocked; // a newer version's save is not read here, so there is nothing to save
+    $('btnRestore').disabled = saveLocked;
     openPanel('saveOv');
   }
 
-  function previewText(sv) {
-    const sum = Save.summary(sv);
-    return t('save.preview', {
-      n: sum.runs,
-      chars: sum.chars.map((c) => (Skills.LEVELS ? t('save.previewChar', { icon: picMark(c.job), lv: c.lv }) : picMark(c.job))).join(t('save.previewSep')),
-    });
-  }
-
-  /** Check a pasted code or a backup file. counted: it came from a paste or a file, so a refusal counts in My Stats. */
-  function checkCode(text, counted) {
-    const code = String(text || '').trim();
-    pendingRestore = null;
-    $('btnRestore').disabled = true;
-    if (!code) {
-      showRestoreMsg('', '');
-      return;
-    }
-    const r = Save.decode(code);
-    if (r.ok) {
-      pendingRestore = r.save;
-      $('btnRestore').disabled = saveLocked;
-      showRestoreMsg(previewText(r.save), 'ok');
-      return;
-    }
-    showRestoreMsg(t('save.bad.' + r.reason), 'bad');
-    if (counted && code !== lastBadCode) {
-      lastBadCode = code;
-      changeSave((sv) => { sv.stats.restoreBad++; return true; });
-    }
-  }
-
-  function restoreBackup() {
-    if (!pendingRestore) return;
-    loadSave();
-    if (saveLocked) return;
-    storageSet(Save.KEY + '.prev', Save.stringify(save)); // the save it replaces, kept aside
-    save = Save.restored(save, pendingRestore);
-    writeSave();
-    pendingRestore = null;
-    $('codeIn').value = '';
-    $('btnRestore').disabled = true;
-    showRestoreMsg(t('save.restored'), 'ok');
-    // On the desk or in the maker, the desk under this panel shows the characters it brought back.
-    if ((menu === 'desk' || menu === 'create') && Save.known(save).length) {
-      hideScreens();
-      menu = 'desk';
-      renderDesk();
-      show('deskOv');
-    }
-  }
-
+  /** 存檔: the save as a file, downloaded. */
   function downloadBackup() {
     loadSave();
+    if (saveLocked) return;
     const code = Save.encode(save);
     try {
       const url = URL.createObjectURL(new Blob([code + '\n'], { type: 'text/plain' }));
@@ -2380,139 +2431,97 @@
       a.click();
       a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 5000);
-    } catch (e) { /* no downloads here: the save code can still be copied */ }
+    } catch (e) { /* no downloads here */ }
   }
 
-  async function copySaveCode() {
-    loadSave();
-    const code = Save.encode(save);
-    const ok = await copyText(code);
-    $('codeMsg').textContent = ok ? t('share.copied') : t('share.copyFail');
-    if (!ok) {
-      $('codeOut').value = code;
-      show('codeOut');
-      $('codeOut').select();
+  /** 讀檔: a save file picked; checked first, and loaded over this save after a question when this one has anything in it. */
+  async function readSaveFile(file) {
+    let text = '';
+    try { text = file.size > 2000000 ? '' : await file.text(); } catch (err) { text = ''; }
+    const r = Save.decode(text.trim() || '?');
+    if (!r.ok) {
+      showRestoreMsg(t('save.bad.' + r.reason), 'bad');
+      changeSave((sv) => { sv.stats.restoreBad++; return true; });
+      return;
     }
-  }
-
-  // ------------------------------------------------------------ My Stats
-
-  /** Label and value per row; no dates, lucky words or seals, so it can be pasted anywhere. */
-  function statsLines() {
     loadSave();
-    const sep = t('skills.listSep');
-    return Save.statsRows(save).map((r) => {
-      if (r.key === 'stats.char') {
-        let v = t('stats.heroVal', { used: r.used, cap: r.cap, n: r.runs });
-        if (r.fullAt != null) v += t('stats.heroFull', { at: r.fullAt, after: r.afterFull });
-        if (r.levels.length) v += t('stats.heroLv', { list: r.levels.map((x) => slotIcon(r.hero, x.slot) + x.lv).join(' ') });
-        return { label: icon(r.hero) + ' ' + (Skills.LEVELS ? t('char.lv', { lv: r.lv }) : t('hero.' + r.hero + '.name')), value: v };
-      }
-      if (r.key === 'stats.days') {
-        return { label: t('stats.days'), value: r.days.length ? r.days.map((d) => t('stats.day', { d: d.day, n: d.runs })).join(sep) : t('stats.none') };
-      }
-      if (r.key === 'stats.wins') return { label: t('stats.wins'), value: t('stats.winsVal', r.p) };
-      if (r.key === 'stats.learn') return { label: t('stats.learn'), value: t('stats.learnVal', r.p) };
-      if (r.key === 'stats.back') return { label: t('stats.back'), value: t('stats.backVal', r.p) };
-      if (r.key === 'stats.restore') return { label: t('stats.restore'), value: t('stats.restoreVal', r.p) };
-      return { label: t(r.key), value: fmtNum(r.p.n) };
-    });
+    if (saveLocked) return;
+    showRestoreMsg('', '');
+    if (Save.known(save).length || save.stats.runs) ask('ask.load', () => restoreBackup(r.save));
+    else restoreBackup(r.save);
   }
 
-  /**
-   * My Stats on screen, in the three steps: the runs by the marks the end screen already uses
-   * (⛵ runs, ◆ made it to dawn, △ back early), runs per day as bars, each character as its level,
-   * a bar of its tree and its runs, then the tree's own buttons with how often they were pressed.
-   * The words for each are in its tooltip and in the copied text (statsLines).
-   */
+  function restoreBackup(incoming) {
+    loadSave();
+    if (saveLocked) return;
+    storageSet(Save.KEY + '.prev', Save.stringify(save)); // the save it replaces, kept aside
+    save = Save.restored(save, incoming);
+    Save.nameMissing(save, namePool()); // a file from before names
+    writeSave();
+    showRestoreMsg(t('save.restored'), 'ok');
+    // On the desk or in the maker, the desk under this panel shows the characters it brought back;
+    // in Fog Harbor, you stand there as the character it brought back (or the desk opens when closed).
+    if ((menu === 'desk' || menu === 'create') && Save.known(save).length) {
+      hideScreens();
+      menu = 'desk';
+      renderDesk();
+      show('deskOv');
+      gearItems();
+    }
+    const c = curChar();
+    if (lobby && c && lobby.me.heroId !== c.job) {
+      lobby.me.heroId = c.job;
+      warmFor = c.id;
+      warmed = warmedPics = false;
+    }
+    meSig = '';
+  }
+
+  // ------------------------------------------------------------ ⚙️ 戰績: four numbers
+
+  // Each over its picture and a word or two: runs (the ship), made it to dawn (dawn), the longest
+  // night and the most defeated in one (as the HUD shows them). The rest of the record stays in the save.
+  const STAT_MARK = { 'stats.runs': 'ship', 'stats.wins': 'dawn', 'stats.best': '⏱', 'stats.most': '💀' };
   function renderStats() {
     loadSave();
     const box = $('statsBody');
     box.textContent = '';
-    const rows = Save.statsRows(save), row = (k) => rows.find((r) => r.key === k);
-    const wins = row('stats.wins').p;
-    const tiles = el('div', 'st-tiles');
-    tiles.append(stTile('', icon('ship'), fmtNum(row('stats.runs').p.n), t('stats.runs')),
-      stTile('win', '◆', fmtNum(wins.n) + ' · ' + wins.pct + '%', t('stats.wins')),
-      stTile('quit', '△', fmtNum(row('stats.quits').p.n), t('stats.quits')));
-    box.append(tiles);
-    const days = row('stats.days').days.slice(-14); // the last 14 days that had runs, oldest first
-    if (days.length) {
-      const top = Math.max(...days.map((d) => d.runs));
-      const chart = el('div', 'st-days');
-      chart.title = t('stats.days');
-      const bars = el('div', 'st-bars');
-      for (const d of days) {
-        const b = el('span', 'st-bar');
-        b.title = t('stats.day', { d: d.day, n: d.runs });
-        b.style.setProperty('--h', (d.runs / top).toFixed(3));
-        b.append(el('b', null, String(d.runs)), el('i'));
-        bars.append(b);
-      }
-      chart.append(el('span', 'st-ico', '📅'), bars);
-      box.append(chart);
+    for (const r of Save.statsRows(save)) {
+      const tile = el('div', 'st-tile'), mark = el('span', 'st-mark'), m = STAT_MARK[r.key];
+      mark.append(ART[m] ? pic(m, 'stat') : document.createTextNode(m));
+      tile.append(mark, el('span', 'st-num', r.time != null ? fmtTime(r.time) : fmtNum(r.n)), el('span', 'st-label', t(r.key)));
+      box.append(tile);
     }
-    const chars = rows.filter((r) => r.key === 'stats.char');
-    if (chars.length) {
-      const body = el('tbody');
-      for (const r of chars) {
-        const tree = el('td', 'st-tree');
-        tree.title = t('stats.heroVal', { used: r.used, cap: r.cap, n: r.runs }) +
-          (r.fullAt != null ? t('stats.heroFull', { at: r.fullAt, after: r.afterFull }) : '');
-        tree.append(barEl('st-track', r.cap ? r.used / r.cap : 0), el('span', null, (r.used >= r.cap ? '◆ ' : '') + r.used + '/' + r.cap));
-        const tr = el('tr'), job = richEl('td', 'st-job', picMark(r.hero), 'job');
-        tr.append(job, el('td', 'st-lv', Skills.LEVELS ? t('char.lv', { lv: r.lv }) : ''), tree,
-          el('td', 'st-runs', icon('ship') + ' ' + fmtNum(r.runs)));
-        body.append(tr);
-        if (r.levels.length) {
-          // the learned skills on a line of their own under the bar, so a full tree fits a phone
-          const sub = el('tr', 'st-sub'), slots = richEl('td', 'st-slots', r.levels.map((x) => picMark(slotCode(r.hero, x.slot)) + x.lv).join(' '), 'slots');
-          job.rowSpan = 2;
-          slots.colSpan = 3;
-          sub.append(slots);
-          body.append(sub);
-        }
+  }
+
+  // ------------------------------------------------------------ ⚙️ 快捷鍵: every key in one place
+
+  // A row: the keys (each way to press it is a group of key faces) and what they do, in a word or
+  // two. No other screen shows a key; touch screens have none, so ⚙️ has no 快捷鍵 there.
+  const KEY_ROWS = [
+    [['key.move', 'key.arrows'], 'keys.move'],
+    [['key.enter'], 'keys.ok'],
+    [['key.esc', 'key.pause'], 'keys.pause'],
+    [['key.skills'], 'menu.skills'],
+    [['key.cards'], 'keys.cards'],
+  ];
+  function renderKeys() {
+    const body = $('keysBody');
+    body.textContent = '';
+    for (const [faces, what] of KEY_ROWS) {
+      if (what === 'menu.skills' && !SKILLS_ON) continue;
+      const tr = el('tr'), caps = el('td', 'keys-caps');
+      for (const k of faces) {
+        const group = el('span', 'cap-group');
+        for (const face of t(k).split(' ')) group.append(el('kbd', 'key', face));
+        caps.append(group);
       }
-      const table = el('table', 'st-chars');
-      table.append(body);
-      box.append(table);
+      tr.append(caps, el('td', 'keys-what', t(what)));
+      body.append(tr);
     }
-    const learn = row('stats.learn').p, back = row('stats.back').p;
-    const chips = el('div', 'st-chips');
-    chips.append(stChip(t('skills.plus'), '×' + fmtNum(learn.a), t('stats.learn')),
-      stChip(t('skills.auto'), '×' + fmtNum(learn.b), t('stats.learn')),
-      stChip(t('skills.minus'), '×' + fmtNum(back.a), t('stats.back')),
-      stChip(t('skills.resetIcon'), '×' + fmtNum(back.b), t('stats.back')),
-      stChip('⬆', t('stats.restoreVal', row('stats.restore').p), t('stats.restore')));
-    box.append(chips);
-  }
-  function stTile(cls, mark, value, label) {
-    const d = el('div', 'st-tile' + (cls ? ' ' + cls : ''));
-    d.title = label;
-    d.append(el('span', 'st-mark', mark), el('span', 'st-num', value));
-    return d;
-  }
-  /** One of the tree's buttons, as it looks there, and how often it was pressed. */
-  function stChip(face, value, label) {
-    const c = el('span', 'st-chip');
-    c.title = label;
-    c.append(el('span', 'st-face', face), el('span', 'st-n', value));
-    return c;
   }
 
-  function statsText() {
-    return [t('stats.head', { game: t('game.name') })].concat(statsLines().map((l) => t('stats.line', l))).join('\n');
-  }
-
-  function openStats() {
-    $('gearMenu').open = false;
-    $('statsMsg').textContent = '';
-    hide('statsText');
-    renderStats();
-    openPanel('statsOv');
-  }
-
-  // ------------------------------------------------------------ the end line: what the run gave the character
+  // ------------------------------------------------------------ the end: what the run gave the character
 
   /** Give the run's experience (and the points of the old rule) to its character and record the run, once per run. */
   function awardRun(st, outcome) {
@@ -2528,26 +2537,24 @@
   }
 
   /**
-   * Levels on: "Lv 4" (▲ when the run took it up a level) and a bar of how far to the next one, no
-   * numbers (growth.md); the bar grows from where the run started (growBar). Levels off:
-   * "技能點 +3（⏱ +1　🐋 +2）", just "技能點 +n" when the bank cap took some, nothing when none came.
+   * What the run gave the character. Levels on: its level and a big bar of how far to the next
+   * one, filling while "+N 經驗值" counts up (looks only, about a second, growth.md); each level it
+   * passes, the number jumps to the new level and a big 升級！ shows. Reduced motion: the end at once.
+   * Levels off: the points by the old rule, "技能點 +3（⏱ +1　🐋 +2）", just "技能點 +n" when the bank
+   * cap took some, nothing when none came.
    */
-  function renderSpLine() {
-    const line = $('spLine'), lvLine = $('lvLine');
-    line.textContent = '';
-    lvLine.textContent = '';
-    hide('spLine');
-    hide('lvLine');
+  const GROW_WAIT = 400; // ms after the end screen opens, so the eye is there first
+  let growSeq = 0;
+  function gainLine() {
     growSeq++;
+    const line = $('spLine');
+    line.textContent = '';
+    hide('spLine');
+    hide('lvBox');
     if (!spGain) return;
     if (Skills.LEVELS) {
-      const c = Save.char(save, runChar.id);
-      if (!c) return;
-      const num = el('span', 'lv-num', t('char.lv', { lv: spGain.lv0 }));
-      const bar = barEl('xp-track', Skills.levelFrac(Math.max(0, c.exp - spGain.exp)));
-      lvLine.append(num, bar);
-      show('lvLine');
-      growBar(num, bar.firstChild, spGain.lv1 > spGain.lv0, spGain.lv1, Skills.levelFrac(c.exp));
+      const c = runChar && Save.char(save, runChar.id);
+      if (c) growExp(c.exp - spGain.exp, spGain.exp);
       return;
     }
     if (spGain.sp <= 0) return;
@@ -2559,44 +2566,44 @@
     show('spLine');
   }
 
-  /**
-   * Looks only, 0.3 s a step (growth.md): the bar fills from where the run started; when the run
-   * took the character up, it fills to the end, the number jumps to the new level with ▲, and the
-   * bar fills again from empty to where it is now. It stops on a line that reads by itself; with
-   * reduced motion that line comes at once.
-   */
-  const GROW_WAIT = 400; // ms after the end screen opens, so the eye is there first
-  let growSeq = 0;
-  function growBar(num, fill, up, lv, frac) {
-    const seq = growSeq;
-    const width = (f) => (Math.max(0, Math.min(1, f)) * 100).toFixed(1) + '%';
-    const land = () => {
-      num.textContent = (up ? '▲ ' : '') + t('char.lv', { lv: lv });
-      num.classList.toggle('up', up);
+  function growExp(from, gain) {
+    const seq = growSeq, num = $('lvNum'), fill = $('lvBar').firstElementChild, up = $('lvUp');
+    let lvShown = Skills.levelOf(from);
+    const paint = (e, n) => {
+      const lv = Skills.levelOf(e);
+      num.textContent = t('char.lv', { lv: lv });
+      fill.style.width = (Skills.levelFrac(e) * 100).toFixed(1) + '%';
+      $('lvGain').textContent = t('end.exp', { n: fmtNum(n) });
+      if (lv > lvShown) {
+        lvShown = lv;
+        num.classList.add('up');
+        num.classList.remove('bump');
+        void num.offsetWidth; // so the jump plays again for each level
+        num.classList.add('bump');
+        show('lvUp');
+      }
     };
-    if (reduceMotion) {
-      land();
-      fill.style.width = width(frac);
+    num.classList.remove('up', 'bump');
+    hide('lvUp');
+    show('lvBox');
+    paint(from, 0);
+    if (reduceMotion || gain <= 0) {
+      paint(from + gain, gain);
       return;
     }
-    const at = (ms, fn) => setTimeout(() => { if (seq === growSeq) fn(); }, ms);
-    if (!up) {
-      at(GROW_WAIT, () => { fill.style.width = width(frac); });
-      return;
-    }
-    at(GROW_WAIT, () => { fill.style.width = '100%'; });
-    at(GROW_WAIT + 320, () => {
-      land();
-      num.classList.add('bump');
-      fill.classList.add('instant'); // back to empty at once, then grow again
-      fill.style.width = '0%';
-      void fill.offsetWidth;
-      fill.classList.remove('instant');
-      fill.style.width = width(frac);
-    });
+    const ms = Math.min(2400, 1000 + 400 * (Skills.levelOf(from + gain) - Skills.levelOf(from)));
+    let t0 = 0;
+    const step = (now) => {
+      if (seq !== growSeq) return;
+      if (!t0) t0 = now;
+      const k = Math.min(1, (now - t0) / ms), e = 1 - Math.pow(1 - k, 3); // fast, then settling
+      paint(from + gain * e, Math.round(gain * e));
+      if (k < 1) requestAnimationFrame(step);
+    };
+    setTimeout(() => { if (seq === growSeq) requestAnimationFrame(step); }, GROW_WAIT);
   }
 
-  /** Looks only, 0.3 s: the points fly into the button back to the plaza, where the tree is. */
+  /** Levels off, looks only, 0.3 s: the points fly into the button back to town, where the tree is. */
   function flySp() {
     flyTimer = null;
     const from = document.querySelector('#spLine .sp-main');
@@ -2645,20 +2652,25 @@
     const typing = tag === 'INPUT' || tag === 'TEXTAREA';
     // ⚙️, its items and the language buttons: Enter works them, never the screen under them
     const corner = !!(e.target && e.target.closest && e.target.closest('#langBox'));
+    // Every key here is listed once, in ⚙️ 快捷鍵 (KEY_ROWS); no screen shows one.
     if (panelOpen()) {
-      if (e.code === 'Escape' || (e.code === 'KeyK' && !typing && visible('skillsOv'))) {
+      if (e.code === 'Escape' || (e.code === 'KeyK' && !typing && visible('skillsOv') && !visible('askOv'))) {
         e.preventDefault();
-        closePanels(); // K closes the skill tree it opened
+        closeByUser(); // K closes the skill tree it opened
       }
       return;
     }
     if (e.code === 'Escape' && $('gearMenu').open) {
       e.preventDefault();
-      $('gearMenu').open = false;
+      closeGear();
       return;
     }
     if (menu) {
       if (!typing) menuKey(e, tag, corner);
+      else if (menu === 'create' && e.key === 'Enter' && e.target.id === 'makeName' && !e.isComposing && e.keyCode !== 229) {
+        e.preventDefault(); // Enter in the name makes the character (not while a Chinese word is still being typed)
+        makeNow();
+      }
       return;
     }
     if (!typing && MOVE_CODES.has(e.code)) {
@@ -2675,13 +2687,8 @@
       if (e.code === 'KeyK' && SKILLS_ON) {
         e.preventDefault();
         openPanel('skillsOv');
-        return;
       }
-      if (e.code === 'Escape') {
-        e.preventDefault();
-        showDesk();
-      }
-      return;
+      return; // another character is chosen from ⚙️, after a question: no key leaves Fog Harbor
     }
     if (state.phase === 'play') {
       if (e.code === 'Escape' || e.code === 'KeyP') {
@@ -2716,7 +2723,8 @@
 
   /**
    * Keys on the desk: Enter steps in as the character played last (a focused map or 🗑 does its
-   * own thing). In the maker: Enter makes the character, Esc goes back to the desk, 1 to 4 pick a job.
+   * own thing). In the maker: Enter makes the character (in the name too), Esc goes back to the
+   * desk, 1 to 4 pick a job.
    */
   function menuKey(e, tag, corner) {
     if (menu === 'desk') {
@@ -2790,10 +2798,12 @@
     try { render(lastNow / 1000); } catch (err) { console.error(err); }
   });
 
-  document.querySelectorAll('#langSwitch button').forEach((b) => b.addEventListener('click', () => setLang(b.dataset.lang)));
-  PANELS.forEach((id) => $(id).addEventListener('click', (e) => {
-    if (e.target === e.currentTarget) closePanels();
+  // A press beside a window closes it the way Esc does; beside the question, the question goes.
+  PANELS.concat(['askOv']).forEach((id) => $(id).addEventListener('click', (e) => {
+    if (e.target === e.currentTarget) closeByUser();
   }));
+  $('btnAskYes').addEventListener('click', () => answerAsk(true));
+  $('btnAskNo').addEventListener('click', () => answerAsk(false));
   $('btnClaim').addEventListener('click', claimChest);
   $('btnResume').addEventListener('click', () => setPaused(false));
   $('btnPause').addEventListener('click', () => setPaused(true));
@@ -2806,63 +2816,56 @@
   });
   $('btnAgain').addEventListener('click', startRun);
   $('btnLobby').addEventListener('click', showLobby);
-  $('btnShare').addEventListener('click', async () => {
-    const ok = await copyText(shareText);
-    $('shareMsg').textContent = ok ? t('share.copied') : t('share.copyFail');
-    if (!ok) show('shareText'); // let the player select it by hand
-  });
   $('btnVerify').addEventListener('click', runVerify);
+  // You in the corner open your skills (with the tree's switch off, it only shows you).
   if (SKILLS_ON) $('btnSkills').addEventListener('click', () => openPanel('skillsOv'));
-  else hide('btnSkills');
-  $('btnDesk').addEventListener('click', showDesk);
+  else $('btnSkills').disabled = true;
   $('btnMake').addEventListener('click', makeNow);
   $('btnMakeBack').addEventListener('click', showDesk);
+  $('makeName').addEventListener('input', (e) => {
+    if (make) make.named = true;
+    if (!e.isComposing) keepNameChars(e.target); // a Chinese word still being typed is left alone until it is in
+  });
+  $('makeName').addEventListener('compositionend', (e) => keepNameChars(e.target));
   // A press anywhere but the waiting 🗑 lets it go.
   document.addEventListener('click', (e) => {
     if (armed && !(e.target && e.target.closest && e.target.closest('.map-del.armed'))) disarm();
   });
 
-  // The skill tree; ⚙️ with back up and restore and My Stats.
-  $('btnSkillsClose').addEventListener('click', closePanels);
-  $('btnAuto').addEventListener('click', autoAssign);
-  $('btnPlus').addEventListener('click', () => { if (selSlot) learnOne(selSlot); });
-  $('btnMinus').addEventListener('click', unlearnOne);
-  $('btnResetAll').addEventListener('click', pressReset);
+  // The skill tree: a plan until 確定.
+  $('btnPlus').addEventListener('click', planPlus);
+  $('btnMinus').addEventListener('click', planMinus);
+  $('btnAuto').addEventListener('click', planAuto);
+  $('btnReset').addEventListener('click', planReset);
+  $('btnSkillsCancel').addEventListener('click', closePanels);
+  $('btnSkillsOk').addEventListener('click', applyPlan);
+
+  // ⚙️: 選擇角色 (after a question), 存檔, 戰績, 快捷鍵, 語言.
+  $('btnCharsOpen').addEventListener('click', () => {
+    closeGear();
+    ask('ask.chars', showDesk);
+  });
   $('btnSaveOpen').addEventListener('click', openSavePanel);
-  $('btnStatsOpen').addEventListener('click', openStats);
+  $('btnStatsOpen').addEventListener('click', () => openPanel('statsOv'));
+  $('btnKeysOpen').addEventListener('click', () => openPanel('keysOv'));
+  $('btnLangOpen').addEventListener('click', () => showLangs($('langSwitch').classList.contains('hidden')));
+  document.querySelectorAll('#langSwitch button').forEach((b) => b.addEventListener('click', () => {
+    setLang(b.dataset.lang);
+    closeGear();
+  }));
+  $('gearMenu').addEventListener('toggle', () => { if (!$('gearMenu').open) showLangs(false); });
   document.addEventListener('click', (e) => {
-    const m = $('gearMenu');
-    if (m.open && !m.contains(e.target)) m.open = false;
-    if (resetArmed && e.target !== $('btnResetAll')) disarmReset(); // a press anywhere else lets ↺ go
+    if ($('gearMenu').open && !$('gearMenu').contains(e.target)) closeGear();
   });
-  $('btnSaveClose').addEventListener('click', closePanels);
-  $('btnStatsClose').addEventListener('click', closePanels);
+  ['btnSaveClose', 'btnStatsClose', 'btnKeysClose'].forEach((id) => $(id).addEventListener('click', closePanels));
   $('btnBackup').addEventListener('click', downloadBackup);
-  $('btnCopyCode').addEventListener('click', copySaveCode);
-  $('codeIn').addEventListener('input', (e) => {
-    checkCode(e.target.value, e.inputType === 'insertFromPaste' || e.inputType === 'insertFromDrop');
-  });
-  $('btnPickFile').addEventListener('click', () => {
+  $('btnRestore').addEventListener('click', () => {
     $('fileIn').value = '';
     $('fileIn').click();
   });
-  $('fileIn').addEventListener('change', async (e) => {
+  $('fileIn').addEventListener('change', (e) => {
     const file = e.target.files && e.target.files[0];
-    if (!file) return;
-    let text = '';
-    try { text = file.size > 2000000 ? '' : await file.text(); } catch (err) { text = ''; }
-    $('codeIn').value = text.trim();
-    checkCode(text.trim() || '?', true);
-  });
-  $('btnRestore').addEventListener('click', restoreBackup);
-  $('btnCopyStats').addEventListener('click', async () => {
-    const text = statsText();
-    const ok = await copyText(text);
-    $('statsMsg').textContent = ok ? t('share.copied') : t('share.copyFail');
-    if (!ok) {
-      $('statsText').textContent = text;
-      show('statsText');
-    }
+    if (file) readSaveFile(file);
   });
   // Another tab changed the save: show what it wrote (a character gone from the plaza: see frame).
   window.addEventListener('storage', (e) => {
@@ -2904,7 +2907,6 @@
 
   resize();
   loadSave();
-  document.body.classList.add(Skills.LEVELS ? 'levels-on' : 'levels-off'); // which rules the skill tree's ⓘ lists
   applyLang();
   showDesk();
   requestAnimationFrame((now) => {

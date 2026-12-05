@@ -23,10 +23,11 @@
   const SPEED = 200; // a run's base walking speed
 
   // CONTENT: the box around (0, 0) that is always on screen, every spot with its label.
-  // TOP_PX: screen pixels kept clear at the top for the corner buttons (desk, Skills, language).
+  // TOP_PX: screen pixels kept clear at the top for the corners (you, with your skills, and ⚙️).
   // EDGE: how close my avatar walks to the screen's edges, in world units; under the feet it
-  // also keeps tagPx screen pixels for the name tag, which grows with the zoom up to 1.35
-  // (at most tagMax world units, so tiny screens keep the bottom row reachable).
+  // also keeps tagPx screen pixels for the drag hint a touch screen shows there until you move
+  // (your name sits over your head), which grows with the zoom up to 1.35 (at most tagMax world
+  // units, so tiny screens keep the bottom row reachable).
   // SPREAD: the most the layout stretches.
   const CONTENT = Object.freeze({ w: 660, h: 660 });
   const TOP_PX = 52;
@@ -35,8 +36,8 @@
   const SPAWN = Object.freeze({ x: 0, y: 68 });
 
   // What stands in Fog Harbor, at spread 1: things of the world, never your own menus (skills
-  // open from a button and a key, wherever you stand; your character is chosen at the desk, so
-  // only you stand here). Walking in (avatar centre within r) acts once; walk out and back in to
+  // open from your picture in the corner and a key, wherever you stand; another character is
+  // chosen from ⚙️, so only you stand here). Walking in (avatar centre within r) acts once; walk out and back in to
   // act again. Tapping within `tap` acts too.
   //   ship:  sets sail (starts a run)
   //   board: the guild notice (this week's bonus), lighthouse: scenery; nothing to do at either

@@ -32,7 +32,7 @@ h1, h2, h3, h4 { margin: 0 0 10px; }
 .art-title { font-size: 40px; line-height: 1.1; text-align: center; }
 /* Small drawn pictures (world-art.js) sit on the middle of the text, as the emoji they replaced did. */
 img.pic { display: inline-block; vertical-align: middle; }
-.slot-icon > img.pic, .n-icon > img.pic, .sd-icon > img.pic, .st-job > img.pic { display: block; }
+.slot-icon > img.pic, .n-icon > img.pic, .sd-icon > img.pic { display: block; }
 .card-icon > img.pic, .art-title > img.pic { display: block; margin: 0 auto; }
 .bar-text > img.pic { filter: drop-shadow(0 1px 2px #000); } /* like the bars' text: clear on any fill */
 .boss-bar .bar-text > img.pic { margin: -8px 0; } /* the boss is long and flat: wider than the bar is tall */
@@ -40,10 +40,10 @@ img.pic { display: inline-block; vertical-align: middle; }
 .note { color: var(--muted); font-size: 13px; line-height: 1.55; margin: 8px 0; }
 code.hash { display: block; font-family: var(--mono); font-size: 12.5px; word-break: break-all; background: rgba(255,255,255,.05); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin: 4px 0 10px; }
 
-/* A key you can press instead; touch screens have no keys. */
-kbd.key { display: inline-block; font-family: var(--mono); font-size: 12px; font-weight: 600; line-height: 1; padding: 3px 6px; margin-left: 6px; border: 1px solid rgba(255,255,255,.45); border-bottom-width: 2px; border-radius: 6px; color: #dfe4ff; vertical-align: middle; }
+/* A key as its own face, in ⚙️ 快捷鍵 only; touch screens have no keys, so that item is not there. */
+kbd.key { display: inline-block; min-width: 30px; text-align: center; font-family: var(--mono); font-size: 14px; font-weight: 700; line-height: 1; padding: 6px 8px; border: 1px solid rgba(255,255,255,.5); border-bottom-width: 3px; border-radius: 7px; color: #eef1ff; background: rgba(255,255,255,.06); }
 @media (hover: none) and (pointer: coarse) {
-  kbd.key { display: none; }
+  #btnKeysOpen { display: none; }
 }
 
 /* Folds: exact rules and tables, one click away */
@@ -51,20 +51,29 @@ kbd.key { display: inline-block; font-family: var(--mono); font-size: 12px; font
 .fold > summary { cursor: pointer; color: var(--accent); font-size: 14px; padding: 4px 0; }
 .fold[open] > summary { margin-bottom: 6px; }
 
-/* Lobby corners: the plaza itself is on the canvas */
+/* Lobby corner: the plaza itself is on the canvas. You, top left: your head, name, level and how far
+   to the next one; a number when skill points wait. It opens your skills. Kept inside the 52 px band
+   lobby.js leaves clear at the top (TOP_PX). */
 .lobby-ui { position: fixed; inset: 0; pointer-events: none; z-index: 6; }
 .lobby-ui > * { pointer-events: auto; }
-.corner-left { position: absolute; left: 14px; top: 14px; display: flex; gap: 8px; align-items: center; }
-.corner-btn { font-size: 13px; padding: 6px 12px; border-radius: 999px; background: rgba(10,12,28,.85); border: 1px solid #5a6fd1; white-space: nowrap; }
-.corner-btn.icon-only { font-size: 17px; line-height: 1.15; padding: 4px 11px; }
-.corner-btn .badge { display: inline-block; min-width: 20px; margin-left: 6px; padding: 1px 6px; border-radius: 999px; background: #ffa94d; border: 2px solid #ffffff; color: #1b1200; font-weight: 800; font-size: 12px; line-height: 1.2; text-align: center; font-variant-numeric: tabular-nums; }
-.lang-box { position: fixed; right: 14px; top: 14px; z-index: 9; display: flex; align-items: center; gap: 8px; }
-/* ⚙️ beside the language switch: back up and restore, My Stats */
+.corner-left { position: absolute; left: 12px; top: 8px; display: flex; gap: 8px; align-items: center; }
+.me-btn { position: relative; display: flex; align-items: center; gap: 8px; height: 40px; padding: 2px 14px 2px 2px; border-radius: 999px; background: rgba(10,12,28,.85); border: 1px solid #5a6fd1; text-align: left; }
+.me-btn:disabled { opacity: 1; cursor: default; }
+.me-fig { display: block; flex: none; width: 34px; height: 34px; border-radius: 50%; background: radial-gradient(circle at 50% 38%, #44528c, #1c2244 72%); }
+.me-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; line-height: 1.05; }
+.me-name { max-width: 12em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 800; }
+.me-lv { display: flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 800; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.me-xp { display: block; width: 56px; height: 5px; border-radius: 3px; background: rgba(255,255,255,.16); overflow: hidden; }
+.me-xp i { display: block; height: 100%; background: var(--gold); }
+.me-btn .badge { position: absolute; right: -8px; top: -7px; min-width: 22px; padding: 1px 6px; border-radius: 999px; background: #ffa94d; border: 2px solid #ffffff; color: #1b1200; font-weight: 800; font-size: 12px; line-height: 1.3; text-align: center; font-variant-numeric: tabular-nums; }
+.lang-box { position: fixed; right: 14px; top: 13px; z-index: 9; display: flex; align-items: center; gap: 8px; }
+/* ⚙️: characters, the save file, the record, the keys and the language */
 .menu.gear > summary { min-width: 0; font-size: 15px; line-height: 1.2; padding: 4px 10px; border-radius: 999px; background: rgba(10,12,28,.85); border-color: #5a6fd1; }
-.lang-switch { display: flex; gap: 4px; }
-.lang-switch button { padding: 4px 10px; font-size: 12.5px; background: rgba(10,12,28,.85); }
+.lang-switch { display: flex; gap: 6px; padding: 2px 0 2px 14px; }
+.lang-switch button { flex: 1; padding: 6px 10px; font-size: 13px; text-align: center; }
 .lang-switch button.active { background: #2f56c8; border-color: #8fb3ff; font-weight: 700; }
 .lang-switch button.active::before { content: "◆ "; }
+#btnLangOpen[aria-expanded="true"] { border-color: var(--accent); }
 
 /* The desk and the character maker: whole screens over the canvas, on a wooden desk */
 .screen { position: fixed; inset: 0; z-index: 8; overflow: auto; display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 14px; padding: 64px 20px 28px;
@@ -80,10 +89,12 @@ kbd.key { display: inline-block; font-family: var(--mono); font-size: 12px; font
   box-shadow: 0 10px 22px rgba(0,0,0,.45), inset 0 0 0 7px rgba(138,109,59,.13);
   transform: rotate(var(--tilt, 0deg)); transition: transform .12s ease-out, box-shadow .12s ease-out; }
 .map-open:hover:not(:disabled), .map-open:focus-visible { transform: rotate(0deg) translateY(-4px); border-color: #8a6d3b; outline: none; box-shadow: 0 0 0 3px #ffd166, 0 16px 28px rgba(0,0,0,.5); }
-.map-fig { display: block; width: 150px; height: 160px; flex: none; }
-.map-lv { font-weight: 800; font-size: 17px; font-variant-numeric: tabular-nums; }
-.map-xp, .xp-track { display: block; position: relative; width: 120px; height: 7px; border-radius: 4px; background: rgba(43,33,18,.2); overflow: hidden; }
-.map-xp i, .xp-track i { display: block; height: 100%; background: #b07a1f; }
+.map-fig { display: block; width: 150px; height: 148px; flex: none; }
+.map-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 800; font-size: 17px; }
+.map-row { display: flex; align-items: center; gap: 8px; }
+.map-lv { font-weight: 800; font-size: 14px; font-variant-numeric: tabular-nums; }
+.map-xp { display: block; position: relative; width: 84px; height: 7px; border-radius: 4px; background: rgba(43,33,18,.2); overflow: hidden; }
+.map-xp i { display: block; height: 100%; background: #b07a1f; }
 .map-del { position: absolute; right: -10px; top: -10px; width: 38px; height: 38px; padding: 0; border-radius: 50%; font-size: 16px; line-height: 1; background: rgba(20,14,8,.82); border: 1px solid rgba(255,255,255,.3); opacity: .7; }
 .map-del:hover:not(:disabled), .map-del:focus-visible { opacity: 1; border-color: #ffffff; }
 /* A 🗑 pressed once: orange, dashed, pulsing, and its map greyed, until the second press or 4 s */
@@ -97,7 +108,11 @@ kbd.key { display: inline-block; font-family: var(--mono); font-size: 12px; font
   box-shadow: 0 14px 34px rgba(0,0,0,.5), inset 0 0 0 8px rgba(138,109,59,.13); }
 .create-stage { flex: 0 0 260px; display: flex; flex-direction: column; align-items: center; gap: 4px; }
 .make-fig { display: block; width: 260px; height: 300px; }
-.make-job { font-size: 22px; font-weight: 800; }
+.make-job { font-size: 16px; font-weight: 700; opacity: .8; }
+/* the name, under the picture like the name over a head in Fog Harbor; a pen line under it */
+.make-name { width: 220px; max-width: 100%; padding: 4px 8px; font: inherit; font-size: 22px; font-weight: 800; text-align: center; color: #2b2112; background: rgba(255,255,255,.35); border: 0; border-bottom: 2px solid rgba(43,33,18,.45); border-radius: 6px 6px 0 0; outline: none; }
+.make-name:focus { background: rgba(255,255,255,.7); border-bottom-color: #2f56c8; }
+.make-name::placeholder { color: rgba(43,33,18,.45); }
 .create-pick { flex: 1; min-width: 0; display: grid; gap: 12px; }
 .pick-row { display: flex; flex-wrap: wrap; gap: 8px; }
 .pick-row.jobs { padding-bottom: 12px; border-bottom: 2px dashed rgba(43,33,18,.25); }
@@ -111,7 +126,7 @@ kbd.key { display: inline-block; font-family: var(--mono); font-size: 12px; font
 .create-go { justify-content: flex-end; margin: 4px 0 0; }
 .create .icon-btn { background: rgba(43,33,18,.12); border-color: rgba(43,33,18,.35); color: #2b2112; }
 
-/* Small panels: back up and restore, My Stats (both from ⚙️) */
+/* Small panels from ⚙️: the save file, the record, the keys */
 .panel.small-panel { max-width: 460px; }
 .small-panel h2 { font-size: 20px; }
 
@@ -145,12 +160,12 @@ kbd.key { display: inline-block; font-family: var(--mono); font-size: 12px; font
 .boss-bar { position: absolute; left: 50%; top: 104px; transform: translateX(-50%); width: min(620px, 60vw); height: 26px; background: rgba(255,255,255,.08); border: 1px solid #c9a6ff; border-radius: 13px; overflow: hidden; }
 .boss-bar .fill { position: absolute; left: 0; top: 0; bottom: 0; background: linear-gradient(90deg, #8b5cf6, #c084fc); }
 .boss-bar .bar-text { line-height: 26px; }
-.banner { position: absolute; left: 50%; top: 38%; transform: translateX(-50%); font-size: 26px; font-weight: 800; background: rgba(10,12,28,.78); border: 1px solid var(--gold); color: var(--gold); padding: 10px 22px; border-radius: 14px; text-align: center; }
 
 /* Overlays */
 .overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(8, 10, 22, .74); z-index: 10; padding: 20px; }
 #skillsOv { z-index: 12; }
-#saveOv, #statsOv { z-index: 12; }
+#saveOv, #statsOv, #keysOv { z-index: 12; }
+#askOv { z-index: 14; }
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 22px 26px; width: 100%; max-width: 1120px; max-height: calc(100vh - 40px); overflow: auto; box-shadow: 0 20px 60px rgba(0,0,0,.45); }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 10px 0; }
 
@@ -159,8 +174,7 @@ kbd.key { display: inline-block; font-family: var(--mono); font-size: 12px; font
 .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
 .card { display: flex; flex-direction: column; text-align: left; padding: 14px; border-radius: 16px; background: var(--panel2); }
 .card:hover, .card:focus-visible { border-color: #8fb3ff; background: #24305e; outline: none; }
-.card-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
-.card-key { display: inline-block; min-width: 26px; text-align: center; border: 1px solid var(--line); border-radius: 7px; font-weight: 800; }
+.card-top { display: flex; justify-content: flex-end; align-items: center; margin-bottom: 6px; }
 .card-tag { font-size: 15px; line-height: 1.2; padding: 2px 9px; border-radius: 999px; border: 1px solid var(--line); }
 .tag-weapon_new { border-color: #8fb3ff; color: #cfe0ff; }
 .tag-weapon_up { border-color: var(--gold); color: var(--gold); }
@@ -183,17 +197,29 @@ table.odds tr.picked td { color: var(--gold); }
 .pause-panel { max-width: 760px; }
 .pause-panel h4 { margin: 14px 0 4px; }
 .chest-panel { max-width: 520px; }
-.chest-result { font-size: 16px; font-weight: 800; color: var(--warn); min-height: 0; margin: 8px 0 0; }
+/* with the odds off (ODDS_ON in game.js) the pause holds only its two buttons: a small box, and
+   its buttons and the crate's in the middle */
+.pause-panel:has(> #oddsDetails.hidden) { max-width: 420px; }
+.pause-panel .actions, .chest-panel .actions { justify-content: center; }
+/* the prize, big, as it comes out of the crate */
+.chest-result { display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; margin: 10px 0 4px; font-size: 24px; font-weight: 800; color: var(--gold); text-align: center; }
 .chest-result:empty { display: none; }
+.chest-result.pop { animation: prize .35s ease-out; }
+@keyframes prize { from { transform: scale(.4); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 
-/* End */
-.end-panel { max-width: 640px; }
-.end-title { display: inline-block; font-size: 26px; padding: 6px 16px; border-radius: 12px; border: 2px solid var(--line); margin-bottom: 8px; }
-.end-title.win { color: var(--pass); border: 2px solid var(--pass); }
-.end-title.lose { color: var(--fail); border: 2px dashed var(--fail); }
-.end-title.surrender { color: var(--warn); border: 2px dotted var(--warn); }
-.end-stats { font-size: 16px; margin: 0 0 4px; font-variant-numeric: tabular-nums; }
-.share-card { white-space: pre-wrap; font-family: var(--font); font-size: 14px; line-height: 1.7; background: linear-gradient(135deg, #1d2a5c, #2b1d52); border: 1px solid #5a6fd1; border-radius: 14px; padding: 12px 14px; margin: 0 0 10px; user-select: all; }
+/* End: the outcome in big words over its own picture and sky: made it to dawn (sun over a warm
+   sky), defeated (the lighthouse in the night, its beam), retreated (the ship in grey fog). */
+.end-panel { max-width: 560px; text-align: center; }
+.end-head { display: flex; flex-direction: column; align-items: center; gap: 6px; margin: -4px -6px 14px; padding: 18px 12px 16px; border-radius: 14px; overflow: hidden; }
+.end-head.win { background: linear-gradient(180deg, #3a2f6c 0%, #9b4f7f 52%, #f0a35a 100%); }
+.end-head.lose { background: conic-gradient(from 200deg at 50% 18%, transparent 0deg, rgba(255,232,150,.32) 14deg, transparent 30deg), linear-gradient(180deg, #08112a 0%, #172a57 100%); }
+.end-head.surrender { background: repeating-linear-gradient(180deg, rgba(255,255,255,.07) 0 10px, transparent 10px 26px), linear-gradient(180deg, #59627a 0%, #2b313f 100%); }
+.end-pic { display: block; line-height: 0; font-size: 72px; }
+.end-pic img { display: block; }
+.end-title { margin: 0; font-size: 36px; line-height: 1.15; font-weight: 900; letter-spacing: .04em; color: #ffffff; text-shadow: 0 2px 8px rgba(0,0,0,.75), 0 0 2px rgba(0,0,0,.9); }
+.end-nums { display: flex; justify-content: center; gap: 12px; margin: 0 0 14px; }
+.end-num { flex: 1 1 0; padding: 10px 8px; border-radius: 14px; background: var(--panel2); border: 1px solid var(--line); font-size: 34px; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.end-go { justify-content: center; }
 .seeds { margin: 0; }
 .seeds dt { font-size: 13px; color: var(--muted); }
 .seeds dd { margin: 0; }
@@ -209,14 +235,14 @@ table.odds tr.picked td { color: var(--gold); }
 .draw-list li.tampered { color: var(--warn); font-weight: 700; }
 .draw-list .chosen { color: var(--muted); font-size: 12px; margin-left: 6px; }
 
-/* Skill tree. A node's state is told four ways at once: colour, symbol, border and words.
-   can: orange, ＋, solid border, 3/5 | max: blue fill, ◆, thick border, 5/5
+/* Skill tree. A node's state is told by colour, symbol and border at once:
+   can: orange, ＋, solid border | max: blue fill, ◆, thick border
    lock: grey, 🔒, dashed border, what it needs | idle (no points now): plain, no symbol */
 .skills-panel { max-width: 660px; }
 .skills-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 12px; }
 .skills-head h2 { margin: 0 auto 0 0; font-size: 21px; }
-/* ↺ pressed once: orange, dashed, pulsing, like 🗑 on the desk, until the second press or 4 s */
-#btnResetAll.armed { background: var(--fail); color: #1b1200; border: 2px dashed #ffffff; animation: armed .5s ease-in-out infinite alternate; }
+.skills-go { margin: 14px 0 0; }
+.skills-go .spacer { flex: 1; }
 .sp-count { font-size: 17px; font-weight: 800; font-variant-numeric: tabular-nums; }
 .menu { position: relative; }
 .menu > summary { list-style: none; cursor: pointer; display: inline-block; min-width: 44px; text-align: center; font-size: 20px; font-weight: 800; line-height: 1; padding: 8px 10px 12px; border-radius: 10px; background: var(--panel2); border: 1px solid var(--line); user-select: none; }
@@ -238,8 +264,14 @@ table.odds tr.picked td { color: var(--gold); }
 .dots { display: inline-flex; gap: 4px; color: #cfd6ff; }
 .dots i { display: block; width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid currentColor; opacity: .5; }
 .dots i.on { background: currentColor; opacity: 1; }
+/* A plan, until 確定: a level to add is a hollow gold diamond (not a filled circle); a level to take
+   back is a ring crossed out. The shape says it, not the colour alone. */
+.dots i.plan { border-radius: 2px; border: 2px solid var(--gold); background: transparent; opacity: 1; transform: rotate(45deg) scale(.86); }
+.dots i.drop { background: linear-gradient(135deg, transparent 40%, currentColor 40% 60%, transparent 60%); opacity: .9; }
 .dots i.new { animation: dotfill .25s ease-out; }
+.dots i.plan.new { animation: planfill .25s ease-out; }
 @keyframes dotfill { from { transform: scale(.2); } to { transform: scale(1); } }
+@keyframes planfill { from { transform: rotate(45deg) scale(.2); } to { transform: rotate(45deg) scale(.86); } }
 .n-need { font-size: 12.5px; color: #b9bfdc; }
 .node.can { border-color: var(--fail); }
 .node.can .n-mark, .node.can .dots { color: var(--fail); }
@@ -271,55 +303,43 @@ table.odds tr.picked td { color: var(--gold); }
 .sd-actions { display: flex; gap: 8px; margin-left: auto; }
 .sd-block { flex-basis: 100%; margin: 0; font-size: 13px; color: var(--muted); }
 .sd-block:empty { display: none; }
-.rules { margin: 4px 0 0; padding-left: 22px; color: var(--muted); font-size: 13.5px; line-height: 1.6; }
 
-/* Back up and restore; My Stats */
-.code-box { display: block; width: 100%; margin: 6px 0; font-family: var(--mono); font-size: 12.5px; line-height: 1.45; color: var(--text); background: rgba(255,255,255,.06); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; resize: vertical; word-break: break-all; }
+/* The save file; the record; the keys; a question */
 .restore-msg { margin: 6px 0; padding: 8px 12px; border-radius: 10px; font-weight: 700; font-size: 14px; }
 .restore-msg:empty { display: none; }
 .restore-msg.ok { color: var(--pass); border: 2px solid var(--pass); }
 .restore-msg.bad { color: var(--fail); border: 2px dashed var(--fail); }
-/* My Stats: marks and numbers; the words are in each one's tooltip and in the copied text */
-.stats-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; margin: 2px 0 6px; font-variant-numeric: tabular-nums; }
-.st-tiles { display: flex; flex-wrap: wrap; gap: 8px; }
-.st-tile { flex: 1 1 0; min-width: max-content; display: flex; align-items: baseline; justify-content: center; gap: 7px; padding: 10px 6px; border-radius: 12px; background: var(--panel2); border: 1px solid var(--line); white-space: nowrap; }
-.st-tile.win { border: 2px solid var(--pass); }
-.st-tile.win .st-mark { color: var(--pass); }
-.st-tile.quit { border: 2px dotted var(--warn); }
-.st-tile.quit .st-mark { color: var(--warn); }
-.st-mark { font-size: 18px; }
-.st-num { font-size: 21px; font-weight: 800; }
-.st-days { display: flex; align-items: flex-end; gap: 10px; }
-.st-ico { font-size: 18px; line-height: 1; }
-.st-bars { display: flex; align-items: flex-end; gap: 5px; height: 62px; }
-.st-bar { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 2px; width: 22px; height: 100%; }
-.st-bar b { font-size: 11px; font-weight: 700; color: var(--muted); }
-.st-bar i { display: block; width: 100%; height: calc(44px * var(--h, 0)); min-height: 3px; border-radius: 4px 4px 0 0; background: var(--accent); }
-.st-chars { width: 100%; border-collapse: collapse; font-size: 14px; }
-.st-chars td { padding: 7px 6px; border-top: 1px solid var(--line); white-space: nowrap; }
-.st-job { width: 1%; font-size: 18px; }
-.st-lv { width: 1%; font-weight: 800; }
-.st-track { display: inline-block; vertical-align: middle; width: 70px; height: 7px; margin-right: 7px; border-radius: 4px; background: rgba(255,255,255,.12); overflow: hidden; }
-.st-track i { display: block; height: 100%; background: var(--pass); }
-.st-chars tr.st-sub td { border-top: 0; padding-top: 0; }
-.st-chars td.st-slots { white-space: normal; color: var(--muted); }
-.st-chips { display: flex; flex-wrap: wrap; gap: 8px; }
-.st-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel2); font-size: 14px; }
-.st-face { font-weight: 800; }
-.st-n { color: var(--muted); }
+/* The record: four numbers, each over its picture and a word or two */
+.stats-body { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 4px 0 6px; font-variant-numeric: tabular-nums; }
+.st-tile { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 12px 6px 10px; border-radius: 14px; background: var(--panel2); border: 1px solid var(--line); }
+.st-mark { font-size: 24px; line-height: 1; }
+.st-mark > img.pic { display: block; }
+.st-num { font-size: 30px; font-weight: 800; }
+.st-label { font-size: 13px; color: var(--muted); }
+.keys-table { width: 100%; border-collapse: collapse; }
+.keys-table td { padding: 8px 6px; border-top: 1px solid var(--line); }
+.keys-table tr:first-child td { border-top: 0; }
+.keys-caps { white-space: nowrap; }
+.keys-caps .cap-group { display: inline-flex; gap: 4px; margin-right: 12px; }
+.keys-what { font-weight: 700; }
+.ask-panel { max-width: 360px; text-align: center; }
+.ask-text { margin: 6px 0 14px; font-size: 21px; font-weight: 800; }
+.ask-go { justify-content: center; }
+.ask-go button { min-width: 96px; }
 
-/* End screen: the character's level and how far to the next one (levels on) */
-.lv-line { display: flex; align-items: center; gap: 12px; margin: 4px 0 8px; font-size: 18px; font-weight: 800; font-variant-numeric: tabular-nums; }
-.lv-line .lv-num { display: inline-block; }
-.lv-line .lv-num.up { color: var(--gold); }
-.lv-line .lv-num.bump { animation: bump .3s ease-out; }
-@keyframes bump { 40% { transform: scale(1.3); } }
-.lv-line .xp-track { width: 180px; height: 9px; background: rgba(255,255,255,.12); }
-.lv-line .xp-track i { background: linear-gradient(90deg, #e9b949, #ffe39a); transition: width .3s ease-out; }
-.lv-line .xp-track i.instant { transition: none; }
-
-/* The skill tree's ⓘ lists the rules of the switch that is on (skills.js LEVELS) */
-.levels-on .if-runs, .levels-off .if-levels { display: none; }
+/* End screen: what the night gave the character (levels on): its level, a big bar of how far to the
+   next one filling as the experience counts up, and on a level up a big 升級！ and the new level with ▲. */
+.lv-box { display: flex; flex-direction: column; align-items: center; gap: 8px; margin: 0 0 12px; padding: 12px 14px 14px; border-radius: 14px; background: rgba(255,255,255,.04); border: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+.lv-row { display: flex; align-items: center; justify-content: center; gap: 12px; min-height: 40px; }
+.lv-num { font-size: 30px; font-weight: 900; }
+.lv-num.up { color: var(--gold); }
+.lv-num.bump { animation: bump .35s ease-out; }
+@keyframes bump { 40% { transform: scale(1.35); } }
+.lv-up { padding: 4px 14px; border-radius: 999px; background: var(--gold); color: #1b1200; font-size: 24px; font-weight: 900; animation: lvup .45s cubic-bezier(.2, 1.6, .4, 1); }
+@keyframes lvup { from { transform: scale(.2) rotate(-8deg); opacity: 0; } to { transform: scale(1) rotate(0); opacity: 1; } }
+.lv-bar { display: block; width: 100%; height: 18px; border-radius: 9px; background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.25); overflow: hidden; }
+.lv-bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #e9b949, #ffe39a); }
+.lv-gain { font-size: 20px; font-weight: 800; color: var(--gold); }
 
 /* End screen: the skill points this run gave, flying into the button back to the plaza */
 .sp-line { margin: 2px 0 6px; font-size: 18px; font-weight: 800; font-variant-numeric: tabular-nums; }
@@ -328,12 +348,11 @@ table.odds tr.picked td { color: var(--gold); }
 
 /* Reduce motion: no animation anywhere in the tree or the end line */
 @media (prefers-reduced-motion: reduce) {
-  .dots i.new { animation: none; }
+  .dots i.new, .dots i.plan.new { animation: none; }
   .sp-fly { display: none; }
-  .map-del.armed, #btnResetAll.armed { animation: none; }
+  .map-del.armed { animation: none; }
   .map-open { transition: none; }
-  .lv-line .lv-num.bump { animation: none; }
-  .lv-line .xp-track i { transition: none; }
+  .lv-num.bump, .lv-up, .chest-result.pop { animation: none; }
 }
 
 @media (max-width: 760px) {
@@ -361,29 +380,30 @@ table.odds tr.picked td { color: var(--gold); }
   .kills { font-size: 12px; }
   .hud-right { right: 10px; top: 10px; }
   .boss-bar { top: auto; bottom: 16px; width: 92vw; }
-  .banner { font-size: 17px; max-width: 92vw; padding: 8px 14px; }
-  .end-title { font-size: 22px; }
-  .corner-left { left: 10px; top: 10px; gap: 6px; }
-  .lobby-ui .corner-btn { font-size: 12px; padding: 5px 10px; }
-  .lobby-ui .corner-btn.icon-only { font-size: 16px; padding: 3px 9px; }
-  .lang-box { right: 10px; top: 10px; }
+  .end-title { font-size: 28px; }
+  .end-num { font-size: 26px; }
+  .lv-num { font-size: 24px; }
+  .lv-up { font-size: 20px; }
+  .corner-left { left: 8px; top: 8px; }
+  .me-name { max-width: 9em; font-size: 13px; }
+  .me-xp { width: 44px; }
+  .lang-box { right: 10px; top: 13px; }
   .screen { padding: 54px 12px 20px; }
   .maps { grid-template-columns: repeat(2, 150px); gap: 18px 16px; }
-  .map { width: 150px; height: 198px; }
-  .map-fig { width: 124px; height: 132px; }
-  .map-lv { font-size: 15px; }
-  .map-xp { width: 100px; }
+  .map { width: 150px; height: 214px; }
+  .map-fig { width: 124px; height: 124px; }
+  .map-name { font-size: 15px; }
+  .map-xp { width: 64px; }
   .map-del { width: 34px; height: 34px; right: -8px; top: -8px; }
   .create-box { flex-direction: column; gap: 8px; padding: 14px 14px 16px; }
   .create-stage { flex: none; }
   .make-fig { width: 150px; height: 172px; }
-  .make-job { font-size: 18px; }
+  .make-job { font-size: 14px; }
+  .make-name { font-size: 19px; width: 180px; }
   .create-pick { width: 100%; gap: 10px; }
   .pick { width: 46px; height: 46px; border-radius: 10px; }
   .pick.job { width: 62px; height: 70px; }
   .pick-row.jobs { padding-bottom: 10px; }
-  .lv-line { font-size: 16px; gap: 10px; }
-  .lv-line .xp-track { width: 120px; }
   .skills-head h2 { font-size: 18px; }
   .sp-count { font-size: 15px; }
   .tree-grid { grid-template-columns: minmax(0, 1fr) 26px minmax(0, 1fr); }
@@ -392,8 +412,5 @@ table.odds tr.picked td { color: var(--gold); }
   .n-name { font-size: 13.5px; }
   .dots i { width: 9px; height: 9px; }
   .sd-fx { font-size: 15px; }
-  .st-num { font-size: 17px; }
-  .st-mark { font-size: 15px; }
-  .st-tile { gap: 5px; padding: 8px 4px; }
-  .st-track { width: 48px; }
+  .st-num { font-size: 24px; }
 }

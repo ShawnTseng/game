@@ -4,13 +4,13 @@
  *
  * Fields: v, mode, buzz, tickets, weapons, chars, charSeq, pets, cards, cardPity, jars, receipts,
  * rare, runs, stats. This build uses chars (the characters on the desk, at most MAX_CHARS, each
- * with its job, look, experience and skill tree), runs, and stats (My Stats); every other field
- * keeps its default until something needs it. A save from a newer version is refused, never
- * overwritten.
+ * with its job, name, look, experience and skill tree), runs, and stats (the record, 戰績); every
+ * other field keeps its default until something needs it. A save from a newer version is refused,
+ * never overwritten.
  *
- * Save code, also the content of the backup file:
+ * The save file (⚙️ 存檔 downloads it, 讀檔 loads it back) holds one line:
  *   "TD1." + base64url(the save's JSON as UTF-8) + "." + first 8 hex of SHA-256(that JSON)
- * so a typo, a cut-off paste or an edited code fails the check before it reaches the save.
+ * so a cut-off or edited file fails the check before it reaches the save.
  *
  * Browser: plain <script> after fair.js and skills.js; sets globalThis.Save.
  * Node: require or import it; it requires ./fair.js and ./skills.js itself.
@@ -25,8 +25,12 @@
   'use strict';
 
   const KEY = 'trending-defense.save.v1'; // the first name stays, so saves made before 12/6 still load
-  const VERSION = 3;
+  const VERSION = 4;
+  // Before version 4 changes a save, game.js keeps its whole text here (version 4 takes off the
+  // characters version 3 made by itself).
+  const BEFORE_V4_KEY = KEY + '.before-v4';
   const MAX_CHARS = 8;
+  const MAX_NAME = 12; // a character's name: 1 to 12 characters (Chinese, English letters, digits)
   const RUNS_KEPT = 50;
   const CODE_V = 1; // the save code's own format; a later format gets TD2 and is refused as newer
   const CODE_PREFIX = 'TD' + CODE_V;
@@ -111,40 +115,46 @@
   }
 
   /**
-   * Version 2 to 3: characters (12/6). Each job with points, learned or not, becomes one
-   * character with the job's own look. Its level gives at least the points the job had, so no
-   * one has fewer; its learned levels stay; its My Stats (runs, the run its tree filled up) move
-   * along. A job without points makes no character. The per-job fields nothing ever wrote (wins,
-   * kills, stage, legendWins, challenges) end here.
+   * Version 2 to 3: characters (12/6). No character is made for the player: everyone makes their
+   * own (owner, 12/6), so the per-job fields (points, learned levels, wins, kills, runs per job)
+   * end here. The totals and the runs kept stay. game.js keeps the text from before aside
+   * (BEFORE_V4_KEY), so nothing is thrown away.
    */
   function v2to3(s) {
     const out = clone(s);
     out.v = 3;
     delete out.heroes;
     out.chars = [];
-    let id = 1;
-    const heroes = isObj(s.heroes) ? s.heroes : {};
-    const per = isObj(s.stats) && isObj(s.stats.heroes) ? s.stats.heroes : {};
-    for (const job of Object.keys(Skills.JOBS)) {
-      const h = heroes[job];
-      if (!isObj(h)) continue;
-      const pts = count(h.sp) + spentRaw(job, h.skills);
-      if (pts <= 0) continue;
-      const hs = isObj(per[job]) ? per[job] : {};
-      out.chars.push({
-        id: id++, job: job, look: {},
-        exp: Skills.expAt(Skills.levelForPoints(pts)), runPts: pts,
-        skills: isObj(h.skills) ? clone(h.skills) : {},
-        runs: count(hs.runs), fullAt: hs.fullAt == null ? null : count(hs.fullAt), afterFull: count(hs.afterFull),
-      });
-    }
-    out.charSeq = id;
+    out.charSeq = 1;
     if (isObj(out.stats)) delete out.stats.heroes;
     return out;
   }
 
+  /**
+   * Version 3 to 4 (12/6): the characters version 3 made by itself from each job's points (they
+   * have no look of their own) leave the desk; a character made in the maker (it always has a
+   * whole look) stays as it is, id and all. Characters get names (game.js gives the ones without
+   * one a default name: nameMissing). The record's two bests start from the runs kept.
+   */
+  function v3to4(s) {
+    const out = clone(s);
+    out.v = 4;
+    if (Array.isArray(out.chars)) {
+      out.chars = out.chars.filter(function (c) {
+        return !(isObj(c) && has(Skills.JOBS, c.job) && !Object.keys(cleanLook(c.look)).length);
+      });
+    }
+    const st = isObj(out.stats) ? out.stats : (out.stats = {});
+    for (const r of Array.isArray(out.runs) ? out.runs : []) {
+      if (!isObj(r)) continue;
+      st.bestTime = Math.max(count(st.bestTime), count(r.time));
+      st.mostKills = Math.max(count(st.mostKills), count(r.kills));
+    }
+    return out;
+  }
+
   // One step per old version: MIGRATIONS[n] turns a version n save into version n + 1.
-  const MIGRATIONS = Object.freeze({ 1: v1to2, 2: v2to3 });
+  const MIGRATIONS = Object.freeze({ 1: v1to2, 2: v2to3, 3: v3to4 });
 
   /** A look with only the names world-art.js knows. */
   function cleanLook(look) {
@@ -154,29 +164,43 @@
     return out;
   }
 
-  /**
-   * A character. exp: experience (its level comes from it); runPts: points earned run by run,
-   * the way they came before levels (used when Skills.LEVELS is off); skills: its tree;
-   * runs, fullAt, afterFull: My Stats (runs played, the run its tree filled up, runs since).
-   */
-  function freshChar(id, job, look) {
-    return { id: id, job: job, look: cleanLook(look), exp: 0, runPts: 0, skills: {}, runs: 0, fullAt: null, afterFull: 0 };
+  // A name keeps Chinese characters, English letters, digits and single spaces between them.
+  const NAME_CHAR = /[\p{Script=Han}A-Za-z0-9 ]/u;
+  /** A name as it is kept: full-width letters made plain, other characters dropped, spaces at the ends taken off, at most MAX_NAME characters; '' when nothing is left. */
+  function cleanName(name) {
+    if (typeof name !== 'string') return '';
+    const kept = Array.from(name.normalize('NFKC').replace(/\s+/g, ' ')).filter(function (ch) { return NAME_CHAR.test(ch); });
+    const s = kept.join('').replace(/ {2,}/g, ' ').trim();
+    return Array.from(s).slice(0, MAX_NAME).join('').trim();
   }
 
-  // My Stats: only what the skill checks need, no personal data.
+  /**
+   * A character. name: what it is called (shown over its head, on its map and in the corner);
+   * exp: experience (its level comes from it); runPts: points earned run by run, the way they came
+   * before levels (used when Skills.LEVELS is off); skills: its tree; runs, fullAt, afterFull: runs
+   * played, the run its tree filled up, runs since.
+   */
+  function freshChar(id, job, look, name) {
+    return { id: id, job: job, name: cleanName(name), look: cleanLook(look), exp: 0, runPts: 0, skills: {}, runs: 0, fullAt: null, afterFull: 0 };
+  }
+
+  // The record (戰績) shows runs, dawns, the longest run and the most defeated in one run; the rest
+  // is kept for the skill checks. No personal data.
   function freshStats() {
     return {
       days: {},        // local date -> runs finished that day
       runs: 0,         // runs finished
       wins: 0,         // made it to dawn (the Island Fish beaten)
       quits: 0,        // back to port early
+      bestTime: 0,     // the longest run, in seconds
+      mostKills: 0,    // the most monsters defeated in one run
       spGot: 0,        // skill points received
-      learn: 0,        // levels added one at a time
-      auto: 0,         // Auto-assign presses that added something
-      minus: 0,        // levels taken back one at a time
-      reset: 0,        // Reset all presses that took something back
-      restoreOk: 0,    // backups restored
-      restoreBad: 0,   // restores refused (bad code or file)
+      learn: 0,        // ＋ presses applied with 確定
+      auto: 0,         // 推薦 presses applied with 確定
+      minus: 0,        // － presses applied with 確定
+      reset: 0,        // 重置 presses applied with 確定
+      restoreOk: 0,    // save files loaded
+      restoreBad: 0,   // save files refused
     };
   }
 
@@ -209,21 +233,6 @@
   }
   SaveError.prototype = Object.create(Error.prototype);
 
-  /**
-   * Points a hero's skill levels cost, counted the plain way (before cleaning): every whole
-   * level of a known slot, also levels above today's max (a later, lower max gives them back).
-   */
-  function spentRaw(id, skills) {
-    let n = 0;
-    if (!isObj(skills)) return 0;
-    for (const nd of Skills.tree(id)) {
-      const lv = has(skills, nd.slot) ? Number(skills[nd.slot]) : 0;
-      const tier = Skills.TIERS.find(function (t) { return t.tier === nd.tier; });
-      if (Number.isSafeInteger(lv) && lv > 0) n += lv * tier.cost;
-    }
-    return n;
-  }
-
   /** A character's level. */
   function level(c) {
     return Skills.levelOf(c.exp);
@@ -248,7 +257,7 @@
   }
 
   function normChar(c, id) {
-    const out = freshChar(id, c.job, c.look);
+    const out = freshChar(id, c.job, c.look, c.name);
     out.exp = count(c.exp);
     out.runPts = count(c.runPts);
     out.runs = count(c.runs);
@@ -263,7 +272,7 @@
   function normStats(src) {
     const out = freshStats();
     if (!isObj(src)) return out;
-    for (const k of ['runs', 'wins', 'quits', 'spGot', 'learn', 'auto', 'minus', 'reset', 'restoreOk', 'restoreBad']) out[k] = count(src[k]);
+    for (const k of ['runs', 'wins', 'quits', 'bestTime', 'mostKills', 'spGot', 'learn', 'auto', 'minus', 'reset', 'restoreOk', 'restoreBad']) out[k] = count(src[k]);
     if (isObj(src.days)) {
       for (const d of Object.keys(src.days).sort()) if (DAY.test(d) && count(src.days[d]) > 0) out.days[d] = count(src.days[d]);
     }
@@ -329,19 +338,22 @@
   /**
    * What is stored under KEY. problem: null; 'broken' (not a save: the caller keeps the text
    * aside and starts fresh); 'newer' (a later version wrote it: read nothing, write nothing).
+   * from: the version the text was written as (null when there was none or it is broken), so the
+   * caller can keep a save from before version 4 aside before anything is written over it.
    */
   function parseStored(text) {
-    if (text == null || text === '') return { save: fresh(), problem: null };
+    if (text == null || text === '') return { save: fresh(), problem: null, from: null };
     let obj;
     try {
       obj = JSON.parse(text);
     } catch (e) {
-      return { save: fresh(), problem: 'broken' };
+      return { save: fresh(), problem: 'broken', from: null };
     }
+    const from = isObj(obj) && Number.isInteger(obj.v) ? obj.v : null;
     try {
-      return { save: migrate(obj), problem: null };
+      return { save: migrate(obj), problem: null, from: from };
     } catch (e) {
-      return { save: fresh(), problem: e && e.code === 'newer' ? 'newer' : 'broken' };
+      return { save: fresh(), problem: e && e.code === 'newer' ? 'newer' : 'broken', from: from };
     }
   }
 
@@ -374,14 +386,14 @@
     return Fair.toHex(Fair.sha256(bytes)).slice(0, 8);
   }
 
-  /** The save code for a save (the backup file holds the same text). */
+  /** The text of the save file for a save. */
   function encode(save) {
     const bytes = utf8(stringify(save));
     return CODE_PREFIX + '.' + b64url(bytes) + '.' + check8(bytes);
   }
 
   /**
-   * A pasted code or a backup file's text back to a save. Spaces and line breaks are ignored.
+   * A save file's text back to a save. Spaces and line breaks are ignored.
    * { ok: true, save } or { ok: false, reason: format | check | content | newer }:
    * format = not a save code at all; check = starts like one but is cut off, has a typo or
    * was changed; content = the check passes but it is not a save; newer = a later version's.
@@ -415,7 +427,7 @@
     }
   }
 
-  /** The save that replaces `current` on a restore: the backup, with the restore counts carried over. */
+  /** The save that replaces `current` when a save file is loaded: the file's, with the load counts carried over. */
   function restored(current, incoming) {
     const out = clone(incoming);
     out.stats.restoreOk = incoming.stats.restoreOk + current.stats.restoreOk + 1;
@@ -426,14 +438,6 @@
   /** The characters this build can show, in the order they were made. */
   function known(save) {
     return save.chars.filter(function (c) { return has(Skills.JOBS, c.job); });
-  }
-
-  /** A short look at a save before restoring it: runs, and each character's job and level. */
-  function summary(save) {
-    return {
-      runs: save.stats.runs,
-      chars: known(save).map(function (c) { return { id: c.id, job: c.job, lv: level(c) }; }),
-    };
   }
 
   // ---------------------------------------------------------------- characters
@@ -447,15 +451,44 @@
     return save.chars.length < MAX_CHARS;
   }
 
-  /** A new character (changes save): a job and a look; Lv 1, an empty tree. null when the desk is full or the job unknown. */
-  function makeChar(save, job, look) {
+  /** A new character (changes save): a job, a look and a name; Lv 1, an empty tree. null when the desk is full or the job unknown. */
+  function makeChar(save, job, look, name) {
     if (!has(Skills.JOBS, job) || !canMake(save)) return null;
-    const c = freshChar(save.charSeq++, job, look);
+    const c = freshChar(save.charSeq++, job, look, name);
     save.chars.push(c);
     return c;
   }
 
-  /** Delete a character for good (changes save). Its runs stay in My Stats' totals. */
+  /**
+   * Default names no character on the desk has yet: pool is the game's list (in its language,
+   * from i18n.js), compared without case. When every one is taken, the same names with 2, 3, ...
+   * after them.
+   */
+  function freeNames(save, pool) {
+    const taken = new Set(save.chars.map(function (c) { return String(c.name || '').toLowerCase(); }));
+    const names = (pool || []).map(cleanName).filter(Boolean);
+    for (let k = 1; names.length && k < 100; k++) {
+      const free = names.map(function (n) { return k === 1 ? n : cleanName(n + k); })
+        .filter(function (n) { return n && !taken.has(n.toLowerCase()); });
+      if (free.length) return free;
+    }
+    return [];
+  }
+
+  /** Give each character without a name (made before names) the next free default name (changes save). Returns how many it named. */
+  function nameMissing(save, pool) {
+    let n = 0;
+    for (const c of known(save)) {
+      if (c.name) continue;
+      const free = freeNames(save, pool);
+      if (!free.length) break;
+      c.name = free[0];
+      n++;
+    }
+    return n;
+  }
+
+  /** Delete a character for good (changes save). Its runs stay in the record's totals. */
   function deleteChar(save, id) {
     const i = save.chars.findIndex(function (c) { return c.id === id; });
     if (i === -1) return false;
@@ -499,6 +532,8 @@
     st.runs++;
     if (r.end === 'win') st.wins++;
     if (r.end === 'surrender') st.quits++;
+    st.bestTime = Math.max(st.bestTime, count(r.time));
+    st.mostKills = Math.max(st.mostKills, count(r.kills));
     st.spGot += count(r.sp);
     if (DAY.test(r.day || '')) st.days[r.day] = (st.days[r.day] || 0) + 1;
     const c = char(save, r.char);
@@ -514,47 +549,27 @@
     if (c && c.fullAt == null && Skills.full(c.job, c.skills)) c.fullAt = c.runs;
   }
 
-  /** The days played, as day numbers from the first one (1 = the first day) with runs each. */
-  function dayList(days) {
-    const keys = Object.keys(days).filter(function (d) { return DAY.test(d); }).sort();
-    if (!keys.length) return [];
-    const utc = function (d) { return Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)); };
-    const first = utc(keys[0]);
-    return keys.map(function (d) { return { day: Math.round((utc(d) - first) / 86400000) + 1, runs: days[d] }; });
-  }
-
   /**
-   * My Stats as data: language-neutral rows that game.js turns into text with i18n.js.
-   * Dates become day numbers; lucky words, seals and dates themselves are left out.
+   * The record (戰績) as data: four language-neutral rows that game.js shows with i18n.js: runs,
+   * runs that made it to dawn, the longest run (seconds) and the most defeated in one run. The
+   * rest of stats (days, learning, taking back, restores) stays in the save, not on screen.
    */
   function statsRows(save) {
     const s = save.stats;
-    const rows = [
-      { key: 'stats.runs', p: { n: s.runs } },
-      { key: 'stats.wins', p: { n: s.wins, pct: s.runs ? Math.round((100 * s.wins) / s.runs) : 0 } },
-      { key: 'stats.quits', p: { n: s.quits } },
-      { key: 'stats.days', days: dayList(s.days) },
-      { key: 'stats.sp', p: { n: s.spGot } },
-      { key: 'stats.learn', p: { a: s.learn, b: s.auto } },
-      { key: 'stats.back', p: { a: s.minus, b: s.reset } },
+    return [
+      { key: 'stats.runs', n: s.runs },
+      { key: 'stats.wins', n: s.wins },
+      { key: 'stats.best', time: s.bestTime },
+      { key: 'stats.most', n: s.mostKills },
     ];
-    for (const c of known(save)) {
-      rows.push({
-        key: 'stats.char', id: c.id, hero: c.job, lv: level(c),
-        used: Skills.used(c.job, c.skills, 1), cap: Skills.TIERS[0].cap, sp: spare(c),
-        runs: c.runs, fullAt: c.fullAt, afterFull: c.afterFull,
-        levels: Skills.tree(c.job).filter(function (nd) { return (c.skills[nd.slot] || 0) > 0; })
-          .map(function (nd) { return { slot: nd.slot, lv: c.skills[nd.slot] }; }),
-      });
-    }
-    rows.push({ key: 'stats.restore', p: { a: s.restoreOk, b: s.restoreBad } });
-    return rows;
   }
 
   return {
     KEY: KEY,
+    BEFORE_V4_KEY: BEFORE_V4_KEY,
     VERSION: VERSION,
     MAX_CHARS: MAX_CHARS,
+    MAX_NAME: MAX_NAME,
     LOOKS: LOOKS,
     RUNS_KEPT: RUNS_KEPT,
     RENAMED: RENAMED,
@@ -562,6 +577,7 @@
     MIGRATIONS: MIGRATIONS,
     fresh: fresh,
     cleanLook: cleanLook,
+    cleanName: cleanName,
     migrate: migrate,
     normalize: normalize,
     parseStored: parseStored,
@@ -569,11 +585,12 @@
     encode: encode,
     decode: decode,
     restored: restored,
-    summary: summary,
     known: known,
     char: char,
     canMake: canMake,
     makeChar: makeChar,
+    freeNames: freeNames,
+    nameMissing: nameMissing,
     deleteChar: deleteChar,
     level: level,
     points: points,
@@ -582,7 +599,6 @@
     award: award,
     recordRun: recordRun,
     noteFull: noteFull,
-    dayList: dayList,
     statsRows: statsRows,
   };
 });
