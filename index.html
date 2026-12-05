@@ -39,7 +39,7 @@
 </section>
 
 <!-- Lobby: the plaza is drawn on the canvas and fills the screen; these sit in its top left corner.
-     Skills are yours, not a place in the plaza: a button and a key open them (gear joins them later). -->
+     Skills are yours, not a place in the plaza: a button and a key open them. -->
 <div id="lobbyUi" class="lobby-ui hidden">
   <div class="corner-left">
     <button type="button" id="btnDesk" class="corner-btn icon-only" data-i18n="desk.icon" data-i18n-label="desk.label"></button>
@@ -47,8 +47,16 @@
   </div>
 </div>
 
-<!-- The language switch: top right on the desk, in the maker and in the plaza -->
+<!-- Top right on the desk, in the maker and in the plaza: settings (back up and restore, My Stats)
+     and the language switch. -->
 <div id="langBox" class="lang-box hidden">
+  <details id="gearMenu" class="menu gear">
+    <summary data-i18n="gear.icon" data-i18n-label="gear.label"></summary>
+    <div class="menu-list">
+      <button type="button" id="btnSaveOpen" data-i18n="save.title"></button>
+      <button type="button" id="btnStatsOpen" data-i18n="stats.title"></button>
+    </div>
+  </details>
   <div class="lang-switch" id="langSwitch">
     <button type="button" data-lang="zh" data-i18n="lang.zh"></button>
     <button type="button" data-lang="en" data-i18n="lang.en"></button>
@@ -76,7 +84,7 @@
 <!-- Level-up -->
 <section id="levelOv" class="overlay hidden">
   <div class="panel level-panel">
-    <h2 id="levelTitle"></h2>
+    <h2 id="levelTitle" class="art-title"></h2>
     <div id="cards" class="cards"></div>
     <details id="levelPoolDetails" class="fold">
       <summary data-i18n="odds.toggle"></summary>
@@ -184,14 +192,7 @@
       <h2 id="skillsHero"></h2>
       <span id="skillsPoints" class="sp-count"></span>
       <button type="button" id="btnAuto" class="primary" data-i18n="skills.auto"></button>
-      <details id="skillsMenu" class="menu">
-        <summary data-i18n="skills.more" data-i18n-label="skills.moreLabel"></summary>
-        <div class="menu-list">
-          <button type="button" id="btnResetAll" data-i18n="skills.resetAll"></button>
-          <button type="button" id="btnSaveOpen" data-i18n="save.title"></button>
-          <button type="button" id="btnStatsOpen" data-i18n="stats.title"></button>
-        </div>
-      </details>
+      <button type="button" id="btnResetAll" class="icon-btn" data-i18n="skills.resetIcon" data-i18n-label="skills.resetAll"></button>
     </div>
     <p id="skillsLocked" class="locked-note hidden" data-i18n="skills.readOnly"></p>
     <div class="tier">
@@ -202,7 +203,6 @@
       <div class="sd-text">
         <span class="sd-icon" id="sdIcon"></span>
         <span class="sd-fx" id="sdFx"></span>
-        <span class="sd-lv" id="sdLv"></span>
       </div>
       <div class="sd-actions">
         <button type="button" id="btnMinus" data-i18n="skills.minus"></button>
@@ -230,7 +230,7 @@
   </div>
 </section>
 
-<!-- Back up and restore, opened from ⋯ in the skill tree -->
+<!-- Back up and restore, opened from ⚙️ -->
 <section id="saveOv" class="overlay hidden">
   <div class="panel small-panel">
     <h2 data-i18n="save.title"></h2>
@@ -253,11 +253,12 @@
   </div>
 </section>
 
-<!-- My Stats, opened from ⋯ in the skill tree: only the numbers the next step is decided on -->
+<!-- My Stats, opened from ⚙️: only the numbers the next step is decided on, as pictures and numbers
+     on screen (game.js renderStats); the words go with the copied text. -->
 <section id="statsOv" class="overlay hidden">
   <div class="panel small-panel">
     <h2 data-i18n="stats.title"></h2>
-    <table class="odds stats-table"><tbody id="statsBody"></tbody></table>
+    <div id="statsBody" class="stats-body"></div>
     <div class="actions">
       <button type="button" id="btnCopyStats" class="primary" data-i18n="stats.copy"></button>
       <span id="statsMsg" class="msg"></span>

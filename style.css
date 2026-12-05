@@ -48,7 +48,9 @@ kbd.key { display: inline-block; font-family: var(--mono); font-size: 12px; font
 .corner-btn { font-size: 13px; padding: 6px 12px; border-radius: 999px; background: rgba(10,12,28,.85); border: 1px solid #5a6fd1; white-space: nowrap; }
 .corner-btn.icon-only { font-size: 17px; line-height: 1.15; padding: 4px 11px; }
 .corner-btn .badge { display: inline-block; min-width: 20px; margin-left: 6px; padding: 1px 6px; border-radius: 999px; background: #ffa94d; border: 2px solid #ffffff; color: #1b1200; font-weight: 800; font-size: 12px; line-height: 1.2; text-align: center; font-variant-numeric: tabular-nums; }
-.lang-box { position: fixed; right: 14px; top: 14px; z-index: 9; }
+.lang-box { position: fixed; right: 14px; top: 14px; z-index: 9; display: flex; align-items: center; gap: 8px; }
+/* ⚙️ beside the language switch: back up and restore, My Stats */
+.menu.gear > summary { min-width: 0; font-size: 15px; line-height: 1.2; padding: 4px 10px; border-radius: 999px; background: rgba(10,12,28,.85); border-color: #5a6fd1; }
 .lang-switch { display: flex; gap: 4px; }
 .lang-switch button { padding: 4px 10px; font-size: 12.5px; background: rgba(10,12,28,.85); }
 .lang-switch button.active { background: #2f56c8; border-color: #8fb3ff; font-weight: 700; }
@@ -69,8 +71,7 @@ kbd.key { display: inline-block; font-family: var(--mono); font-size: 12px; font
   transform: rotate(var(--tilt, 0deg)); transition: transform .12s ease-out, box-shadow .12s ease-out; }
 .map-open:hover:not(:disabled), .map-open:focus-visible { transform: rotate(0deg) translateY(-4px); border-color: #8a6d3b; outline: none; box-shadow: 0 0 0 3px #ffd166, 0 16px 28px rgba(0,0,0,.5); }
 .map-fig { display: block; width: 150px; height: 160px; flex: none; }
-.map-lv { display: flex; align-items: center; gap: 6px; font-weight: 800; font-size: 17px; font-variant-numeric: tabular-nums; }
-.map-job { font-size: 17px; }
+.map-lv { font-weight: 800; font-size: 17px; font-variant-numeric: tabular-nums; }
 .map-xp, .xp-track { display: block; position: relative; width: 120px; height: 7px; border-radius: 4px; background: rgba(43,33,18,.2); overflow: hidden; }
 .map-xp i, .xp-track i { display: block; height: 100%; background: #b07a1f; }
 .map-del { position: absolute; right: -10px; top: -10px; width: 38px; height: 38px; padding: 0; border-radius: 50%; font-size: 16px; line-height: 1; background: rgba(20,14,8,.82); border: 1px solid rgba(255,255,255,.3); opacity: .7; }
@@ -100,7 +101,7 @@ kbd.key { display: inline-block; font-family: var(--mono); font-size: 12px; font
 .create-go { justify-content: flex-end; margin: 4px 0 0; }
 .create .icon-btn { background: rgba(43,33,18,.12); border-color: rgba(43,33,18,.35); color: #2b2112; }
 
-/* Small panels: back up and restore, My Stats */
+/* Small panels: back up and restore, My Stats (both from ⚙️) */
 .panel.small-panel { max-width: 460px; }
 .small-panel h2 { font-size: 20px; }
 
@@ -118,6 +119,14 @@ kbd.key { display: inline-block; font-family: var(--mono); font-size: 12px; font
 .slot { display: inline-flex; align-items: center; gap: 4px; background: rgba(10,12,28,.7); border: 1px solid var(--line); border-radius: 9px; padding: 2px 8px; font-size: 13px; font-weight: 700; }
 .slot.passive { border-style: dashed; }
 .slot-icon { font-size: 17px; }
+/* A level is dots everywhere but a character's own level (only that one says Lv): the HUD's
+   attacks and boosts, a level-up card (the dot it adds is bigger and gold), a lock in the tree. */
+.dots.slot-dots { gap: 2px; }
+.dots.slot-dots i { width: 6px; height: 6px; border-width: 1px; }
+.dots.card-dots { justify-content: center; margin: 0 0 8px; }
+.dots.card-dots i.just { border-color: var(--gold); background: var(--gold); transform: scale(1.3); }
+.dots.need-dots { gap: 3px; vertical-align: -1px; }
+.dots.need-dots i { width: 8px; height: 8px; }
 .hud-center { position: absolute; left: 50%; top: 8px; transform: translateX(-50%); text-align: center; text-shadow: 0 1px 3px #000; }
 .timer { font-size: 32px; font-weight: 800; font-variant-numeric: tabular-nums; }
 .kills { font-size: 14px; font-weight: 700; }
@@ -131,7 +140,7 @@ kbd.key { display: inline-block; font-family: var(--mono); font-size: 12px; font
 /* Overlays */
 .overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(8, 10, 22, .74); z-index: 10; padding: 20px; }
 #skillsOv { z-index: 12; }
-#saveOv, #statsOv { z-index: 14; } /* opened on top of the skill tree */
+#saveOv, #statsOv { z-index: 12; }
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 22px 26px; width: 100%; max-width: 1120px; max-height: calc(100vh - 40px); overflow: auto; box-shadow: 0 20px 60px rgba(0,0,0,.45); }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 10px 0; }
 
@@ -196,6 +205,8 @@ table.odds tr.picked td { color: var(--gold); }
 .skills-panel { max-width: 660px; }
 .skills-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 12px; }
 .skills-head h2 { margin: 0 auto 0 0; font-size: 21px; }
+/* ↺ pressed once: orange, dashed, pulsing, like 🗑 on the desk, until the second press or 4 s */
+#btnResetAll.armed { background: var(--fail); color: #1b1200; border: 2px dashed #ffffff; animation: armed .5s ease-in-out infinite alternate; }
 .sp-count { font-size: 17px; font-weight: 800; font-variant-numeric: tabular-nums; }
 .menu { position: relative; }
 .menu > summary { list-style: none; cursor: pointer; display: inline-block; min-width: 44px; text-align: center; font-size: 20px; font-weight: 800; line-height: 1; padding: 8px 10px 12px; border-radius: 10px; background: var(--panel2); border: 1px solid var(--line); user-select: none; }
@@ -247,7 +258,6 @@ table.odds tr.picked td { color: var(--gold); }
 .sd-text { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; flex: 1 1 250px; min-width: 0; }
 .sd-icon { font-size: 20px; }
 .sd-fx { font-weight: 800; font-size: 16px; font-variant-numeric: tabular-nums; }
-.sd-lv { color: var(--muted); font-variant-numeric: tabular-nums; }
 .sd-actions { display: flex; gap: 8px; margin-left: auto; }
 .sd-block { flex-basis: 100%; margin: 0; font-size: 13px; color: var(--muted); }
 .sd-block:empty { display: none; }
@@ -259,14 +269,44 @@ table.odds tr.picked td { color: var(--gold); }
 .restore-msg:empty { display: none; }
 .restore-msg.ok { color: var(--pass); border: 2px solid var(--pass); }
 .restore-msg.bad { color: var(--fail); border: 2px dashed var(--fail); }
-.stats-table td:first-child { color: var(--muted); white-space: nowrap; width: 1%; padding-right: 14px; }
-.stats-table td { font-variant-numeric: tabular-nums; }
+/* My Stats: marks and numbers; the words are in each one's tooltip and in the copied text */
+.stats-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; margin: 2px 0 6px; font-variant-numeric: tabular-nums; }
+.st-tiles { display: flex; flex-wrap: wrap; gap: 8px; }
+.st-tile { flex: 1 1 0; min-width: max-content; display: flex; align-items: baseline; justify-content: center; gap: 7px; padding: 10px 6px; border-radius: 12px; background: var(--panel2); border: 1px solid var(--line); white-space: nowrap; }
+.st-tile.win { border: 2px solid var(--pass); }
+.st-tile.win .st-mark { color: var(--pass); }
+.st-tile.quit { border: 2px dotted var(--warn); }
+.st-tile.quit .st-mark { color: var(--warn); }
+.st-mark { font-size: 18px; }
+.st-num { font-size: 21px; font-weight: 800; }
+.st-days { display: flex; align-items: flex-end; gap: 10px; }
+.st-ico { font-size: 18px; line-height: 1; }
+.st-bars { display: flex; align-items: flex-end; gap: 5px; height: 62px; }
+.st-bar { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 2px; width: 22px; height: 100%; }
+.st-bar b { font-size: 11px; font-weight: 700; color: var(--muted); }
+.st-bar i { display: block; width: 100%; height: calc(44px * var(--h, 0)); min-height: 3px; border-radius: 4px 4px 0 0; background: var(--accent); }
+.st-chars { width: 100%; border-collapse: collapse; font-size: 14px; }
+.st-chars td { padding: 7px 6px; border-top: 1px solid var(--line); white-space: nowrap; }
+.st-job { width: 1%; font-size: 18px; }
+.st-lv { width: 1%; font-weight: 800; }
+.st-track { display: inline-block; vertical-align: middle; width: 70px; height: 7px; margin-right: 7px; border-radius: 4px; background: rgba(255,255,255,.12); overflow: hidden; }
+.st-track i { display: block; height: 100%; background: var(--pass); }
+.st-chars tr.st-sub td { border-top: 0; padding-top: 0; }
+.st-chars td.st-slots { white-space: normal; color: var(--muted); }
+.st-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.st-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel2); font-size: 14px; }
+.st-face { font-weight: 800; }
+.st-n { color: var(--muted); }
 
 /* End screen: the character's level and how far to the next one (levels on) */
 .lv-line { display: flex; align-items: center; gap: 12px; margin: 4px 0 8px; font-size: 18px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.lv-line .lv-num { display: inline-block; }
 .lv-line .lv-num.up { color: var(--gold); }
+.lv-line .lv-num.bump { animation: bump .3s ease-out; }
+@keyframes bump { 40% { transform: scale(1.3); } }
 .lv-line .xp-track { width: 180px; height: 9px; background: rgba(255,255,255,.12); }
-.lv-line .xp-track i { background: linear-gradient(90deg, #e9b949, #ffe39a); }
+.lv-line .xp-track i { background: linear-gradient(90deg, #e9b949, #ffe39a); transition: width .3s ease-out; }
+.lv-line .xp-track i.instant { transition: none; }
 
 /* The skill tree's ⓘ lists the rules of the switch that is on (skills.js LEVELS) */
 .levels-on .if-runs, .levels-off .if-levels { display: none; }
@@ -280,8 +320,10 @@ table.odds tr.picked td { color: var(--gold); }
 @media (prefers-reduced-motion: reduce) {
   .dots i.new { animation: none; }
   .sp-fly { display: none; }
-  .map-del.armed { animation: none; }
+  .map-del.armed, #btnResetAll.armed { animation: none; }
   .map-open { transition: none; }
+  .lv-line .lv-num.bump { animation: none; }
+  .lv-line .xp-track i { transition: none; }
 }
 
 @media (max-width: 760px) {
@@ -292,6 +334,7 @@ table.odds tr.picked td { color: var(--gold); }
   .card-icon { grid-row: 2 / span 3; font-size: 40px; margin: 0; align-self: center; }
   .card-name { text-align: left; font-size: 17px; margin-bottom: 2px; }
   .card-desc { margin-bottom: 4px; }
+  .dots.card-dots { justify-content: flex-start; margin-bottom: 4px; }
 }
 
 /* Phones: a smaller HUD, the boss bar at the bottom. */
@@ -318,7 +361,7 @@ table.odds tr.picked td { color: var(--gold); }
   .maps { grid-template-columns: repeat(2, 150px); gap: 18px 16px; }
   .map { width: 150px; height: 198px; }
   .map-fig { width: 124px; height: 132px; }
-  .map-lv, .map-job { font-size: 15px; }
+  .map-lv { font-size: 15px; }
   .map-xp { width: 100px; }
   .map-del { width: 34px; height: 34px; right: -8px; top: -8px; }
   .create-box { flex-direction: column; gap: 8px; padding: 14px 14px 16px; }
@@ -339,4 +382,8 @@ table.odds tr.picked td { color: var(--gold); }
   .n-name { font-size: 13.5px; }
   .dots i { width: 9px; height: 9px; }
   .sd-fx { font-size: 15px; }
+  .st-num { font-size: 17px; }
+  .st-mark { font-size: 15px; }
+  .st-tile { gap: 5px; padding: 8px 4px; }
+  .st-track { width: 48px; }
 }

@@ -63,12 +63,19 @@
   function probText(w, W) {
     return W > 0 && w > 0 ? t('prob', { w: w, W: W, pct: pctOf(w, W) }) : t('prob.unknown');
   }
-  /** label keys from the log: "star#2" (level-up item) or "bomb" (crate prize). */
+  /**
+   * label keys from the log: "star#2" (level-up item) or "bomb" (crate prize). An item's level is
+   * dots, as everywhere in a run: only a character's level says "Lv".
+   */
   function itemName(label) {
     if (label === 'heal30') return t('item.heal30', { pct: Math.round(Core.HEAL_FALLBACK * 100) });
     const m = /^([a-z]+)#(\d+)$/.exec(label || '');
-    if (m) return t('item.lv', { name: t('name.' + m[1]), lv: m[2] });
+    if (m) return t('name.' + m[1]) + ' ' + pipText(+m[2], Core.MAX_LEVEL);
     return label ? t('chest.' + label) : '?';
+  }
+  /** A level out of max as dots, for tables and copied text: ●●○○○. */
+  function pipText(lv, max) {
+    return '●'.repeat(Math.max(0, Math.min(lv, max))) + '○'.repeat(Math.max(0, max - lv));
   }
   function short(hex) {
     return String(hex || '').slice(0, 12) + '…';
@@ -89,6 +96,7 @@
   }
 
   function applyLang() {
+    disarmReset(); // its label comes back in the new language below
     document.documentElement.lang = lang === 'zh' ? 'zh-Hant-TW' : 'en';
     document.title = t('doc.title');
     document.querySelectorAll('[data-i18n]').forEach((node) => { node.textContent = t(node.dataset.i18n); });
@@ -175,6 +183,16 @@
     if (cls) n.className = cls;
     if (text != null) n.textContent = text;
     return n;
+  }
+  /** A level out of max as dots, the way the skill tree shows it; fresh marks the dot just reached. */
+  function pipsEl(cls, lv, max, fresh) {
+    const box = el('span', 'dots' + (cls ? ' ' + cls : ''));
+    for (let i = 0; i < max; i++) {
+      const d = el('i', i < lv ? 'on' : null);
+      if (fresh && i === lv - 1) d.classList.add('just');
+      box.append(d);
+    }
+    return box;
   }
   function show(id) { $(id).classList.remove('hidden'); }
   function hide(id) { $(id).classList.add('hidden'); }
@@ -329,8 +347,7 @@
   const media = (q) => !!(window.matchMedia && window.matchMedia(q).matches);
   const reduceMotion = media('(prefers-reduced-motion: reduce)');
   const touchFirst = media('(hover: none) and (pointer: coarse)');
-  const PANELS = ['skillsOv', 'saveOv', 'statsOv'];
-  const OVER = ['saveOv', 'statsOv'];  // open on top of the skill tree; closing one goes back to it
+  const PANELS = ['skillsOv', 'saveOv', 'statsOv']; // one at a time; back up and My Stats open from ⚙️
   let hintOn = !storageGet(SEEN_KEY); // the controls hint shows until you first move
   let labelHits = [];                  // screen boxes of the plaza labels, so a tap on a label counts
   let drawnBoxes = [];                 // every label drawn on the plaza last frame (the test page checks overlaps)
@@ -357,17 +374,14 @@
   }
 
   function panelOpen() { return PANELS.some(visible); }
-  function closePanels() { PANELS.forEach(hide); }
-  /** Close the panel on top: one over the skill tree first, then everything. */
-  function closeTop() {
-    const top = OVER.find(visible);
-    if (top) hide(top);
-    else closePanels();
+  function closePanels() {
+    PANELS.forEach(hide);
+    disarmReset();
   }
   function openPanel(id) {
     if (id === 'skillsOv' && !curChar()) return;
-    if (OVER.indexOf(id) === -1) closePanels();
-    else OVER.forEach(hide);
+    closePanels();
+    $('gearMenu').open = false;
     keys.clear();
     stick = null;
     if (id === 'skillsOv') {
@@ -406,6 +420,7 @@
     stopFly();
     ['hud', 'levelOv', 'chestOv', 'pauseOv', 'endOv', 'banner', 'bossBar', 'lobbyUi'].forEach(hide);
     closePanels();
+    $('gearMenu').open = false;
     keys.clear();
     stick = null;
     hoverId = null;
@@ -722,12 +737,10 @@
     const open = el('button', 'map-open'), lv = Save.level(c), name = t('hero.' + c.job + '.name');
     open.type = 'button';
     open.setAttribute('aria-label', Skills.LEVELS ? name + ' ' + t('char.lv', { lv: lv }) : name);
+    // the picture shows the job by what it holds, so only the level is written under it
     const cv = el('canvas', 'map-fig');
-    const tag = el('span', 'map-lv');
-    tag.append(el('span', 'map-job', icon(c.job)));
-    if (Skills.LEVELS) tag.append(el('span', null, t('char.lv', { lv: lv })));
-    open.append(cv, tag);
-    if (Skills.LEVELS) open.append(barEl('map-xp', Skills.levelFrac(c.exp)));
+    open.append(cv);
+    if (Skills.LEVELS) open.append(el('span', 'map-lv', t('char.lv', { lv: lv })), barEl('map-xp', Skills.levelFrac(c.exp)));
     open.addEventListener('click', () => enterChar(c.id));
     const del = el('button', 'map-del', '🗑');
     del.type = 'button';
@@ -971,6 +984,7 @@
     clearTimeout(chestTimer);
     stopFly();
     ['lobbyUi', 'langBox', 'endOv', 'levelOv', 'chestOv', 'pauseOv', 'banner', 'bossBar'].forEach(hide);
+    $('gearMenu').open = false;
     hideScreens();
     menu = null;
     closePanels();
@@ -1487,7 +1501,7 @@
     $('hpBar').classList.toggle('low', low);
     setText('hpText', t(low ? 'hud.hpLow' : 'hud.hp', { hp: Math.ceil(p.hp), max: p.maxHp }));
     setWidth('hpFill', p.hp / p.maxHp);
-    setText('xpText', t('hud.xp', { lv: p.level, icon: icon('light') })); // the bar shows how far, so no numbers
+    setText('xpText', icon('light')); // the bar shows how far; a run's level has no number (growth.md)
     setWidth('xpFill', p.xp / p.xpNext);
     setText('timer', fmtTime(st.time));
     setText('kills', t('hud.kills', { n: fmtNum(st.kills) }));
@@ -1513,8 +1527,8 @@
     box.textContent = '';
     const add = (id, lv, kind) => {
       const s = el('span', 'slot ' + kind);
-      s.title = t('name.' + id);
-      s.append(el('span', 'slot-icon', icon(id)), el('span', 'slot-lv', t('hud.slotLv', { lv: lv })));
+      s.title = t('pips.aria', { name: t('name.' + id), lv: lv, max: Core.MAX_LEVEL });
+      s.append(el('span', 'slot-icon', icon(id)), pipsEl('slot-dots', lv, Core.MAX_LEVEL));
       box.append(s);
     };
     for (const id of Core.WEAPON_IDS) if (p.weapons[id]) add(id, p.weapons[id], 'weapon');
@@ -1544,7 +1558,9 @@
     const top = el('div', 'card-top');
     top.append(el('span', 'card-key', String(i + 1)), el('span', 'card-tag tag-' + card.category, icon('cat.' + card.category)));
     b.append(top, el('div', 'card-icon', icon(card.target) || '?'));
-    b.append(el('div', 'card-name', itemName(card.label)));
+    const m = /^([a-z]+)#(\d+)$/.exec(card.label || ''); // an attack or a boost: its dots after this card
+    b.append(el('div', 'card-name', m ? t('name.' + m[1]) : itemName(card.label)));
+    if (m) b.append(pipsEl('card-dots', +m[2], Core.MAX_LEVEL, true));
     const ul = el('ul', 'card-desc');
     for (const line of cardLines(card)) ul.append(el('li', null, line));
     b.append(ul);
@@ -1570,7 +1586,7 @@
 
   function showLevelUp(offer) {
     hide('pauseOv');
-    $('levelTitle').textContent = t('lvl.title', { lv: offer.level });
+    $('levelTitle').textContent = icon('light'); // the glimmers you picked up, as the crate shows 📦: no number
     const box = $('cards');
     box.textContent = '';
     offer.cards.forEach((card, i) => box.append(cardEl(card, i)));
@@ -1698,12 +1714,14 @@
     return st.endReason === 'boss' ? 'win' : st.endReason === 'surrender' ? 'surrender' : 'lose';
   }
 
+  /** The text Share copies: how it ended, the job (with the character's level after this run), the numbers. */
   function buildShareText(st) {
     const outcome = outcomeOf(st);
+    const c = Skills.LEVELS && runChar && save ? Save.char(save, runChar.id) : null;
     return [
       t('share.head.' + outcome, { game: t('game.name') }),
-      t('share.hero', { emoji: icon(st.hero.id), hero: t('hero.' + st.hero.id + '.name') }),
-      t('share.stats', { time: fmtTime(st.endTime), kills: fmtNum(st.kills), lv: st.player.level }),
+      t('share.hero', { emoji: icon(st.hero.id), hero: t('hero.' + st.hero.id + '.name') }) + (c ? ' ' + t('char.lv', { lv: Save.level(c) }) : ''),
+      t('share.stats', { time: fmtTime(st.endTime), kills: fmtNum(st.kills) }),
     ].join('\n');
   }
 
@@ -1716,14 +1734,7 @@
     const title = $('endTitle');
     title.textContent = t('end.' + outcome);
     title.className = 'end-title ' + outcome;
-    $('endStats').textContent = t('end.stats', {
-      icon: icon(st.hero.id), time: fmtTime(st.endTime), kills: fmtNum(st.kills), lv: st.player.level,
-    });
-    shareText = buildShareText(st);
-    $('shareText').textContent = shareText;
-    hide('shareText');
-    $('shareMsg').textContent = '';
-    $('proofMsg').textContent = '';
+    $('endStats').textContent = t('end.stats', { icon: icon(st.hero.id), time: fmtTime(st.endTime), kills: fmtNum(st.kills) });
     proof = {
       commitment: f.commitment,
       serverSeed: Fair.toHex(f.serverSeed),
@@ -1735,6 +1746,11 @@
     if (SKILLS_ON) proof.skills = Object.assign({}, st.skills);
     spGain = awardRun(st, outcome);
     renderSpLine();
+    shareText = buildShareText(st); // after the award: it names the character's new level
+    $('shareText').textContent = shareText;
+    hide('shareText');
+    $('shareMsg').textContent = '';
+    $('proofMsg').textContent = '';
     tamper = null;
     $('vC').textContent = proof.commitment;
     $('vS').textContent = proof.serverSeed;
@@ -1939,7 +1955,7 @@
     const first = nodes.find((nd) => Skills.learnBlock(id, h, nd.slot) === null) || nodes[0];
     selSlot = first ? first.slot : null;
     grown = null;
-    $('skillsMenu').open = false;
+    disarmReset();
   }
 
   /** can: one more level now | max | lock: a slot it needs is not there yet | idle: not now. */
@@ -1955,13 +1971,16 @@
     const b = el('button', 'node ' + st + (nd.slot === selSlot ? ' sel' : ''));
     b.type = 'button';
     b.dataset.slot = nd.slot;
-    b.setAttribute('aria-label', t('skills.nodeAria', { name: name, lv: lv, max: nd.max }));
+    b.setAttribute('aria-label', t('pips.aria', { name: name, lv: lv, max: nd.max }));
     const top = el('span', 'n-top');
     top.append(el('span', 'n-icon', slotIcon(id, nd.slot)), el('span', 'n-name', name), el('span', 'n-mark', st === 'can' ? '＋' : st === 'max' ? '◆' : ''));
     b.append(top);
     if (st === 'lock') {
+      // 🔒 and the slot it needs, with one dot per level it needs: filled as far as that slot has come
       const need = nd.need.find((q) => (h.skills[q[0]] || 0) < q[1]);
-      b.append(el('span', 'n-need', t('skills.needs', { icon: slotIcon(id, need[0]), lv: need[1] })));
+      const n = el('span', 'n-need', '🔒 ' + slotIcon(id, need[0]) + ' ');
+      n.append(pipsEl('need-dots', Math.min(h.skills[need[0]] || 0, need[1]), need[1]));
+      b.append(n);
     } else {
       const bot = el('span', 'n-bot'), dots = el('span', 'dots');
       const from = grown && Object.prototype.hasOwnProperty.call(grown, nd.slot) ? grown[nd.slot] : lv;
@@ -1984,6 +2003,7 @@
     $('skillsPoints').textContent = t('skills.points', { n: h.sp });
     $('btnAuto').disabled = saveLocked || Skills.autoPreview(id, h) === 0;
     $('btnResetAll').disabled = saveLocked || Skills.used(id, h.skills, tier.tier) === 0;
+    if ($('btnResetAll').disabled) disarmReset();
     $('skillsLocked').classList.toggle('hidden', !saveLocked);
     const used = Skills.used(id, h.skills, tier.tier), full = used >= tier.cap;
     const title = $('tierTitle');
@@ -2019,10 +2039,9 @@
     const lv = h.skills[nd.slot] || 0, max = lv >= nd.max;
     const cur = Skills.amountText(nd, lv);
     $('sdIcon').textContent = slotIcon(id, nd.slot);
-    $('sdFx').textContent = t(Skills.effectKey(id, nd.slot), {
+    $('sdFx').textContent = t(Skills.effectKey(id, nd.slot), { // its level is the dots on the slot above
       v: max ? cur : t('skills.change', { a: cur, b: Skills.amountText(nd, lv + 1) }),
     });
-    $('sdLv').textContent = max ? t('hud.slotLv', { lv: lv }) : t('skills.lvChange', { a: lv, b: lv + 1 });
     const blockers = Skills.unlearnBlockers(id, h.skills, nd.slot);
     $('btnMinus').disabled = saveLocked || lv === 0 || blockers.length > 0;
     const plus = $('btnPlus');
@@ -2074,8 +2093,33 @@
     renderSkills();
   }
 
+  // ↺ hands every point back on its second press within DEL_MS, the way 🗑 deletes on the desk:
+  // the first press only marks it (orange, dashed, pulsing).
+  let resetArmed = null;
+  function pressReset() {
+    const b = $('btnResetAll');
+    if (b.disabled) return;
+    if (resetArmed) {
+      disarmReset();
+      resetAllSkills();
+      return;
+    }
+    resetArmed = setTimeout(disarmReset, DEL_MS);
+    b.classList.add('armed');
+    b.setAttribute('aria-label', t('skills.resetSure'));
+    b.title = t('skills.resetSure');
+  }
+  function disarmReset() {
+    if (!resetArmed) return;
+    clearTimeout(resetArmed);
+    resetArmed = null;
+    const b = $('btnResetAll');
+    b.classList.remove('armed');
+    b.setAttribute('aria-label', t('skills.resetAll'));
+    b.title = t('skills.resetAll');
+  }
+
   function resetAllSkills() {
-    $('skillsMenu').open = false;
     changeTree((job, h, sv) => {
       if (Skills.resetAll(job, h) === 0) return false;
       sv.stats.reset++;
@@ -2093,7 +2137,7 @@
   }
 
   function openSavePanel() {
-    $('skillsMenu').open = false;
+    $('gearMenu').open = false;
     $('codeIn').value = '';
     $('codeOut').value = '';
     hide('codeOut');
@@ -2147,7 +2191,13 @@
     $('codeIn').value = '';
     $('btnRestore').disabled = true;
     showRestoreMsg(t('save.restored'), 'ok');
-    if (visible('skillsOv')) renderSkills();
+    // On the desk or in the maker, the desk under this panel shows the characters it brought back.
+    if ((menu === 'desk' || menu === 'create') && Save.known(save).length) {
+      hideScreens();
+      menu = 'desk';
+      renderDesk();
+      show('deskOv');
+    }
   }
 
   function downloadBackup() {
@@ -2201,10 +2251,85 @@
     });
   }
 
+  /**
+   * My Stats on screen, in the three steps: the runs by the marks the end screen already uses
+   * (⛵ runs, ◆ made it to dawn, △ back early), runs per day as bars, each character as its level,
+   * a bar of its tree and its runs, then the tree's own buttons with how often they were pressed.
+   * The words for each are in its tooltip and in the copied text (statsLines).
+   */
   function renderStats() {
-    const body = $('statsBody');
-    body.textContent = '';
-    for (const l of statsLines()) body.append(tableRow([l.label, l.value]));
+    loadSave();
+    const box = $('statsBody');
+    box.textContent = '';
+    const rows = Save.statsRows(save), row = (k) => rows.find((r) => r.key === k);
+    const wins = row('stats.wins').p;
+    const tiles = el('div', 'st-tiles');
+    tiles.append(stTile('', icon('ship'), fmtNum(row('stats.runs').p.n), t('stats.runs')),
+      stTile('win', '◆', fmtNum(wins.n) + ' · ' + wins.pct + '%', t('stats.wins')),
+      stTile('quit', '△', fmtNum(row('stats.quits').p.n), t('stats.quits')));
+    box.append(tiles);
+    const days = row('stats.days').days.slice(-14); // the last 14 days that had runs, oldest first
+    if (days.length) {
+      const top = Math.max(...days.map((d) => d.runs));
+      const chart = el('div', 'st-days');
+      chart.title = t('stats.days');
+      const bars = el('div', 'st-bars');
+      for (const d of days) {
+        const b = el('span', 'st-bar');
+        b.title = t('stats.day', { d: d.day, n: d.runs });
+        b.style.setProperty('--h', (d.runs / top).toFixed(3));
+        b.append(el('b', null, String(d.runs)), el('i'));
+        bars.append(b);
+      }
+      chart.append(el('span', 'st-ico', '📅'), bars);
+      box.append(chart);
+    }
+    const chars = rows.filter((r) => r.key === 'stats.char');
+    if (chars.length) {
+      const body = el('tbody');
+      for (const r of chars) {
+        const tree = el('td', 'st-tree');
+        tree.title = t('stats.heroVal', { used: r.used, cap: r.cap, n: r.runs }) +
+          (r.fullAt != null ? t('stats.heroFull', { at: r.fullAt, after: r.afterFull }) : '');
+        tree.append(barEl('st-track', r.cap ? r.used / r.cap : 0), el('span', null, (r.used >= r.cap ? '◆ ' : '') + r.used + '/' + r.cap));
+        const tr = el('tr'), job = el('td', 'st-job', icon(r.hero));
+        tr.append(job, el('td', 'st-lv', Skills.LEVELS ? t('char.lv', { lv: r.lv }) : ''), tree,
+          el('td', 'st-runs', icon('ship') + ' ' + fmtNum(r.runs)));
+        body.append(tr);
+        if (r.levels.length) {
+          // the learned skills on a line of their own under the bar, so a full tree fits a phone
+          const sub = el('tr', 'st-sub'), slots = el('td', 'st-slots', r.levels.map((x) => slotIcon(r.hero, x.slot) + x.lv).join(' '));
+          job.rowSpan = 2;
+          slots.colSpan = 3;
+          sub.append(slots);
+          body.append(sub);
+        }
+      }
+      const table = el('table', 'st-chars');
+      table.append(body);
+      box.append(table);
+    }
+    const learn = row('stats.learn').p, back = row('stats.back').p;
+    const chips = el('div', 'st-chips');
+    chips.append(stChip(t('skills.plus'), '×' + fmtNum(learn.a), t('stats.learn')),
+      stChip(t('skills.auto'), '×' + fmtNum(learn.b), t('stats.learn')),
+      stChip(t('skills.minus'), '×' + fmtNum(back.a), t('stats.back')),
+      stChip(t('skills.resetIcon'), '×' + fmtNum(back.b), t('stats.back')),
+      stChip('⬆', t('stats.restoreVal', row('stats.restore').p), t('stats.restore')));
+    box.append(chips);
+  }
+  function stTile(cls, mark, value, label) {
+    const d = el('div', 'st-tile' + (cls ? ' ' + cls : ''));
+    d.title = label;
+    d.append(el('span', 'st-mark', mark), el('span', 'st-num', value));
+    return d;
+  }
+  /** One of the tree's buttons, as it looks there, and how often it was pressed. */
+  function stChip(face, value, label) {
+    const c = el('span', 'st-chip');
+    c.title = label;
+    c.append(el('span', 'st-face', face), el('span', 'st-n', value));
+    return c;
   }
 
   function statsText() {
@@ -2212,7 +2337,7 @@
   }
 
   function openStats() {
-    $('skillsMenu').open = false;
+    $('gearMenu').open = false;
     $('statsMsg').textContent = '';
     hide('statsText');
     renderStats();
@@ -2236,8 +2361,8 @@
 
   /**
    * Levels on: "Lv 4" (▲ when the run took it up a level) and a bar of how far to the next one, no
-   * numbers (growth.md). Levels off: "技能點 +3（⏱ +1　🐋 +2）", just "技能點 +n" when the bank cap
-   * took some, nothing when none came.
+   * numbers (growth.md); the bar grows from where the run started (growBar). Levels off:
+   * "技能點 +3（⏱ +1　🐋 +2）", just "技能點 +n" when the bank cap took some, nothing when none came.
    */
   function renderSpLine() {
     const line = $('spLine'), lvLine = $('lvLine');
@@ -2245,13 +2370,16 @@
     lvLine.textContent = '';
     hide('spLine');
     hide('lvLine');
+    growSeq++;
     if (!spGain) return;
     if (Skills.LEVELS) {
-      const c = Save.char(save, runChar.id), up = spGain.lv1 > spGain.lv0;
+      const c = Save.char(save, runChar.id);
       if (!c) return;
-      lvLine.append(el('span', 'lv-num' + (up ? ' up' : ''), (up ? '▲ ' : '') + t('char.lv', { lv: spGain.lv1 })),
-        barEl('xp-track', Skills.levelFrac(c.exp)));
+      const num = el('span', 'lv-num', t('char.lv', { lv: spGain.lv0 }));
+      const bar = barEl('xp-track', Skills.levelFrac(Math.max(0, c.exp - spGain.exp)));
+      lvLine.append(num, bar);
       show('lvLine');
+      growBar(num, bar.firstChild, spGain.lv1 > spGain.lv0, spGain.lv1, Skills.levelFrac(c.exp));
       return;
     }
     if (spGain.sp <= 0) return;
@@ -2261,6 +2389,43 @@
       line.append(el('span', 'sp-why', p.boss ? t('end.spBoth', { a: p.survive, b: p.boss, boss: icon(Core.BOSS_TYPE) }) : t('end.spOne', { a: p.survive })));
     }
     show('spLine');
+  }
+
+  /**
+   * Looks only, 0.3 s a step (growth.md): the bar fills from where the run started; when the run
+   * took the character up, it fills to the end, the number jumps to the new level with ▲, and the
+   * bar fills again from empty to where it is now. It stops on a line that reads by itself; with
+   * reduced motion that line comes at once.
+   */
+  const GROW_WAIT = 400; // ms after the end screen opens, so the eye is there first
+  let growSeq = 0;
+  function growBar(num, fill, up, lv, frac) {
+    const seq = growSeq;
+    const width = (f) => (Math.max(0, Math.min(1, f)) * 100).toFixed(1) + '%';
+    const land = () => {
+      num.textContent = (up ? '▲ ' : '') + t('char.lv', { lv: lv });
+      num.classList.toggle('up', up);
+    };
+    if (reduceMotion) {
+      land();
+      fill.style.width = width(frac);
+      return;
+    }
+    const at = (ms, fn) => setTimeout(() => { if (seq === growSeq) fn(); }, ms);
+    if (!up) {
+      at(GROW_WAIT, () => { fill.style.width = width(frac); });
+      return;
+    }
+    at(GROW_WAIT, () => { fill.style.width = '100%'; });
+    at(GROW_WAIT + 320, () => {
+      land();
+      num.classList.add('bump');
+      fill.classList.add('instant'); // back to empty at once, then grow again
+      fill.style.width = '0%';
+      void fill.offsetWidth;
+      fill.classList.remove('instant');
+      fill.style.width = width(frac);
+    });
   }
 
   /** Looks only, 0.3 s: the points fly into the button back to the plaza, where the tree is. */
@@ -2293,18 +2458,22 @@
   window.addEventListener('keydown', (e) => {
     const tag = e.target && e.target.tagName;
     const typing = tag === 'INPUT' || tag === 'TEXTAREA';
+    // ⚙️, its items and the language buttons: Enter works them, never the screen under them
+    const corner = !!(e.target && e.target.closest && e.target.closest('#langBox'));
     if (panelOpen()) {
-      if (e.code === 'Escape' && $('skillsMenu').open) {
+      if (e.code === 'Escape' || (e.code === 'KeyK' && !typing && visible('skillsOv'))) {
         e.preventDefault();
-        $('skillsMenu').open = false;
-      } else if (e.code === 'Escape' || (e.code === 'KeyK' && !typing && visible('skillsOv') && !OVER.some(visible))) {
-        e.preventDefault();
-        closeTop(); // K closes the skill tree it opened
+        closePanels(); // K closes the skill tree it opened
       }
       return;
     }
+    if (e.code === 'Escape' && $('gearMenu').open) {
+      e.preventDefault();
+      $('gearMenu').open = false;
+      return;
+    }
     if (menu) {
-      if (!typing) menuKey(e, tag);
+      if (!typing) menuKey(e, tag, corner);
       return;
     }
     if (!typing && MOVE_CODES.has(e.code)) {
@@ -2313,7 +2482,7 @@
     }
     if (!state) {
       if (!lobby || typing) return;
-      if (e.key === 'Enter' && tag !== 'BUTTON') {
+      if (e.key === 'Enter' && tag !== 'BUTTON' && !corner) {
         e.preventDefault();
         startRun();
         return;
@@ -2353,9 +2522,9 @@
    * Keys on the desk: Enter steps in as the character played last (a focused map or 🗑 does its
    * own thing). In the maker: Enter makes the character, Esc goes back to the desk, 1 to 4 pick a job.
    */
-  function menuKey(e, tag) {
+  function menuKey(e, tag, corner) {
     if (menu === 'desk') {
-      if (e.key === 'Enter' && tag !== 'BUTTON') {
+      if (e.key === 'Enter' && tag !== 'BUTTON' && !corner) {
         const list = Save.known(save), c = list.find((x) => x.id === curId) || list[0];
         if (c) {
           e.preventDefault();
@@ -2365,7 +2534,7 @@
         disarm();
       }
     } else if (menu === 'create') {
-      if (e.key === 'Enter' && !(e.target && e.target.id === 'btnMakeBack')) {
+      if (e.key === 'Enter' && !corner && !(e.target && e.target.id === 'btnMakeBack')) {
         e.preventDefault();
         makeNow();
       } else if (e.code === 'Escape' && Save.known(save).length) {
@@ -2427,9 +2596,7 @@
 
   document.querySelectorAll('#langSwitch button').forEach((b) => b.addEventListener('click', () => setLang(b.dataset.lang)));
   PANELS.forEach((id) => $(id).addEventListener('click', (e) => {
-    if (e.target !== e.currentTarget) return;
-    if (OVER.indexOf(id) !== -1) hide(id);
-    else closePanels();
+    if (e.target === e.currentTarget) closePanels();
   }));
   $('btnClaim').addEventListener('click', claimChest);
   $('btnResume').addEventListener('click', () => setPaused(false));
@@ -2459,20 +2626,21 @@
     if (armed && !(e.target && e.target.closest && e.target.closest('.map-del.armed'))) disarm();
   });
 
-  // The skill tree, its ⋯ menu, back up and restore, My Stats.
+  // The skill tree; ⚙️ with back up and restore and My Stats.
   $('btnSkillsClose').addEventListener('click', closePanels);
   $('btnAuto').addEventListener('click', autoAssign);
   $('btnPlus').addEventListener('click', () => { if (selSlot) learnOne(selSlot); });
   $('btnMinus').addEventListener('click', unlearnOne);
-  $('btnResetAll').addEventListener('click', resetAllSkills);
+  $('btnResetAll').addEventListener('click', pressReset);
   $('btnSaveOpen').addEventListener('click', openSavePanel);
   $('btnStatsOpen').addEventListener('click', openStats);
   document.addEventListener('click', (e) => {
-    const m = $('skillsMenu');
+    const m = $('gearMenu');
     if (m.open && !m.contains(e.target)) m.open = false;
+    if (resetArmed && e.target !== $('btnResetAll')) disarmReset(); // a press anywhere else lets ↺ go
   });
-  $('btnSaveClose').addEventListener('click', () => hide('saveOv'));
-  $('btnStatsClose').addEventListener('click', () => hide('statsOv'));
+  $('btnSaveClose').addEventListener('click', closePanels);
+  $('btnStatsClose').addEventListener('click', closePanels);
   $('btnBackup').addEventListener('click', downloadBackup);
   $('btnCopyCode').addEventListener('click', copySaveCode);
   $('codeIn').addEventListener('input', (e) => {
@@ -2504,7 +2672,10 @@
   window.addEventListener('storage', (e) => {
     if (e.key !== null && e.key !== Save.KEY) return;
     loadSave();
-    if (menu === 'desk') showDesk();
+    if (menu === 'desk') {
+      if (Save.known(save).length || saveLocked) renderDesk();
+      else showCreate();
+    }
     if (visible('skillsOv')) renderSkills();
     if (visible('statsOv')) renderStats();
   });
