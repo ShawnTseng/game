@@ -809,27 +809,27 @@
   }
 
   /**
-   * Over my head: my name, the way a name floats over a player in an online game (my level is in
-   * the corner and on the desk). Under my feet, on a touch screen until I first move: how to move.
+   * Under my feet: my name, small, the way a name sits under a player in an online game (my level
+   * is in the corner and on the desk; Shawn 12/6: under the figure, and smaller). Under the name, on
+   * a touch screen until I first move: how to move.
    */
   function drawAvatarLabels(v, a, ui) {
     const c = curChar();
-    const top = toScreen(v, a.x, a.y + headTop(a.heroId));
-    const y = Math.max(top.y - 13 * ui, 14 * ui); // stays on the screen when I stand at the top
-    note(pill(c ? charName(c) : t('hero.' + a.heroId + '.name'), top.x, y, {
-      size: 14 * ui, bold: true, padX: 9 * ui, padY: 3 * ui, fill: 'rgba(10,12,28,0.6)', stroke: 'rgba(255,255,255,0.3)', lineWidth: 1, color: '#ffffff',
+    const feet = toScreen(v, a.x, a.y + feetBelow(a.heroId));
+    const y = Math.min(feet.y + 10 * ui, VH - 9 * ui); // stays on the screen when I stand at the bottom
+    note(pill(c ? charName(c) : t('hero.' + a.heroId + '.name'), feet.x, y, {
+      size: 11 * ui, bold: true, padX: 6 * ui, padY: 2 * ui, fill: 'rgba(10,12,28,0.5)', stroke: 'rgba(255,255,255,0.22)', lineWidth: 1, color: '#ffffff',
     }), 'me');
     if (hintOn && touchFirst) {
-      const p = toScreen(v, a.x, a.y);
-      note(pill(t('lobby.hintTouch'), p.x, p.y + 34 * v.scale + 14 * ui, {
+      note(pill(t('lobby.hintTouch'), feet.x, y + 24 * ui, {
         size: 13 * ui, bold: true, padX: 10 * ui, padY: 5 * ui, fill: 'rgba(255,209,102,0.14)', stroke: '#ffd166', dash: [4, 3], color: '#ffd166',
       }), 'me-hint');
     }
   }
 
-  /** Where a figure's hair ends above the point it stands on, at its size in the plaza (world units, negative). */
-  function headTop(code) {
-    return World && World.SIZE[code] ? -0.51 * World.SIZE[code] : -24;
+  /** Where a figure's feet are below the point it stands on, at its size in the plaza (world units). */
+  function feetBelow(code) {
+    return World && World.SIZE[code] ? 0.45 * World.SIZE[code] : 34;
   }
 
   // ------------------------------------------------------------ the desk and the character maker
