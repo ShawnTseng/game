@@ -12,6 +12,9 @@
  *   effects   WorldArt.fx: the four jobs' attacks and the boss's shot (drawn live)
  *   small     every attack, boost, crate prize, skill slot, card number and job, the settings cog (WorldArt.ICONS), and the
  *             world codes, as stickers 14 to 46 CSS px square: WorldArt.icon, iconURL
+ *   opening   five pictures when a character is made (world-full.md): the old map in a bookshop at
+ *             night, the touch, the ink drawing you, Fog Harbor and your job's master, the blank
+ *             rising at night: WorldArt.opening (the game times them and writes the one line)
  *
  * Use (world units = CSS px at zoom 1; codes are the game's):
  *   WorldArt.setRes(r)                  device pixels per world unit (dpr * zoom), when it changes
@@ -24,6 +27,10 @@
  *     flash  white hit flash          tier  light: 0 small, 1, 2 big
  *     look   jobs: { face, hair, hairColor, skin } (char.js names)
  *     head   jobs: true = the head alone, bare (the character maker's look choices)
+ *     elder  jobs: the job's old master instead (own hair, beard, a stoop; the pioneer's scratched shield)
+ *     nod    jobs: 1 head bowed, 2 bowed with eyes shut (the master's nod)
+ *     lines  jobs: ink lines on paper only, no colour (the opening's drawing)
+ *     unarmed jobs: without the weapon (the opening, before the ink draws it)
  *     still  reduced motion: the clearest frame, no movement
  *     frame  a fixed frame number (sheets and tests)
  *   WorldArt.ground(ctx, x0, y0, w, h)  the beach under a world rectangle (the view)
@@ -43,6 +50,9 @@
  *                                       device px per CSS px, default min(2, devicePixelRatio)
  *   WorldArt.warmIcons(pairs, ms)       make image addresses for [code, s] pairs ahead (in the lobby);
  *                                       call again until true
+ *   WorldArt.opening(ctx, w, h, k, f, o) the opening's picture k (0 to WorldArt.OPENING - 1) at f 0..1
+ *                                       through it, filling a w x h screen; o: { job, look, t seconds
+ *                                       since it began (flicker, stars), still: reduced motion }
  * Every frame of a picture is drawn once at the current resolution and kept (64 MB, least
  * recently used dropped first), so a crowd costs one image copy each. Plain script, no DOM text.
  */
@@ -194,6 +204,7 @@
   /**
    * Storybook: parts [{ path, col, fill, light, detail, ink, heavy, raw }] back to front. One heavy
    * outline around all of them (heavier on the shadow side), then each part washed and lined.
+   * S.ink (a paper colour): lines only, every part filled with that paper (the opening's ink drawing).
    */
   function figure(g, list, S) {
     g.lineJoin = 'round'; g.lineCap = 'round'; g.strokeStyle = INK;
@@ -203,10 +214,11 @@
       g.restore();
     }
     for (const p of list) {
-      if (p.raw) { g.save(); p.raw(g); g.restore(); continue; }
-      if (p.col) wash(g, p.path, p.col, S);
+      if (p.raw) { if (!S.ink) { g.save(); p.raw(g); g.restore(); } continue; }
+      if (S.ink) { if (p.col || p.fill) { g.beginPath(); p.path(g); g.fillStyle = S.ink; g.fill(); } }
+      else if (p.col) wash(g, p.path, p.col, S);
       else if (p.fill) { g.beginPath(); p.path(g); g.fillStyle = p.fill; g.fill(); }
-      if (p.light) { g.save(); g.beginPath(); p.path(g); g.clip(); p.light(g); g.restore(); }
+      if (p.light && !S.ink) { g.save(); g.beginPath(); p.path(g); g.clip(); p.light(g); g.restore(); }
       if (p.ink !== false) { g.lineWidth = S.il; g.strokeStyle = INK; g.beginPath(); p.path(g); g.stroke(); }
       if (p.detail) { g.save(); g.lineWidth = S.il; g.strokeStyle = INK; g.fillStyle = INK; p.detail(g); g.restore(); }
     }
@@ -370,6 +382,17 @@
       legs: ['#4a4036', '#2f2821', '#6e6152'], boots: ['#3e2a1c', '#281a10', '#5e4230'], rest: 16,
       hand: { x: 13.5, y: 11 },
     },
+  };
+
+  // The four masters (jobs.md), for the opening: the same clothes, older. Their hair colours stay
+  // out of HAIRS, so the character maker never offers them.
+  const OLD_GREY = ['#cdc9c2', '#948e85', '#f1eee8'];
+  const OLD_WHITE = ['#eef0f3', '#b3b9c6', '#ffffff'];
+  const ELDERS = {
+    pioneer: { look: { face: 'round', hair: 'short', skin: 'tan' }, hair: OLD_GREY, beard: 'full', tache: true },
+    lookout: { look: { face: 'sharp', hair: 'ponytail', skin: 'tan' }, hair: OLD_WHITE, beard: 'short' },
+    stargazer: { look: { face: 'smile', hair: 'bun', skin: 'fair' }, hair: OLD_WHITE },
+    lamplighter: { look: { face: 'round', hair: 'short', skin: 'deep' }, hair: OLD_WHITE, tache: true },
   };
 
   const JOB_ANIMS = {
@@ -555,6 +578,10 @@
       list.push({ path: Hd((q) => tube(q, [{ x: -16.4, y: -12.6 }, { x: -22.4 + sw * 0.4, y: -7 }, { x: -25 + sw, y: 3 }, { x: -23 + sw * 1.4, y: 12.6 }], [3.3, 4.4, 3.8, 1.2])), col: hair, detail: Hd((q) => { q.beginPath(); q.moveTo(-22 + sw * 0.4, -5); q.quadraticCurveTo(-24 + sw, 3, -22.6 + sw * 1.2, 9.6); q.stroke(); }) });
     } else if (look.hair === 'bob') {
       list.push({ path: Hd((q) => { q.moveTo(-19.6, -8); q.quadraticCurveTo(-24.4, 5, -21, 14.8); q.quadraticCurveTo(-18.6, 17.6, -15.4, 15.2); q.quadraticCurveTo(-14.6, 18.2, -11.2, 16.4); q.lineTo(-8, 13); q.lineTo(15, 13); q.quadraticCurveTo(21, 4, 20, -8); q.closePath(); }), col: hair });
+    } else if (look.hair === 'bun') {
+      // the stargazer's master: silver hair up in a bun with a brass pin through it
+      list.push({ path: Hd((q) => circle(q, -12.6, -18.6, 7.4)), col: hair, detail: Hd((q) => { q.beginPath(); q.arc(-12.6, -18.6, 4.2, Math.PI * 1.05, Math.PI * 1.75); q.stroke(); }) });
+      list.push({ path: Hd((q) => { q.save(); q.translate(-12.6, -18.6); q.rotate(-0.5); q.rect(-11, -0.9, 22, 1.8); q.restore(); }), col: BRASS, heavy: false });
     }
   }
 
@@ -575,7 +602,17 @@
     q.closePath();
   }
 
-  function headParts(list, job, J, P, Q, look, skin, hair) {
+  // the masters' beards and moustache, in the head's frame (the face toward +x, the mouth at 3..7, 12)
+  function beardFull(q) { q.moveTo(-13.2, 6.6); q.quadraticCurveTo(-11.6, 20, 1.6, 26.4); q.quadraticCurveTo(14.6, 22.6, 18.2, 8.8); q.quadraticCurveTo(13, 14.2, 7.8, 14.4); q.quadraticCurveTo(5.2, 16.4, 2.6, 14.4); q.quadraticCurveTo(-4.6, 14.6, -13.2, 6.6); q.closePath(); }
+  function beardShort(q) { q.moveTo(-11.6, 9.6); q.quadraticCurveTo(-8.4, 19.4, 2.4, 21.6); q.quadraticCurveTo(13, 19.6, 16.6, 10.6); q.quadraticCurveTo(12.4, 14.6, 7.8, 14.6); q.quadraticCurveTo(5.2, 16.4, 2.6, 14.6); q.quadraticCurveTo(-4.4, 15, -11.6, 9.6); q.closePath(); }
+  function beardLines(q) { q.globalAlpha = 0.55; q.beginPath(); q.moveTo(-6.4, 15.4); q.quadraticCurveTo(-4.4, 18.6, -1.4, 20.6); q.moveTo(4.6, 17.4); q.quadraticCurveTo(5.2, 19.2, 4.4, 20.8); q.moveTo(11, 15.8); q.quadraticCurveTo(11.2, 17.8, 9.8, 19.4); q.stroke(); q.globalAlpha = 1; }
+  function tache(q) { q.moveTo(5.6, 9.4); q.quadraticCurveTo(1, 8.4, -1.8, 13.2); q.quadraticCurveTo(2, 12, 5.4, 11.6); q.quadraticCurveTo(8.8, 12, 12.4, 13.6); q.quadraticCurveTo(10.4, 8.4, 5.6, 9.4); q.closePath(); }
+  function brows(q) {
+    q.moveTo(-5, -0.4); q.quadraticCurveTo(-1.2, -4.4, 3.4, -2.6); q.quadraticCurveTo(-0.6, -1.6, -5, -0.4); q.closePath();
+    q.moveTo(6.6, -2.4); q.quadraticCurveTo(10.6, -4.2, 13.8, -1.2); q.quadraticCurveTo(10.4, -2.2, 6.6, -2.4); q.closePath();
+  }
+
+  function headParts(list, job, J, P, Q, look, skin, hair, E) {
     const Hd = (fn) => local(Q.head, Q.ha, fn);
     const kind = look.face, expr = P.face;
     list.push({ path: Hd((q) => circle(q, 0, 0, 19)), col: skin, detail: Hd(faceDetail(kind, expr)) });
@@ -602,6 +639,12 @@
         detail: Hd((q) => { q.beginPath(); q.moveTo(-4, -21.6); q.quadraticCurveTo(6, -15, 15.8, -10.6); q.stroke(); q.beginPath(); circle(q, 15.4, -10.8, 1.1); q.fill(); }) });
     } else if (job === 'stargazer') {
       list.push({ path: Hd((q) => star4(q, 12.2, -14.2, 3.6, 1)), col: BRASS });
+    }
+    if (E) {
+      // a master: bushy brows, and the men a beard or a moustache, all in the hair's colour
+      list.push({ path: Hd(brows), col: hair, heavy: false });
+      if (E.beard) list.push({ path: Hd(E.beard === 'short' ? beardShort : beardFull), col: hair, detail: Hd(beardLines) });
+      if (E.tache) list.push({ path: Hd(tache), col: hair, heavy: false });
     }
   }
 
@@ -666,12 +709,13 @@
   }
 
   /** The far arm with the weapon in its hand. */
-  function weaponParts(list, job, J, P, Q, skin) {
+  function weaponParts(list, job, J, P, Q, skin, bare) {
     const sleeve = job === 'pioneer' ? J.top : job === 'lookout' ? J.top : J.top;
     const fh = Q.fh, wa = P.wa * D;
     const W = (fn) => local(fh, wa, fn);
     if (job === 'stargazer') list.push(sleevePart(Q.Sf, Q.Ef, fh, sleeve, true, J.trim));
     else list.push(sleevePart(Q.Sf, Q.Ef, fh, sleeve, false, null, job === 'lookout' ? J.stripe : null));
+    if (bare) { list.push({ path: (q) => circle(q, fh.x, fh.y, 2.6), col: skin }); return; }
     if (job === 'pioneer') {
       list.push({ path: W((q) => { q.moveTo(-3.7, -4.6); q.lineTo(-4.4, -23.6); q.quadraticCurveTo(-4.2, -29.6, 1.2, -31.8); q.lineTo(4.4, -27.2); q.lineTo(3.9, -4.6); q.closePath(); }), col: STEEL,
         light: W((q) => { q.strokeStyle = 'rgba(255,255,255,0.85)'; q.lineWidth = 1.2; q.beginPath(); q.moveTo(2.6, -6); q.lineTo(2.9, -26.4); q.stroke(); }),
@@ -759,7 +803,18 @@
     };
   }
 
-  function nearArmParts(list, job, J, P, Q, skin) {
+  // the old pioneer's shield (jobs.md): every scratch a dark cut with a bright edge
+  const SCRATCHES = [[-7.6, -5.4, -1.8, -9.6], [-9.2, 1.6, -3, -3.2], [1.8, 5.6, 8.4, -1.6], [-4.6, 7.6, 3.4, 9.8], [4.6, -8.8, 8.8, -4.4], [-8.2, 5.4, -5.4, 9.2], [-2.6, -1, 5.6, 2.6], [3.2, -3.6, 7.4, 1]];
+  function scratches(q, c) {
+    q.strokeStyle = rgba(INK, 0.75); q.beginPath();
+    for (const s of SCRATCHES) { q.moveTo(c.x + s[0], c.y + s[1]); q.lineTo(c.x + s[2], c.y + s[3]); }
+    q.stroke();
+    q.strokeStyle = 'rgba(255,248,226,0.7)'; q.lineWidth *= 0.7; q.beginPath();
+    for (const s of SCRATCHES) { q.moveTo(c.x + s[0] + 0.5, c.y + s[1] + 0.5); q.lineTo(c.x + s[2] + 0.5, c.y + s[3] + 0.5); }
+    q.stroke();
+  }
+
+  function nearArmParts(list, job, J, P, Q, skin, elder) {
     if (job === 'stargazer') list.push(sleevePart(Q.Sn, Q.En, Q.nh, J.top, true, J.trim));
     else list.push(sleevePart(Q.Sn, Q.En, Q.nh, J.top, false, null, job === 'lookout' ? J.stripe : null));
     list.push({ path: (q) => circle(q, Q.nh.x, Q.nh.y, 2.6), col: skin });
@@ -773,15 +828,21 @@
         q.beginPath(); q.moveTo(c.x + 0.3, c.y + 6.8); q.lineTo(c.x + 2.2, c.y + 1.7); q.lineTo(c.x + 0.3, c.y - 0.2); q.lineTo(c.x - 1.6, c.y + 1.7); q.closePath(); q.fillStyle = INK; q.fill();
         q.beginPath(); circle(q, c.x + 0.3, c.y - 0.2, 1.1); q.fillStyle = BRASS[0]; q.fill(); q.stroke();
       } });
+      if (elder) list.push({ path: (q) => ell(q, c.x, c.y, 10.6, 11.6, 0), ink: false, heavy: false, detail: (q) => scratches(q, c) });
     }
   }
 
   function paintJob(job) {
     return function (g, S, anim, f, o) {
-      const J = JOBS[job];
-      const look = Object.assign({}, J.look, o.look || {});
-      const P = jobPose(job, anim, f), Q = jobJoints(P);
-      const skin = SKINS[look.skin] || SKINS.tan, hair = HAIRS[look.hairColor] || HAIRS.chestnut;
+      const J = JOBS[job], E = o.elder ? ELDERS[job] : null;
+      const look = Object.assign({}, J.look, E ? E.look : o.look || {});
+      const P = jobPose(job, anim, f);
+      if (E) P.lean += 3; // a master stoops a little
+      const nod = clamp(o.nod | 0, 0, 2);
+      if (nod) { P.tilt += nod * 7; P.lean += nod; if (nod === 2) P.face = 'blink'; }
+      const Q = jobJoints(P);
+      const skin = SKINS[look.skin] || SKINS.tan, hair = E ? E.hair : HAIRS[look.hairColor] || HAIRS.chestnut;
+      if (o.lines) S = Object.assign({}, S, { ink: PAPER[0] });
       if (o.head) {
         // the head alone and bare (no hat, nothing carried), so a look reads the same on every job
         const bare = [];
@@ -790,15 +851,15 @@
         figure(g, bare, S);
         return 0;
       }
-      groundShadow(g, P.x * 0.4 + 0.4, 30.2, 16.5, 4.6, 0.32);
+      if (!o.lines) groundShadow(g, P.x * 0.4 + 0.4, 30.2, 16.5, 4.6, 0.32);
       const list = [];
       backParts(list, job, J, P, Q, look, hair);
-      if (!P.front) weaponParts(list, job, J, P, Q, skin);
+      if (!P.front) weaponParts(list, job, J, P, Q, skin, o.unarmed);
       legParts(list, J, Q, job === 'stargazer');
       torsoParts(list, job, J, P, Q);
-      headParts(list, job, J, P, Q, look, skin, hair);
-      nearArmParts(list, job, J, P, Q, skin);
-      if (P.front) weaponParts(list, job, J, P, Q, skin);
+      headParts(list, job, J, P, Q, look, skin, hair, E);
+      nearArmParts(list, job, J, P, Q, skin, !!E);
+      if (P.front) weaponParts(list, job, J, P, Q, skin, o.unarmed);
       figure(g, list, S);
       if (P.star) {
         const s = job === 'stargazer' && anim === 'attack' ? on(Q.fh, 0, -53, P.wa * D) : { x: Q.head.x - 16, y: Q.head.y - 18 };
@@ -1091,11 +1152,12 @@
     paper: ['#faf3e2', '#e3d3ae', '#fffaf0'], sea: ['#8fb0c2', '#6a8ea3', '#b8d0dd'], navy: ['#3f5f8c', '#2a4468', '#6f8fbd'],
   };
 
-  function paintLighthouse(g, S, ph) {
+  function paintLighthouse(g, S, ph, lit) {
+    const on = lit == null ? 1 : lit;
     groundShadow(g, 4, 50, 40, 8, 0.3);
     const a = ph * TAU;
     // the turning light first, behind the lantern
-    g.save(); g.translate(0, -88);
+    g.save(); g.translate(0, -88); g.globalAlpha = on;
     for (const k of [0, Math.PI]) {
       const b = a + k, len = 46, half = 0.2;
       const gl = g.createRadialGradient(0, 0, 2, 0, 0, len);
@@ -1123,6 +1185,11 @@
       { path: cap, col: C.wax, detail: (q) => { q.beginPath(); circle(q, 0, -106, 1.6); q.fill(); } },
       { raw: (q) => { q.strokeStyle = rgba(C.sea[1], 0.7); q.lineWidth = S.il * 1.6; q.beginPath(); for (const x of [-34, -20, 22, 34]) { q.moveTo(x - 5, 48); q.quadraticCurveTo(x, 44.6 + Math.sin(a * 2 + x) * 0.8, x + 5, 48); } q.stroke(); } },
     ], S);
+    if (on < 1) {
+      // not lit yet: the lantern's glass dark
+      g.save(); g.globalAlpha = 1 - on; g.fillStyle = '#39415a'; g.fillRect(-8.5, -96, 17, 22); g.restore();
+      g.lineWidth = S.il; g.strokeStyle = INK; g.beginPath(); g.moveTo(-3, -96); g.lineTo(-3, -74); g.moveTo(3, -96); g.lineTo(3, -74); g.rect(-8.5, -96, 17, 22); g.stroke();
+    }
   }
 
   function paintBoard(g, S, ph) {
@@ -2213,12 +2280,799 @@
     ctx.restore();
   }
 
+  // ================================================================ the opening
+
+  /*
+   * The opening (world-full.md), played once when a character is made. The page times the five
+   * pictures, skips them on any key or tap and writes the only words (the last picture's line);
+   * everything else is drawn here, from the character's job and look:
+   *   0 an old bookshop at night: a big old map on the desk, Fog Harbor in fog in the middle, the
+   *     sea monsters round it, and beyond them a wide yellowed blank
+   *   1 your hand touches the blank, the ink climbs it, and you fall into the map
+   *   2 the ink draws you, line by line, then your colours, and last the weapon in your hand
+   *   3 you land on the quay; the lighthouse lights; your job's master nods at the guild's door
+   *   4 night: beyond the sea, the blank rises
+   */
+  const lerp = (a, b, k) => a + (b - a) * k;
+  const ease = (k) => k * k * (3 - 2 * k);
+  const seg = (f, a, b) => clamp((f - a) / (b - a), 0, 1);
+
+  /** A closed wobbly loop round (cx, cy): an island, a blot. */
+  function blob(q, cx, cy, rx, ry, n, seed, jit) {
+    const r = rng(seed), P = [];
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * TAU, k = 1 + (r() - 0.5) * jit;
+      P.push({ x: cx + Math.cos(a) * rx * k, y: cy + Math.sin(a) * ry * k });
+    }
+    const nx = (i) => P[(i + 1) % n];
+    q.moveTo((P[n - 1].x + P[0].x) / 2, (P[n - 1].y + P[0].y) / 2);
+    for (let i = 0; i < n; i++) q.quadraticCurveTo(P[i].x, P[i].y, (P[i].x + nx(i).x) / 2, (P[i].y + nx(i).y) / 2);
+    q.closePath();
+  }
+
+  /** The blank paper you fall onto (picture 2's ground), over the whole screen. */
+  function blankPaper(ctx, w, h) {
+    ctx.fillStyle = PAPER[0]; ctx.fillRect(0, 0, w, h);
+    const pat = paperGrain(ctx);
+    if (pat.setTransform && typeof DOMMatrix !== 'undefined') pat.setTransform(new DOMMatrix().scale(1 / curRes));
+    ctx.save(); ctx.globalAlpha = 0.3; ctx.fillStyle = pat; ctx.fillRect(0, 0, w, h); ctx.restore();
+    const R = Math.hypot(w, h) / 2, vg = ctx.createRadialGradient(w / 2, h / 2, R * 0.35, w / 2, h / 2, R);
+    vg.addColorStop(0, 'rgba(150,104,48,0)'); vg.addColorStop(1, 'rgba(150,104,48,0.42)');
+    ctx.fillStyle = vg; ctx.fillRect(0, 0, w, h);
+  }
+
+  // -------- 0 and 1: the map on the bookshop's desk (map units: 145 x 100 round its middle)
+
+  const MAP_W = 145, MAP_H = 100, MAP_TILT = -0.035;
+  const MAP_MONSTERS = [
+    { paint: paintSerpent, x: -27, y: -14, s: 0.2, ph: 0.15 },
+    { paint: paintFlyfish, x: 26, y: -17, s: 0.16, ph: 0.4, flip: true },
+    { paint: paintCrab, x: 24, y: 17, s: 0.15, ph: 0.2 },
+    { paint: paintIslandfish, x: -24, y: 16, s: 0.21, ph: 0.6 },
+  ];
+
+  /** The map's paper: a little ragged, its top right corner turned over. */
+  function mapEdge(q) {
+    const r = rng(5150), hw = MAP_W / 2, hh = MAP_H / 2, P = [];
+    const side = (x0, y0, x1, y1, n) => {
+      for (let i = 0; i < n; i++) P.push({ x: lerp(x0, x1, i / n) + (r() - 0.5) * 0.8, y: lerp(y0, y1, i / n) + (r() - 0.5) * 0.8 });
+    };
+    side(-hw, -hh, hw - 11, -hh, 20);
+    side(hw - 11, -hh, hw, -hh + 10, 2);
+    side(hw, -hh + 10, hw, hh, 14);
+    side(hw, hh, -hw, hh, 22);
+    side(-hw, hh, -hw, -hh, 14);
+    q.moveTo(P[0].x, P[0].y);
+    for (let i = 1; i < P.length; i++) q.lineTo(P[i].x, P[i].y);
+    q.closePath();
+  }
+
+  function paintMap(g, S) {
+    const hw = MAP_W / 2, hh = MAP_H / 2;
+    g.lineJoin = 'round'; g.lineCap = 'round';
+    // its shadow on the desk, then the yellowed paper, darker toward its edges
+    g.save(); g.translate(1.4, 2.2); g.beginPath(); mapEdge(g); g.fillStyle = 'rgba(10,5,2,0.5)'; g.fill(); g.restore();
+    const pg = g.createRadialGradient(-8, -6, 6, 0, 0, 95);
+    pg.addColorStop(0, '#f4e6c2'); pg.addColorStop(0.6, '#e5cd94'); pg.addColorStop(1, '#c09a58');
+    g.beginPath(); mapEdge(g); g.fillStyle = pg; g.fill();
+    g.save(); g.beginPath(); mapEdge(g); g.clip();
+    // old stains, the ring a cup left, the folds
+    for (const s of [[-50, -28, 14, 0.14], [47, 33, 12, 0.11], [-6, 40, 10, 0.08], [30, -38, 9, 0.07]]) {
+      const sg = g.createRadialGradient(s[0], s[1], 0, s[0], s[1], s[2]);
+      sg.addColorStop(0, 'rgba(140,88,34,' + s[3] + ')'); sg.addColorStop(1, 'rgba(140,88,34,0)');
+      g.fillStyle = sg; g.fillRect(s[0] - s[2], s[1] - s[2], s[2] * 2, s[2] * 2);
+    }
+    g.strokeStyle = 'rgba(118,74,28,0.3)'; g.lineWidth = 1; g.beginPath(); circle(g, -55, 31, 8.4); g.stroke();
+    g.lineWidth = 0.5; g.beginPath(); circle(g, -55, 31, 7.6); g.stroke();
+    for (const c of [[0, -hh, 0, hh], [-hw, 0, hw, 0]]) {
+      g.lineWidth = S.il * 1.4;
+      g.strokeStyle = 'rgba(105,66,24,0.2)'; g.beginPath(); g.moveTo(c[0], c[1]); g.lineTo(c[2], c[3]); g.stroke();
+      g.strokeStyle = 'rgba(255,250,232,0.3)'; g.beginPath(); g.moveTo(c[0] + 0.6, c[1] + 0.6); g.lineTo(c[2] + 0.6, c[3] + 0.6); g.stroke();
+    }
+    // what is drawn: a pale sea whose waves thin out where the drawing stops, then only the blank
+    g.save(); g.translate(0, 1); g.scale(1, 33 / 47);
+    const sea = g.createRadialGradient(0, 0, 0, 0, 0, 50);
+    sea.addColorStop(0, 'rgba(84,124,138,0.26)'); sea.addColorStop(0.78, 'rgba(84,124,138,0.2)'); sea.addColorStop(1, 'rgba(84,124,138,0)');
+    g.fillStyle = sea; g.fillRect(-52, -52, 104, 104);
+    g.restore();
+    const wr = rng(99);
+    g.lineWidth = S.il * 0.9;
+    for (let row = 0, y = -36; y < 38; y += 4.4, row++) {
+      for (let x = -52 + (row % 2) * 3.2; x < 52; x += 6.4) {
+        const px = x + (wr() - 0.5) * 1.6, py = y + (wr() - 0.5) * 1.2;
+        const a = 0.62 * seg(1.06 - Math.hypot(px / 47, (py - 1) / 33) - (wr() - 0.5) * 0.14, 0, 0.2);
+        if (a <= 0.02 || Math.hypot((px - 2) / 15, (py - 2) / 11) < 1) continue;
+        g.strokeStyle = 'rgba(52,74,84,' + a.toFixed(3) + ')';
+        g.beginPath(); g.moveTo(px - 1.7, py); g.quadraticCurveTo(px, py - 1.4, px + 1.7, py); g.stroke();
+      }
+    }
+    // Fog Harbor: the island, its houses and piers, the lighthouse lit, fog round it
+    const isle = (q) => blob(q, 2, 2, 12.5, 8.4, 11, 31, 0.36);
+    g.save(); g.translate(2, 2); g.scale(1.16, 1.2); g.translate(-2, -2);
+    g.beginPath(); isle(g); g.strokeStyle = 'rgba(42,26,16,0.3)'; g.lineWidth = S.il; g.stroke();
+    g.restore();
+    g.beginPath(); isle(g); g.fillStyle = '#dcc38c'; g.fill();
+    g.save(); g.clip();
+    g.beginPath(); blob(g, 0, 0, 8, 5, 9, 32, 0.4); g.fillStyle = 'rgba(118,146,86,0.4)'; g.fill();
+    g.restore();
+    g.beginPath(); isle(g); g.strokeStyle = INK; g.lineWidth = S.il * 1.4; g.stroke();
+    g.lineWidth = S.il * 0.7;
+    for (const b of [[-5, -2.4], [-1.8, -4.2], [1.4, -1.4], [4.6, -3.2], [-3, 2], [3.2, 2.2], [6.8, 0.2]]) {
+      g.beginPath(); g.rect(b[0] - 1, b[1] - 0.8, 2, 1.6); g.fillStyle = '#c69a72'; g.fill(); g.strokeStyle = INK; g.stroke();
+      g.beginPath(); g.moveTo(b[0] - 1.2, b[1] - 0.8); g.lineTo(b[0], b[1] - 1.9); g.lineTo(b[0] + 1.2, b[1] - 0.8); g.closePath(); g.fillStyle = '#9a5a40'; g.fill(); g.stroke();
+    }
+    g.lineWidth = S.il;
+    g.beginPath(); g.moveTo(-3.4, 9.4); g.lineTo(-3.6, 13); g.moveTo(1.4, 10.2); g.lineTo(1.4, 14); g.moveTo(6.2, 9.2); g.lineTo(7, 12.6); g.stroke();
+    const L = { x: 11.6, y: -2.4 };
+    const lg = g.createRadialGradient(L.x, L.y - 4.8, 0.2, L.x, L.y - 4.8, 6.5);
+    lg.addColorStop(0, 'rgba(255,222,130,0.9)'); lg.addColorStop(1, 'rgba(255,222,130,0)');
+    g.fillStyle = lg; g.fillRect(L.x - 7, L.y - 12, 14, 14);
+    g.beginPath(); g.moveTo(L.x - 1.1, L.y); g.lineTo(L.x - 0.65, L.y - 4.2); g.lineTo(L.x + 0.65, L.y - 4.2); g.lineTo(L.x + 1.1, L.y); g.closePath();
+    g.fillStyle = '#f6efdf'; g.fill(); g.lineWidth = S.il * 0.8; g.stroke();
+    g.fillStyle = '#a3392a'; g.fillRect(L.x - 0.9, L.y - 2.5, 1.8, 0.9);
+    g.beginPath(); circle(g, L.x, L.y - 4.9, 0.95); g.fillStyle = '#ffd25e'; g.fill(); g.stroke();
+    for (const p of [[-10, -6, 8, 0.42], [13, 6, 7, 0.36], [-1, 10, 6, 0.32], [-15, 4, 5, 0.3], [16, -8, 5, 0.28]]) {
+      const fg = g.createRadialGradient(p[0], p[1], 0, p[0], p[1], p[2]);
+      fg.addColorStop(0, 'rgba(250,247,238,' + p[3] + ')'); fg.addColorStop(1, 'rgba(250,247,238,0)');
+      g.fillStyle = fg; g.fillRect(p[0] - p[2], p[1] - p[2], p[2] * 2, p[2] * 2);
+    }
+    // a compass rose, north up
+    const cr = { x: 35, y: -1 };
+    g.lineWidth = S.il; g.strokeStyle = rgba(INK, 0.85);
+    g.beginPath(); circle(g, cr.x, cr.y, 5.2); g.stroke();
+    g.beginPath(); star4(g, cr.x, cr.y, 7.6, 1.6); g.fillStyle = 'rgba(244,232,200,0.95)'; g.fill(); g.stroke();
+    g.beginPath(); g.moveTo(cr.x, cr.y - 7.6); g.lineTo(cr.x + 1.6, cr.y); g.lineTo(cr.x - 1.6, cr.y); g.closePath(); g.fillStyle = '#a3392a'; g.fill(); g.stroke();
+    // the sea monsters: the same prints that come out of the blank at night
+    for (const m of MAP_MONSTERS) {
+      g.save(); g.translate(m.x, m.y); g.scale(m.flip ? -m.s : m.s, m.s);
+      m.paint(g, styleFor(S.u * m.s), m.ph);
+      g.restore();
+    }
+    // age at the paper's edge
+    g.lineWidth = 7; g.strokeStyle = 'rgba(104,64,22,0.2)'; g.beginPath(); mapEdge(g); g.stroke();
+    g.restore();
+    // the corner turned over, and the paper's edge
+    const A = { x: hw - 11, y: -hh }, B = { x: hw, y: -hh + 10 }, T = { x: hw - 10, y: -hh + 11 };
+    g.beginPath(); g.moveTo(A.x + 0.4, A.y + 0.8); g.lineTo(B.x - 0.4, B.y + 1); g.lineTo(T.x + 0.8, T.y + 1.6); g.closePath(); g.fillStyle = 'rgba(40,22,8,0.3)'; g.fill();
+    const fl = g.createLinearGradient(A.x, A.y, T.x, T.y);
+    fl.addColorStop(0, '#efe0b8'); fl.addColorStop(1, '#d6bd86');
+    g.beginPath(); g.moveTo(A.x, A.y); g.lineTo(B.x, B.y); g.lineTo(T.x, T.y); g.closePath(); g.fillStyle = fl; g.fill();
+    g.lineWidth = S.il * 0.8; g.strokeStyle = 'rgba(80,50,20,0.55)'; g.stroke();
+    g.beginPath(); mapEdge(g); g.stroke();
+  }
+
+  function mapPic(u, res) {
+    return picture('open.map|' + u.toFixed(3) + '|' + res.toFixed(3), { x0: -75, y0: -53, x1: 76, y1: 55 }, u, res, function (g) {
+      paintMap(g, styleFor(u));
+      finish(g, paperGrain, 0.24, 0);
+    });
+  }
+
+  /** Where things sit in the bookshop for a screen w x h (CSS px): the map, the lamp, the inkwell. */
+  function shopLayout(w, h) {
+    const m = Math.min(w, h), tall = h > w * 1.1;
+    // on a phone the map is as wide as the screen and a little more: its edges are blank anyway
+    const mw = tall ? w * 1.06 : Math.min(w * 0.9, h * 0.95), cy = h * (tall ? 0.53 : 0.6), half = mw * 0.345;
+    return {
+      w: w, h: h, m: m, mw: mw, u: mw / MAP_W, cx: w / 2, cy: cy, top: h * 0.2,
+      // where you touch the blank: nothing is drawn there, and your hand comes in from the lower right
+      touch: tall ? { x: 28, y: 41 } : { x: 54, y: 30 },
+      lamp: tall ? { x: w * 0.2, y: cy + half + h * 0.12 } : { x: Math.min(w - m * 0.11, w / 2 + mw * 0.6), y: cy - half - h * 0.015 },
+      well: tall ? { x: w * 0.8, y: cy - half - h * 0.04 } : { x: Math.max(m * 0.12, w / 2 - mw * 0.58), y: cy - half - h * 0.035 },
+    };
+  }
+  /** A point on the map (map units) on the screen. */
+  function onMap(L, x, y) {
+    const c = Math.cos(MAP_TILT), s = Math.sin(MAP_TILT);
+    return { x: L.cx + (x * c - y * s) * L.u, y: L.cy + (x * s + y * c) * L.u };
+  }
+
+  const BOOKS = ['#5b2a22', '#2f4a3b', '#6d5232', '#38344f', '#7a4f26', '#4a2f3d', '#2d3e52', '#6a3a2a'];
+  function shopRoom(ctx, L) {
+    const w = L.w, h = L.h, top = L.top;
+    // the back wall: shelves of old books, as far as the desk
+    ctx.fillStyle = '#1a120c'; ctx.fillRect(-w, -h, w * 3, top + h + 2);
+    const r = rng(77), rowH = Math.max(44, L.m * 0.11);
+    for (let y = top - 4; y > -rowH; y -= rowH) {
+      for (let x = -20 - r() * 20; x < w + 20;) {
+        const bw = (0.016 + r() * 0.026) * L.m, bh = rowH * (0.56 + r() * 0.36);
+        if (r() < 0.06) { x += bw * 1.8; continue; }
+        const lean = r() < 0.07 ? (r() - 0.5) * 0.32 : 0;
+        ctx.save(); ctx.translate(x + bw / 2, y); ctx.rotate(lean);
+        ctx.fillStyle = BOOKS[Math.floor(r() * BOOKS.length)]; ctx.fillRect(-bw / 2, -bh, bw, bh);
+        ctx.fillStyle = 'rgba(255,226,170,0.16)'; ctx.fillRect(-bw / 2 + 1.5, -bh * 0.84, bw - 3, 1.6); ctx.fillRect(-bw / 2 + 1.5, -bh * 0.24, bw - 3, 1.6);
+        ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.fillRect(bw / 2 - 2.2, -bh, 2.2, bh);
+        ctx.restore();
+        x += bw + 0.6;
+      }
+      ctx.fillStyle = '#3a2717'; ctx.fillRect(-w, y, w * 3, 7);
+      ctx.fillStyle = 'rgba(255,214,160,0.1)'; ctx.fillRect(-w, y, w * 3, 1.6);
+    }
+    // the desk, its grain running across
+    const dg = ctx.createLinearGradient(0, top, 0, h);
+    dg.addColorStop(0, '#553623'); dg.addColorStop(1, '#2e1c11');
+    ctx.fillStyle = dg; ctx.fillRect(-w, top, w * 3, h * 2);
+    ctx.fillStyle = '#6a452b'; ctx.fillRect(-w, top, w * 3, 4);
+    ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillRect(-w, top + 4, w * 3, 3);
+    const gr = rng(31);
+    ctx.lineWidth = 1.2;
+    for (let i = 0; i < 24; i++) {
+      const y = top + 10 + gr() * (h - top);
+      ctx.strokeStyle = 'rgba(24,12,5,' + (0.16 + gr() * 0.18).toFixed(2) + ')';
+      ctx.beginPath(); ctx.moveTo(-10, y);
+      ctx.bezierCurveTo(w * 0.3, y + (gr() - 0.5) * 16, w * 0.65, y + (gr() - 0.5) * 16, w + 10, y + (gr() - 0.5) * 8);
+      ctx.stroke();
+    }
+  }
+
+  const AMBER = ['#c98a3c', '#8c5a20', '#f2c47c'];
+  const FLAME = -57; // the flame's middle above the lamp's foot, in lamp units
+  /** The oil lamp, the room's only light (lamp units: L.m / 600 px; its foot at L.lamp). */
+  function shopLamp(ctx, L, t, still) {
+    const s = L.m / 600, S = styleFor(s), fl = still ? 0 : Math.sin(t * 17) * 0.05 + Math.sin(t * 9.3) * 0.04;
+    ctx.save(); ctx.translate(L.lamp.x, L.lamp.y); ctx.scale(s, s);
+    groundShadow(ctx, 9, 2, 34, 8, 0.45);
+    figure(ctx, [
+      { path: (q) => ell(q, 0, 0, 26, 6.4, 0), col: BRASS },
+      { path: (q) => { q.moveTo(-9, -3); q.lineTo(-5, -15); q.lineTo(5, -15); q.lineTo(9, -3); q.closePath(); }, col: BRASS },
+      { path: (q) => ell(q, 0, -26, 18, 12, 0), col: AMBER, light: (q) => { q.fillStyle = 'rgba(255,244,214,0.6)'; q.beginPath(); ell(q, 7, -30, 5, 2.8, -0.5); q.fill(); } },
+      { path: (q) => q.rect(-9.5, -41, 19, 5), col: BRASS },
+    ], S);
+    ctx.save(); ctx.translate(0, FLAME + 8); ctx.scale(1 - fl * 0.6, 1 + fl);
+    const fg = ctx.createRadialGradient(0, -8, 0.5, 0, -8, 13);
+    fg.addColorStop(0, 'rgba(255,251,230,1)'); fg.addColorStop(0.4, 'rgba(255,214,110,0.85)'); fg.addColorStop(1, 'rgba(255,170,60,0)');
+    ctx.fillStyle = fg; ctx.beginPath(); circle(ctx, 0, -8, 13); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(0, -21); ctx.quadraticCurveTo(5.4, -8, 0, 0); ctx.quadraticCurveTo(-5.4, -8, 0, -21); ctx.closePath();
+    ctx.fillStyle = '#fff4c8'; ctx.fill();
+    ctx.restore();
+    const glass = (q) => { q.moveTo(-6.6, -41); q.bezierCurveTo(-15, -48, -13, -66, -5.4, -74); q.lineTo(-5, -96); q.lineTo(5, -96); q.lineTo(5.4, -74); q.bezierCurveTo(13, -66, 15, -48, 6.6, -41); q.closePath(); };
+    ctx.beginPath(); glass(ctx); ctx.fillStyle = 'rgba(255,248,228,0.14)'; ctx.fill();
+    ctx.lineWidth = S.il * 1.3; ctx.strokeStyle = rgba(INK, 0.8); ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = S.il * 2.2;
+    ctx.beginPath(); ctx.moveTo(7.2, -49); ctx.bezierCurveTo(11, -56, 9.6, -64, 3.6, -72); ctx.stroke();
+    ctx.restore();
+  }
+  /** The dark of the room, thinner near the lamp, and its warm light. */
+  function shopLight(ctx, L, t, still) {
+    const fl = still ? 1 : 1 + 0.03 * Math.sin(t * 13.1) + 0.02 * Math.sin(t * 7.7 + 1);
+    const fx = L.lamp.x, fy = L.lamp.y + FLAME * (L.m / 600), R = Math.hypot(L.w, L.h) * 1.3 * fl;
+    const dk = ctx.createRadialGradient(fx, fy, R * 0.04, fx, fy, R);
+    dk.addColorStop(0, 'rgba(14,8,4,0)'); dk.addColorStop(0.4, 'rgba(14,8,4,0.3)'); dk.addColorStop(1, 'rgba(14,8,4,0.74)');
+    ctx.fillStyle = dk; ctx.fillRect(-L.w, -L.h, L.w * 3, L.h * 3);
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    const lt = ctx.createRadialGradient(fx, fy, 0, fx, fy, R * 0.45);
+    lt.addColorStop(0, 'rgba(255,184,96,0.3)'); lt.addColorStop(1, 'rgba(255,170,80,0)');
+    ctx.fillStyle = lt; ctx.fillRect(-L.w, -L.h, L.w * 3, L.h * 3);
+    ctx.restore();
+  }
+  /** Dust drifting up through the lamplight. */
+  function shopMotes(ctx, L, t) {
+    const r = rng(123), s = L.m / 600, fx = L.lamp.x, fy = L.lamp.y + FLAME * s;
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 14; i++) {
+      const ox = (r() - 0.5) * L.m * 0.8, oy = r() * L.m * 0.5, sp = 6 + r() * 10, ph = r() * TAU, rr = (0.8 + r() * 1.4) * Math.max(1, s);
+      const x = fx + ox + Math.sin(t * 0.5 + ph) * 12, y = fy + L.m * 0.25 - mod(oy + t * sp, L.m * 0.5);
+      const a = 0.4 * (1 - Math.hypot(x - fx, y - fy) / (L.m * 0.6));
+      if (a <= 0) continue;
+      ctx.fillStyle = 'rgba(255,226,170,' + a.toFixed(3) + ')'; ctx.beginPath(); circle(ctx, x, y, rr); ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  const INKGLASS = ['#2f3648', '#151a27', '#5d6a88'];
+  const QUILL = ['#f2e9d4', '#c4b596', '#ffffff'];
+  /** The inkwell and its quill, by the map (same units as the lamp). */
+  function shopInkwell(ctx, L) {
+    const s = L.m / 600, S = styleFor(s);
+    ctx.save(); ctx.translate(L.well.x, L.well.y); ctx.scale(s, s);
+    groundShadow(ctx, 7, 1, 21, 6, 0.45);
+    const bottle = (q) => { q.moveTo(-13, 0); q.quadraticCurveTo(-16.6, -9, -10, -15); q.lineTo(-5.4, -18); q.lineTo(-5.4, -24); q.lineTo(5.4, -24); q.lineTo(5.4, -18); q.lineTo(10, -15); q.quadraticCurveTo(16.6, -9, 13, 0); q.closePath(); };
+    const vane = (q) => { q.moveTo(2.6, -30); q.bezierCurveTo(5, -54, 20, -80, 40, -96); q.bezierCurveTo(35, -74, 26, -50, 7.6, -29); q.closePath(); };
+    figure(ctx, [
+      { path: bottle, col: INKGLASS, light: (q) => { q.fillStyle = 'rgba(255,255,255,0.35)'; q.beginPath(); ell(q, 6.4, -10, 2.4, 5, 0.3); q.fill(); } },
+      { path: (q) => q.rect(-6.2, -26, 12.4, 4), col: BRASS },
+      { path: vane, col: QUILL, detail: (q) => {
+        q.beginPath(); q.moveTo(1, -22); q.bezierCurveTo(8, -50, 22, -76, 40, -96); q.stroke();
+        q.globalAlpha = 0.5; q.beginPath();
+        for (let i = 1; i < 7; i++) { const k = i / 7, x = lerp(4, 36, k), y = lerp(-34, -90, k); q.moveTo(x, y); q.lineTo(x + 4.4 - k * 2, y + 2.8); q.moveTo(x, y); q.lineTo(x - 2.4, y + 3.6); }
+        q.stroke(); q.globalAlpha = 1;
+      } },
+    ], S);
+    ctx.restore();
+  }
+
+  /** The bookshop: the room, the inkwell, the map, then what hand() adds, then the lamp's light. */
+  function shopAll(ctx, L, o, hand) {
+    shopRoom(ctx, L);
+    shopInkwell(ctx, L);
+    const pic = mapPic(L.u, curRes * 1.15);
+    ctx.save(); ctx.translate(L.cx, L.cy); ctx.rotate(MAP_TILT); ctx.drawImage(pic.c, pic.x0, pic.y0, pic.w, pic.h); ctx.restore();
+    if (hand) hand();
+    shopLamp(ctx, L, o.t, o.still);
+    shopLight(ctx, L, o.t, o.still);
+    if (!o.still) shopMotes(ctx, L, o.t);
+  }
+
+  const SHOP_ZOOM = 0.05; // picture 0 leans in this much, and picture 1 starts there
+  function openShop(ctx, w, h, f, o) {
+    const L = shopLayout(w, h), z = 1 + SHOP_ZOOM * ease(f);
+    ctx.translate(L.cx, L.cy); ctx.scale(z, z); ctx.translate(-L.cx, -L.cy);
+    shopAll(ctx, L, o);
+  }
+
+  // your hand, the fingertip at 0, 0 and the arm down +y (hand units: L.mw / 290 px)
+  const SLEEVE = ['#6c6878', '#46424f', '#9691a3']; // a plain jumper: you, before the ink dresses you
+  const HAND = {
+    sleeve: (q) => tube(q, [{ x: -1, y: 64 }, { x: 1.5, y: 120 }, { x: 4, y: 200 }], [15.6, 18, 20]),
+    cuff: (q) => tube(q, [{ x: -1.2, y: 61 }, { x: -0.6, y: 71 }], [15.4, 16.2]),
+    curl: (q) => { circle(q, 1.4, 28.4, 5.4); circle(q, 8.2, 29.4, 5); circle(q, 14.2, 31.8, 4.4); },
+    thumb: (q) => tube(q, [{ x: -12.4, y: 50 }, { x: -17.2, y: 40 }, { x: -14, y: 31 }], [6, 5, 4.2]),
+    back: (q) => { q.moveTo(-10, 63); q.quadraticCurveTo(-16.4, 50, -10.6, 34); q.quadraticCurveTo(-4, 28, 3, 29); q.quadraticCurveTo(13, 29.6, 18.4, 36); q.quadraticCurveTo(19.6, 50, 12, 63); q.closePath(); },
+    index: (q) => tube(q, [{ x: -5.4, y: 31 }, { x: -3.2, y: 16 }, { x: 0, y: 3.6 }], [5.2, 4.5, 3.7]),
+  };
+  function handParts(skin) {
+    return [
+      { path: HAND.sleeve, col: SLEEVE },
+      { path: HAND.cuff, col: [SLEEVE[1], '#33303b', SLEEVE[0]], detail: (q) => { q.globalAlpha = 0.4; q.beginPath(); for (let x = -12; x <= 12; x += 3) { q.moveTo(x, 62.6); q.lineTo(x + 0.3, 69.6); } q.stroke(); q.globalAlpha = 1; } },
+      { path: HAND.curl, col: skin },
+      { path: HAND.thumb, col: skin, detail: (q) => { q.globalAlpha = 0.5; q.beginPath(); ell(q, -14.6, 32.4, 2.2, 2.8, 0.4); q.stroke(); q.globalAlpha = 1; } },
+      { path: HAND.back, col: skin, detail: (q) => { q.globalAlpha = 0.45; q.beginPath(); q.moveTo(-1.4, 33); q.quadraticCurveTo(1.4, 31.6, 4, 33.2); q.moveTo(6, 33.6); q.quadraticCurveTo(8.4, 32.4, 10.6, 34); q.stroke(); q.globalAlpha = 1; } },
+      { path: HAND.index, col: skin, detail: (q) => {
+        q.beginPath(); ell(q, -0.6, 4.6, 2.1, 2.8, -0.15); q.fillStyle = 'rgba(255,246,236,0.75)'; q.fill();
+        q.globalAlpha = 0.6; q.stroke(); q.globalAlpha = 1;
+        q.beginPath(); q.moveTo(-5.2, 17.4); q.quadraticCurveTo(-3, 16.2, -1, 17.2); q.stroke();
+      } },
+    ];
+  }
+  // the ink runs up from the fingertip: the main line first, the others branch off it
+  const VEINS = [
+    [[0, 0], [-1, 8], [-1.6, 16], [-2.4, 26], [-5.4, 36], [-8.6, 47], [-7, 60], [-8, 78], [-6, 104], [-7, 140]],
+    [[-1.6, 16], [2.6, 22], [6.6, 30], [9.4, 40], [10, 54], [12, 70], [11, 96], [13, 130]],
+    [[-2.4, 26], [-8.4, 30], [-13.4, 34], [-16.6, 40]],
+    [[6.6, 30], [12.4, 31.6], [16, 36], [15, 46]],
+    [[-8.6, 47], [-1.6, 52], [4, 58], [3.4, 72], [0, 96]],
+  ];
+  const VEIN_AT = [0, 0.1, 0.16, 0.16, 0.31];
+  /** The first len units of a line through pts. */
+  function partial(q, pts, len) {
+    q.moveTo(pts[0][0], pts[0][1]);
+    for (let i = 1; i < pts.length && len > 0; i++) {
+      const a = pts[i - 1], b = pts[i], d = Math.hypot(b[0] - a[0], b[1] - a[1]), k = Math.min(1, len / d);
+      q.lineTo(a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k);
+      len -= d;
+    }
+  }
+  function handInk(ctx, ink) {
+    // the skin darkens from the fingertip up
+    ctx.save();
+    ctx.beginPath(); HAND.index(ctx); HAND.back(ctx); HAND.thumb(ctx); HAND.curl(ctx); ctx.clip();
+    const R = 6 + ink * 80, sg = ctx.createRadialGradient(0, 0, 0, 0, 0, R);
+    sg.addColorStop(0, rgba(INK, 0.82)); sg.addColorStop(0.6, rgba(INK, 0.5)); sg.addColorStop(1, rgba(INK, 0));
+    ctx.fillStyle = sg; ctx.fillRect(-30, -6, 60, 80);
+    ctx.restore();
+    // and runs on up in lines, over the sleeve too
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    VEINS.forEach((v, i) => {
+      const len = (ink - VEIN_AT[i]) * 170;
+      if (len <= 0) return;
+      ctx.strokeStyle = rgba(INK, 0.35); ctx.lineWidth = i ? 3.2 : 4.4;
+      ctx.beginPath(); partial(ctx, v, len); ctx.stroke();
+      ctx.strokeStyle = INK; ctx.lineWidth = i ? 1.3 : 1.9;
+      ctx.beginPath(); partial(ctx, v, len); ctx.stroke();
+    });
+  }
+  function inkBlot(ctx, x, y, r, seed) {
+    const s = rng(seed);
+    ctx.fillStyle = INK;
+    ctx.beginPath(); blob(ctx, x, y, r, r * 0.86, 13, seed, 0.5); ctx.fill();
+    for (let i = 0; i < 9; i++) {
+      // a drop thrown out, with a tail pointing back at the blot
+      const a = s() * TAU, d = r * (1.05 + s() * 0.7), rr = r * (0.03 + s() * 0.07), tail = rr * (2 + s() * 3);
+      const px = x + Math.cos(a) * d, py = y + Math.sin(a) * d * 0.86;
+      ctx.beginPath(); ell(ctx, px, py, rr, rr * 0.8, a);
+      ctx.moveTo(px - Math.sin(a) * rr * 0.7, py + Math.cos(a) * rr * 0.7);
+      ctx.quadraticCurveTo(px - Math.cos(a) * tail * 0.5, py - Math.sin(a) * tail * 0.5, px - Math.cos(a) * tail, py - Math.sin(a) * tail);
+      ctx.quadraticCurveTo(px - Math.cos(a) * tail * 0.5, py - Math.sin(a) * tail * 0.5, px + Math.sin(a) * rr * 0.7, py - Math.cos(a) * rr * 0.7);
+      ctx.fill();
+    }
+  }
+
+  function openTouch(ctx, w, h, f, o) {
+    const L = shopLayout(w, h), look = Object.assign({}, JOBS[o.job].look, o.look || {});
+    const skin = SKINS[look.skin] || SKINS.tan, tip = onMap(L, L.touch.x, L.touch.y), hu = L.mw / 290, ang = -0.6, Z = 1 + SHOP_ZOOM;
+    const reach = ease(seg(f, 0, 0.24)), ink = seg(f, 0.22, 0.62), fall = seg(f, 0.56, 0.9);
+    // falling in: from where picture 0 ended, closer and closer to the touch, turning
+    const ts = { x: L.cx + (tip.x - L.cx) * Z, y: L.cy + (tip.y - L.cy) * Z }, e = ease(fall);
+    ctx.translate(lerp(ts.x, w / 2, e), lerp(ts.y, h / 2, e)); ctx.rotate(fall * fall * 0.8);
+    const zf = Math.pow(46, fall * fall);
+    ctx.scale(zf, zf); ctx.translate(-ts.x, -ts.y);
+    ctx.translate(L.cx, L.cy); ctx.scale(Z, Z); ctx.translate(-L.cx, -L.cy);
+    shopAll(ctx, L, o, () => {
+      // the blank takes the ink: a blot where you touch, and a ring running out from it
+      if (ink > 0) inkBlot(ctx, tip.x, tip.y, hu * (1.5 + 5 * ink + 18 * fall * fall), 606);
+      const ring = seg(f, 0.22, 0.42);
+      if (ring > 0 && ring < 1) {
+        ctx.strokeStyle = rgba(INK, 0.5 * (1 - ring)); ctx.lineWidth = hu * 0.9;
+        ctx.beginPath(); ctx.ellipse(tip.x, tip.y, hu * (4 + 34 * ring), hu * (3 + 26 * ring), MAP_TILT, 0, TAU); ctx.stroke();
+      }
+      // your hand comes in from the lower right, then the ink climbs it
+      const off = (1 - reach) * Math.hypot(w, h) * 0.9;
+      ctx.save(); ctx.translate(tip.x - Math.sin(ang) * off, tip.y + Math.cos(ang) * off); ctx.rotate(ang); ctx.scale(hu, hu);
+      figure(ctx, handParts(skin), styleFor(hu));
+      if (ink > 0) handInk(ctx, ink);
+      ctx.restore();
+    });
+  }
+  /** Picture 1's end on the screen: into the ink, then out onto the blank paper of picture 2. */
+  function touchEnd(ctx, w, h, f) {
+    const dark = seg(f, 0.72, 0.84), iris = seg(f, 0.84, 1);
+    if (dark > 0) { ctx.fillStyle = rgba(INK, dark); ctx.fillRect(0, 0, w, h); }
+    if (iris > 0) {
+      ctx.save(); ctx.beginPath(); circle(ctx, w / 2, h / 2, ease(iris) * Math.hypot(w, h) * 0.52); ctx.clip();
+      blankPaper(ctx, w, h);
+      ctx.restore();
+    }
+  }
+
+  // -------- 2: the ink draws you
+
+  function openInk(ctx, w, h, f, o) {
+    blankPaper(ctx, w, h);
+    const J = JOBS[o.job], size = Math.min(h * 0.6, w * 0.7), u = size / 100, x = w / 2, y = h * 0.6;
+    const base = { size: size, look: o.look, still: true };
+    const lines = seg(f, 0.04, 0.5), colour = seg(f, 0.5, 0.72), arm = seg(f, 0.78, 0.92);
+    // ink spatters round you as it starts: ragged splats, each with a drop or two flung further out
+    const sr = rng(515);
+    ctx.fillStyle = INK;
+    for (let i = 0; i < 16; i++) {
+      const a = sr() * TAU, d = (50 + sr() * 30) * u, at = sr() * 0.5, rr = (0.6 + sr() * 1.8) * u;
+      const px = x + Math.cos(a) * d, py = y - 8 * u + Math.sin(a) * d * 1.15, n = 1 + (sr() * 2.4 | 0);
+      const drops = [];
+      for (let j = 0; j < n; j++) drops.push([rr * (1.7 + sr() * 1.6), (sr() - 0.5) * 0.7, rr * (0.16 + sr() * 0.2)]);
+      if (f < at) continue;
+      ctx.globalAlpha = 0.78 * Math.min(1, (f - at) * 8);
+      ctx.beginPath(); blob(ctx, px, py, rr * 1.2, rr * 0.95, 7, 900 + i, 0.4);
+      for (const q of drops) circle(ctx, px + Math.cos(a + q[1]) * q[0], py + Math.sin(a + q[1]) * q[0], q[2]);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    // the lines, from your head down
+    const yw = lerp(y - 46 * u, y + 34 * u, ease(lines));
+    if (lines > 0 && colour < 1) {
+      ctx.save(); ctx.beginPath(); ctx.rect(0, 0, w, yw); ctx.clip();
+      draw(ctx, o.job, x, y, Object.assign({ lines: true, unarmed: true }, base));
+      ctx.restore();
+    }
+    if (lines > 0 && lines < 1) {
+      // the wet tip of the ink, still drawing
+      const tx = x + Math.sin(f * 61) * 20 * u;
+      ctx.fillStyle = INK; ctx.beginPath(); circle(ctx, tx, yw, 2.4 * u); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.beginPath(); circle(ctx, tx - 0.7 * u, yw - 0.8 * u, 0.7 * u); ctx.fill();
+    }
+    // your colours soak in from the middle out (a softer ring first)
+    if (colour > 0 && arm < 1) {
+      for (const k of [[1.12, 0.45], [1, 1]]) {
+        ctx.save(); ctx.globalAlpha = k[1]; ctx.beginPath(); circle(ctx, x, y - 6 * u, ease(colour) * 96 * u * k[0]); ctx.clip();
+        draw(ctx, o.job, x, y, Object.assign({ unarmed: true }, base));
+        ctx.restore();
+      }
+    }
+    // the weapon last: the ink gathers in your hand, then it is there
+    const gather = seg(f, 0.7, 0.84), hx = x + (J.hand.x + 2) * u, hy = y + (J.hand.y - 16) * u;
+    if (gather > 0 && gather < 1) {
+      ctx.strokeStyle = INK; ctx.lineCap = 'round';
+      for (let i = 0; i < 7; i++) {
+        const a = (i / 7) * TAU + gather * 1.2, r0 = (8 + 52 * (1 - ease(gather))) * u, r1 = r0 + 12 * u * (1 - gather);
+        ctx.lineWidth = 1.6 * u * (1 - gather * 0.5);
+        ctx.beginPath(); ctx.moveTo(hx + Math.cos(a) * r1, hy + Math.sin(a) * r1);
+        ctx.quadraticCurveTo(hx + Math.cos(a + 0.4) * (r0 + r1) / 2, hy + Math.sin(a + 0.4) * (r0 + r1) / 2, hx + Math.cos(a + 0.5) * r0, hy + Math.sin(a + 0.5) * r0);
+        ctx.stroke();
+      }
+    }
+    if (arm > 0) {
+      ctx.save(); ctx.globalAlpha = ease(arm); draw(ctx, o.job, x, y, base); ctx.restore();
+      const sp = seg(f, 0.82, 1);
+      if (sp > 0 && sp < 1) {
+        ctx.save(); ctx.globalCompositeOperation = 'lighter';
+        const gl = ctx.createRadialGradient(hx, hy, 0, hx, hy, 30 * u);
+        gl.addColorStop(0, 'rgba(255,236,170,' + (0.7 * (1 - sp)).toFixed(3) + ')'); gl.addColorStop(1, 'rgba(255,236,170,0)');
+        ctx.fillStyle = gl; ctx.fillRect(hx - 30 * u, hy - 30 * u, 60 * u, 60 * u);
+        ctx.restore();
+        ctx.beginPath(); star4(ctx, hx, hy, (6 + 10 * sp) * u * (1 - sp * 0.6), 1.2 * u); ctx.fillStyle = 'rgba(255,250,225,' + (1 - sp).toFixed(3) + ')'; ctx.fill();
+      }
+    }
+  }
+
+  // -------- 3 and 4: Fog Harbor's quay at dusk, then at night
+
+  /** Where things sit on the quay for a screen w x h; tall screens (phones) stack them closer. */
+  function harborLayout(w, h) {
+    const tall = h > w * 1.1, yH = h * (tall ? 0.26 : 0.34), yQ = h * (tall ? 0.37 : 0.5);
+    const gs = tall ? w / 128 : Math.min(w * 0.3, h * 0.62) / 100, gy = h * (tall ? 0.6 : 0.73), gx = w * (tall ? 0.3 : 0.17);
+    return {
+      w: w, h: h, yH: yH, yQ: yQ,
+      lh: { x: w * (tall ? 0.8 : 0.83), y: yH + h * 0.035, s: ((tall ? 0.2 : 0.27) * h) / 164 },
+      guild: { x: gx, y: gy, s: gs },
+      // the master stands on the guild's step, about as tall as its door; you stand nearer
+      master: { x: gx, y: gy - 2 * gs, size: 51 * gs },
+      you: { x: w * (tall ? 0.7 : 0.55), y: h * (tall ? 0.8 : 0.82), size: tall ? w * 0.46 : h * 0.3 },
+    };
+  }
+
+  function harborSky(ctx, H, night, t, still) {
+    const sky = ctx.createLinearGradient(0, 0, 0, H.yH);
+    if (night) { sky.addColorStop(0, '#070a15'); sky.addColorStop(1, '#1b2342'); }
+    else { sky.addColorStop(0, '#1e2a4d'); sky.addColorStop(0.5, '#56577c'); sky.addColorStop(0.82, '#b9867a'); sky.addColorStop(1, '#e6ab78'); }
+    ctx.fillStyle = sky; ctx.fillRect(0, 0, H.w, H.yH + 1);
+    const r = rng(night ? 4711 : 1717);
+    if (night) {
+      for (let i = 0; i < 60; i++) {
+        const x = r() * H.w, y = r() * H.yH * 0.95, rr = 0.6 + r() * 1.1, sp = 1 + r() * 2, base = 0.35 + r() * 0.5;
+        const tw = still ? 0.75 : 0.55 + 0.45 * Math.sin(t * sp + i);
+        ctx.fillStyle = 'rgba(255,248,226,' + (tw * base).toFixed(3) + ')';
+        ctx.beginPath(); circle(ctx, x, y, rr); ctx.fill();
+      }
+    } else {
+      // long clouds lit from below
+      for (let i = 0; i < 5; i++) {
+        const cx = r() * H.w, cy = H.yH * (0.35 + r() * 0.5), rx = H.w * (0.12 + r() * 0.16), ry = H.yH * (0.025 + r() * 0.03);
+        ctx.fillStyle = 'rgba(232,160,130,' + (0.18 + r() * 0.16).toFixed(2) + ')';
+        ctx.beginPath(); ell(ctx, cx + (still ? 0 : t * 4), cy, rx, ry, 0); ctx.fill();
+      }
+    }
+  }
+  function harborSea(ctx, H, night, t, still) {
+    const sea = ctx.createLinearGradient(0, H.yH, 0, H.yQ);
+    if (night) { sea.addColorStop(0, '#1d2c45'); sea.addColorStop(1, '#0e1828'); }
+    else { sea.addColorStop(0, '#7d8aa0'); sea.addColorStop(0.25, '#4e6a85'); sea.addColorStop(1, '#2a4560'); }
+    ctx.fillStyle = sea; ctx.fillRect(0, H.yH, H.w, H.yQ - H.yH);
+    // small waves, bigger and brighter nearer
+    const r = rng(2020), rows = 9;
+    ctx.lineCap = 'round';
+    for (let j = 0; j < rows; j++) {
+      const k = (j + 1) / rows, y = H.yH + (H.yQ - H.yH) * k * k * 0.96, len = 4 + k * 16, gap = len * 3.2;
+      ctx.strokeStyle = night ? 'rgba(170,200,230,' + (0.08 + 0.18 * k).toFixed(3) + ')' : 'rgba(236,224,214,' + (0.12 + 0.3 * k).toFixed(3) + ')';
+      ctx.lineWidth = 0.8 + k * 1.2;
+      const drift = still ? 0 : (t * (6 + k * 10)) % gap, off = r() * gap;
+      ctx.beginPath();
+      for (let x = -gap + off + drift; x < H.w + gap; x += gap) { ctx.moveTo(x, y); ctx.quadraticCurveTo(x + len / 2, y - 1 - k * 2, x + len, y); }
+      ctx.stroke();
+    }
+  }
+  /** The lighthouse out on the sea; lit 0..1. Its light: a glow, a beam turning, a path on the water. */
+  function harborLighthouse(ctx, H, lit, t, still) {
+    const s = H.lh.s, x = H.lh.x, y = H.lh.y - 48 * s;
+    ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
+    paintLighthouse(ctx, styleFor(s), still ? 0.1 : t * 0.12, lit);
+    ctx.restore();
+    if (lit <= 0) return;
+    const lx = x, ly = y - 85 * s, L = Math.max(H.w, H.h) * 1.1, a = still ? 0.5 : t * 0.9;
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    const gl = ctx.createRadialGradient(lx, ly, 0, lx, ly, 60 * s);
+    gl.addColorStop(0, 'rgba(255,232,160,' + (0.55 * lit).toFixed(3) + ')'); gl.addColorStop(1, 'rgba(255,232,160,0)');
+    ctx.fillStyle = gl; ctx.fillRect(lx - 60 * s, ly - 60 * s, 120 * s, 120 * s);
+    for (const k of [0, Math.PI]) {
+      // seen from the side, a turning beam sweeps left and right, brightest pointing at you
+      const b = a + k, c = Math.cos(b), toward = Math.max(0, Math.sin(b));
+      if (Math.abs(c) < 0.05) continue;
+      const ex = lx + c * L, ey = ly + L * 0.03, hw = L * (0.03 + 0.07 * toward);
+      const bg = ctx.createLinearGradient(lx, ly, ex, ey);
+      bg.addColorStop(0, 'rgba(255,236,186,' + (0.22 * lit * (0.55 + 0.45 * toward)).toFixed(3) + ')'); bg.addColorStop(1, 'rgba(255,236,186,0)');
+      ctx.fillStyle = bg; ctx.beginPath(); ctx.moveTo(lx, ly - 2 * s); ctx.lineTo(ex, ey - hw); ctx.lineTo(ex, ey + hw); ctx.lineTo(lx, ly + 2 * s); ctx.closePath(); ctx.fill();
+    }
+    for (let i = 0; i < 7; i++) {
+      const yy = H.lh.y + 4 + (i * (H.yQ - H.lh.y - 10)) / 7, ww = (10 + i * 5) * s * (still ? 1 : 0.8 + 0.2 * Math.sin(t * 3 + i));
+      ctx.fillStyle = 'rgba(255,220,140,' + (0.22 * lit * (1 - i / 8)).toFixed(3) + ')';
+      ctx.fillRect(lx - ww / 2, yy, ww, 1.6 + i * 0.3);
+    }
+    ctx.restore();
+  }
+
+  // the guild of your job: a timber house on the quay (guild units: its foot's middle at 0, 0)
+  const PLASTER = ['#dbc8a2', '#a9926b', '#f1e5c8'];
+  const LAMPLIT = ['#ffd98a', '#e7a948', '#fff3c4'];
+  const GUILD_BOX = { x0: -61, y0: -140, x1: 61, y1: 3 };
+  function guildStyle(s) { return Object.assign(styleFor(s), { lw: 1.1 / s, il: 0.65 / s }); }
+  function guildWindows(q) { for (const x of [-34, 34]) { q.rect(x - 6, -90, 12, 17); q.rect(x - 6, -48, 12, 21); } circle(q, 0, -106, 5.6); }
+  function guildMullions(q) {
+    for (const x of [-34, 34]) { q.moveTo(x, -90); q.lineTo(x, -73); q.moveTo(x - 6, -81.5); q.lineTo(x + 6, -81.5); q.moveTo(x, -48); q.lineTo(x, -27); q.moveTo(x - 6, -37.5); q.lineTo(x + 6, -37.5); }
+    q.moveTo(0, -111.6); q.lineTo(0, -100.4); q.moveTo(-5.6, -106); q.lineTo(5.6, -106);
+  }
+  function guildDoor(q) { q.moveTo(-12, -8); q.lineTo(-12, -42); q.arc(0, -42, 12, Math.PI, 0); q.lineTo(12, -8); q.closePath(); }
+  function guildLamp(q) { q.moveTo(15.6, -46); q.lineTo(20.8, -46); q.lineTo(20.2, -38); q.lineTo(16.2, -38); q.closePath(); }
+  function doorLight(g) {
+    const dg = g.createLinearGradient(0, -54, 0, -8);
+    dg.addColorStop(0, '#e9a64c'); dg.addColorStop(1, '#ffe4a0');
+    return dg;
+  }
+  function paintGuild(g, job, s) {
+    const S = guildStyle(s);
+    const wall = (q) => { q.moveTo(-48, -6); q.lineTo(-48, -92); q.lineTo(0, -124); q.lineTo(48, -92); q.lineTo(48, -6); q.closePath(); };
+    const beams = (q) => { for (const x of [-48, -24, 20, 44]) q.rect(x, -94, 4, 88); q.rect(-48, -96, 96, 4); q.rect(-48, -66, 96, 4); q.rect(-48, -10, 96, 4); };
+    const roof = (q) => { q.moveTo(-58, -89); q.lineTo(0, -137); q.lineTo(58, -89); q.lineTo(51, -87); q.lineTo(0, -127); q.lineTo(-51, -87); q.closePath(); };
+    figure(g, [
+      { path: wall, col: PLASTER, detail: (q) => { q.globalAlpha = 0.25; q.beginPath(); for (const p of [[-38, -18], [30, -56], [-10, -74], [8, -20]]) { q.moveTo(p[0], p[1]); q.lineTo(p[0] + 5, p[1] + 1); } q.stroke(); q.globalAlpha = 1; } },
+      { path: beams, col: DARKWOOD, heavy: false },
+      { path: (q) => q.rect(-51, -8, 102, 8), col: C.stone, detail: (q) => { q.beginPath(); for (let x = -45; x < 50; x += 12) { q.moveTo(x, -8); q.lineTo(x, 0); } q.stroke(); } },
+      { path: (q) => q.rect(-17, -3.4, 34, 3.4), col: C.stone, heavy: false },
+      { path: guildWindows, col: LAMPLIT, detail: (q) => { q.beginPath(); guildMullions(q); q.stroke(); } },
+      { path: (q) => { for (const x of [-34, 34]) { q.rect(x - 7.6, -73, 15.2, 2.4); q.rect(x - 7.6, -27, 15.2, 2.4); } }, col: DARKWOOD, heavy: false },
+      { path: guildDoor, fill: doorLight(g) },
+      { path: (q) => { q.moveTo(-15, -8); q.lineTo(-15, -42); q.arc(0, -42, 15, Math.PI, 0); q.lineTo(15, -8); q.lineTo(12, -8); q.lineTo(12, -42); q.arc(0, -42, 12, 0, Math.PI, true); q.lineTo(-12, -8); q.closePath(); }, col: DARKWOOD },
+      { path: roof, col: C.roof, detail: (q) => {
+        q.globalAlpha = 0.45; q.beginPath();
+        for (let k = 0.08; k < 0.95; k += 0.09) for (const sd of [-1, 1]) { q.moveTo(sd * 58 * (1 - k), -89 - 48 * k); q.lineTo(sd * 51 * (1 - k), -87 - 40 * k); }
+        q.stroke(); q.globalAlpha = 1;
+      } },
+      // the sign: a round board with a brass rim; your job's mark goes on it
+      { path: (q) => circle(q, 0, -81, 9.6), col: BRASS },
+      { path: (q) => circle(q, 0, -81, 8), col: WOOD, heavy: false },
+      // a lamp by the door
+      { path: (q) => { q.rect(16, -51.6, 7.6, 1.6); q.rect(17.6, -51, 1.4, 5.4); }, col: DARKWOOD, heavy: false },
+      { path: guildLamp, col: LAMPLIT },
+      { path: (q) => { q.moveTo(15, -46); q.lineTo(18.2, -49.4); q.lineTo(21.4, -46); q.closePath(); }, col: BRASS, heavy: false },
+    ], S);
+    const ip = iconPic(job, 13 * s, curRes);
+    if (ip) g.drawImage(ip.c, -6.5, -87.5, 13, 13);
+  }
+  /** The guild's front, kept as a picture; at night darker, its windows and door still lit. */
+  function guild(ctx, G, job, night) {
+    const s = G.s, res = curRes, B = GUILD_BOX;
+    const p = picture('open.guild|' + job + '|' + s.toFixed(3) + '|' + res.toFixed(3) + (night ? '|n' : ''), B, s, res, function (g) {
+      paintGuild(g, job, s);
+      finish(g, paperGrain, 0.22, 0);
+      if (!night) return;
+      g.globalCompositeOperation = 'source-atop'; g.fillStyle = 'rgba(10,14,32,0.52)'; g.fillRect(0, 0, g.canvas.width, g.canvas.height);
+      g.globalCompositeOperation = 'source-over';
+      const k = s * res, S = guildStyle(s);
+      g.setTransform(k, 0, 0, k, -B.x0 * k, -B.y0 * k);
+      g.fillStyle = doorLight(g); g.beginPath(); guildDoor(g); g.fill();
+      g.fillStyle = LAMPLIT[0]; g.beginPath(); guildWindows(g); guildLamp(g); g.fill();
+      g.lineWidth = S.il; g.strokeStyle = INK; g.beginPath(); guildWindows(g); guildMullions(g); guildLamp(g); g.stroke();
+    });
+    ctx.drawImage(p.c, G.x + p.x0, G.y + p.y0, p.w, p.h);
+  }
+  /** The warm light from the guild's windows, door and lamp, and its pool on the planks. */
+  function guildGlow(ctx, G, k) {
+    ctx.save(); ctx.translate(G.x, G.y); ctx.scale(G.s, G.s); ctx.globalCompositeOperation = 'lighter';
+    const glow = (x, y, r, a) => {
+      const gl = ctx.createRadialGradient(x, y, 0, x, y, r);
+      gl.addColorStop(0, 'rgba(255,200,110,' + (a * k).toFixed(3) + ')'); gl.addColorStop(1, 'rgba(255,190,100,0)');
+      ctx.fillStyle = gl; ctx.fillRect(x - r, y - r, r * 2, r * 2);
+    };
+    for (const p of [[-34, -81], [34, -81], [-34, -37], [34, -37], [0, -106]]) glow(p[0], p[1], 15, 0.3);
+    glow(0, -30, 46, 0.35); glow(18.2, -42, 16, 0.45);
+    ctx.translate(0, 4); ctx.scale(1, 0.22); glow(0, 0, 70, 0.4);
+    ctx.restore();
+  }
+
+  /** You, falling out of the ink onto the planks, facing the master. */
+  function youLand(ctx, H, f, o) {
+    const Y = H.you, u = Y.size / 100, fy = Y.y, ay = fy - 30 * u;
+    const drop = o.still ? 1 : seg(f, 0, 0.2), land = o.still ? 1 : seg(f, 0.2, 0.32);
+    const y = lerp(-0.45 * H.h, ay, drop * drop);
+    if (drop < 1) {
+      // the ink you fall in leaves a streak behind you
+      const g = ctx.createLinearGradient(0, y - 0.5 * H.h, 0, y);
+      g.addColorStop(0, rgba(INK, 0)); g.addColorStop(1, rgba(INK, 0.45));
+      ctx.fillStyle = g; ctx.fillRect(Y.x - 10 * u, y - 0.5 * H.h, 20 * u, 0.5 * H.h);
+    }
+    if (land > 0 && land < 1) {
+      // a splash of ink where you land
+      const r = rng(77), k = ease(land);
+      ctx.fillStyle = rgba(INK, 0.7 * (1 - land));
+      for (let i = 0; i < 12; i++) {
+        const a = Math.PI + r() * Math.PI, d = (14 + r() * 30) * u * k, rr = (1 + r() * 2.2) * u * (1 - land * 0.6), up = r();
+        ctx.beginPath(); circle(ctx, Y.x + Math.cos(a) * d, fy + Math.sin(a) * d * 0.5 - Math.sin(land * Math.PI) * 10 * u * up, rr); ctx.fill();
+      }
+      ctx.strokeStyle = rgba(INK, 0.5 * (1 - land)); ctx.lineWidth = 1.4 * u;
+      ctx.beginPath(); ctx.ellipse(Y.x, fy, (10 + 30 * k) * u, (3 + 9 * k) * u, 0, 0, TAU); ctx.stroke();
+    }
+    // stretched as you fall, squashed a little as you land
+    const sq = drop < 1 ? -0.06 : land < 1 ? 0.08 * Math.sin(land * Math.PI) : 0;
+    ctx.save(); ctx.translate(Y.x, fy); ctx.scale(1 + sq, 1 - sq); ctx.translate(-Y.x, -fy);
+    draw(ctx, o.job, Y.x, y, { size: Y.size, look: o.look, t: o.t, facing: -1, still: o.still });
+    ctx.restore();
+  }
+
+  function openQuay(ctx, w, h, f, o) {
+    const H = harborLayout(w, h), t = o.t, still = o.still;
+    harborSky(ctx, H, false, t, still);
+    harborSea(ctx, H, false, t, still);
+    // the lighthouse lights as you land
+    harborLighthouse(ctx, H, still ? 1 : ease(seg(f, 0.3, 0.4)), t, still);
+    const fl = seg(f, 0.3, 0.52);
+    if (!still && fl > 0 && fl < 1) {
+      const lx = H.lh.x, ly = H.lh.y - 133 * H.lh.s, R = (40 + 160 * fl) * H.lh.s;
+      ctx.save(); ctx.globalCompositeOperation = 'lighter';
+      const gl = ctx.createRadialGradient(lx, ly, 0, lx, ly, R);
+      gl.addColorStop(0, 'rgba(255,240,190,' + (0.8 * (1 - fl)).toFixed(3) + ')'); gl.addColorStop(1, 'rgba(255,240,190,0)');
+      ctx.fillStyle = gl; ctx.fillRect(lx - R, ly - R, R * 2, R * 2);
+      ctx.restore();
+    }
+    fog(ctx, 0, H.yH - h * 0.08, w, H.yQ - H.yH + h * 0.12, t, 0.7);
+    quay(ctx, 0, H.yQ, w, h - H.yQ); quayEdge(ctx, 0, w, H.yQ);
+    guild(ctx, H.guild, o.job, false);
+    guildGlow(ctx, H.guild, 0.7);
+    // your job's master at the door nods to you, once
+    const M = H.master, nod = still ? 1 : f < 0.52 || f >= 0.78 ? 0 : f < 0.58 || f >= 0.72 ? 1 : 2;
+    draw(ctx, o.job, M.x, M.y - 0.3 * M.size, { size: M.size, elder: true, nod: nod, still: true });
+    youLand(ctx, H, f, o);
+    night(ctx, w, h, 0.7);
+  }
+
+  /** The blank rising beyond the sea, k 0..1: paper white with a torn top, eating sky and sea. */
+  function blankRise(ctx, H, k, t, still) {
+    const w = H.w, h = H.h, top = H.yH - h * (0.02 + 0.19 * k), bot = H.yH + (H.yQ - H.yH) * (0.08 + 0.3 * k);
+    const r = rng(2468), n = 26, P = [];
+    for (let i = 0; i <= n; i++) {
+      const wob = still ? 0 : Math.sin(t * 0.9 + i * 1.7) * h * 0.004;
+      P.push({ x: (i / n) * w, y: top + (r() - 0.5) * h * 0.03 + Math.sin(i * 0.8) * h * 0.012 + wob, m: (r() - 0.5) * h * 0.022 });
+    }
+    const edge = (q) => {
+      q.moveTo(-4, P[0].y);
+      for (let i = 0; i < n; i++) { const a = P[i], b = P[i + 1]; q.lineTo((a.x + b.x) / 2, (a.y + b.y) / 2 + a.m); q.lineTo(b.x, b.y); }
+      q.lineTo(w + 4, P[n].y);
+    };
+    const gg = ctx.createLinearGradient(0, top - h * 0.14, 0, top + h * 0.02);
+    gg.addColorStop(0, 'rgba(251,248,239,0)'); gg.addColorStop(1, 'rgba(251,248,239,0.2)');
+    ctx.fillStyle = gg; ctx.fillRect(0, top - h * 0.14, w, h * 0.16);
+    ctx.beginPath(); edge(ctx); ctx.lineTo(w + 4, bot); ctx.lineTo(-4, bot); ctx.closePath();
+    const bg = ctx.createLinearGradient(0, top, 0, bot);
+    bg.addColorStop(0, BLANK); bg.addColorStop(0.75, BLANK); bg.addColorStop(1, 'rgba(251,248,239,0)');
+    ctx.fillStyle = bg; ctx.fill();
+    ctx.strokeStyle = rgba(PRINT2, 0.6); ctx.lineWidth = 1.3; ctx.beginPath(); edge(ctx); ctx.stroke();
+    // flakes of it drifting up
+    const fr = rng(1357);
+    ctx.fillStyle = BLANK;
+    for (let i = 0; i < 18; i++) {
+      const x = fr() * w, ph = fr(), sp = 0.05 + fr() * 0.05, sz = 2 + fr() * 4;
+      const up = still ? ph : mod(ph + t * sp, 1), y = top - up * h * 0.12, s = sz * (1 - up * 0.7);
+      ctx.globalAlpha = 1 - up;
+      ctx.beginPath(); ctx.moveTo(x - s, y); ctx.lineTo(x - s * 0.2, y - s * 0.8); ctx.lineTo(x + s, y - s * 0.1); ctx.lineTo(x + s * 0.3, y + s * 0.7); ctx.closePath(); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function openNight(ctx, w, h, f, o) {
+    const H = harborLayout(w, h), t = o.t, still = o.still;
+    harborSky(ctx, H, true, t, still);
+    harborSea(ctx, H, true, t, still);
+    blankRise(ctx, H, still ? 1 : ease(seg(f, 0.03, 0.85)), t, still);
+    harborLighthouse(ctx, H, 1, t + 5, still);
+    fog(ctx, 0, H.yH - h * 0.1, w, H.yQ - H.yH + h * 0.14, t, 0.9);
+    quay(ctx, 0, H.yQ, w, h - H.yQ); quayEdge(ctx, 0, w, H.yQ);
+    ctx.fillStyle = 'rgba(8,12,28,0.42)'; ctx.fillRect(0, H.yQ - 8, w, h - H.yQ + 8);
+    guild(ctx, H.guild, o.job, true);
+    guildGlow(ctx, H.guild, 1);
+    const M = H.master, Y = H.you;
+    draw(ctx, o.job, M.x, M.y - 0.3 * M.size, { size: M.size, elder: true, still: true });
+    draw(ctx, o.job, Y.x, Y.y - 0.3 * Y.size, { size: Y.size, look: o.look, t: t, still: still });
+    const dk = ctx.createLinearGradient(0, H.yH, 0, h);
+    dk.addColorStop(0, 'rgba(8,12,28,0)'); dk.addColorStop(1, 'rgba(8,12,28,0.38)');
+    ctx.fillStyle = dk; ctx.fillRect(0, H.yH, w, h - H.yH);
+    night(ctx, w, h, 1);
+  }
+
+  const SCENES = [openShop, openTouch, openInk, openQuay, openNight];
+  /** One frame of the opening on ctx (CSS px), w x h: picture k 0..4, f 0..1 through it, o { job, look, t, still }. */
+  function opening(ctx, w, h, k, f, o) {
+    const i = clamp(k | 0, 0, SCENES.length - 1), p = Object.assign({ t: 0, still: false }, o);
+    if (!JOBS[p.job]) p.job = 'pioneer';
+    const ff = clamp(f || 0, 0, 1);
+    ctx.save();
+    SCENES[i](ctx, w, h, ff, p);
+    ctx.restore();
+    if (i === 1) touchEnd(ctx, w, h, ff);
+  }
+
   // ================================================================ the codes
 
   const LOOP8 = { frames: 8, fps: 8, loop: true, still: 0 };
   const SPEC = {};
   function job(code) {
-    SPEC[code] = { size: 76, box: { x0: -46, y0: -92, x1: 62, y1: 40 }, anims: JOB_ANIMS, paint: paintJob(code), texture: paperGrain, alpha: 0.2, key: (o) => lookKey(code, o.look) + (o.head ? '.head' : '') };
+    SPEC[code] = { size: 76, box: { x0: -46, y0: -92, x1: 62, y1: 40 }, anims: JOB_ANIMS, paint: paintJob(code), texture: paperGrain, alpha: 0.2,
+      key: (o) => lookKey(code, o.look) + (o.head ? '.head' : '') + (o.elder ? '.elder' : '') + (o.lines ? '.ink' : '') + (o.unarmed ? '.bare' : '') + (o.nod ? '.nod' + clamp(o.nod | 0, 0, 2) : '') };
   }
   ['pioneer', 'lookout', 'stargazer', 'lamplighter'].forEach(job);
   function mob(code, size, box, paint, fps) {
@@ -2356,6 +3210,8 @@
     /** Small pictures: every ICON code, and the world codes fitted to a square. */
     ICONS: Object.keys(ICON),
     icon: icon, iconURL: iconURL, warmIcons: warmIcons, quay: quay, quayEdge: quayEdge,
+    /** The opening's five pictures (see the opening above): picture k, f 0..1 through it. */
+    opening: opening, OPENING: SCENES.length,
     tick: tick, warm: warm,
     cacheBytes: function () { return cacheBytes; },
     /** Change the picture cache's size (MB); a review page that shows everything enlarged needs more. */

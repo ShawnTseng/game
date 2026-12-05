@@ -17,6 +17,10 @@
   // The skill tree's switch lives in skills.js. Off: no Skills button and runs ignore skills; the
   // characters, their levels and the save stay. The levels switch (Skills.LEVELS) is read by save.js.
   const SKILLS_ON = !!Skills.ON;
+  // The opening (world-full.md): five pictures that play once when a character is made, before it
+  // steps into Fog Harbor; any key or a tap skips them. Off: a new character goes straight to Fog
+  // Harbor, as before (the pictures are in world-art.js, the one line is #openLine).
+  const OPENING_ON = true;
   const DT = Core.DT;
   const $ = (id) => document.getElementById(id);
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -368,6 +372,8 @@
   let lastJob = isJob(jobNow) ? jobNow : Core.HEROES[0].id;   // the job picked last in the maker
   let curId = Number(storageGet(CHAR_KEY)) || 0;              // the character in the plaza (or played last)
   let runChar = null;      // { id, look } of the character in the run, fixed when it starts
+  let opening = null;      // { id, job, look, t0, at } while the opening plays
+  let skipKey = '';        // the key that skipped the opening, until it is let go (no repeats into the plaza)
   let warmFor = 0;         // the character whose run pictures are drawn ahead
   const keys = new Set();
   // Touch and mouse: hold anywhere and drag to move, like a floating stick.
@@ -977,7 +983,70 @@
     if (!id) return;
     lastJob = job;
     storageSet(HERO_KEY, job);
+    if (OPENING_ON && World && World.opening) startOpening(id);
+    else enterChar(id);
+  }
+
+  // ------------------------------------------------------------ the opening
+
+  // Seconds each picture shows (the bookshop, the touch, the ink, the quay, the night), and with
+  // reduced motion the moment each one holds still instead.
+  const OPENING_S = [3.2, 3.4, 4, 4.4, 4];
+  const OPENING_STILL = [0.6, 0.45, 1, 0.7, 1];
+
+  /** The opening for a character just made; then Fog Harbor as it, as without the opening. */
+  function startOpening(id) {
+    const c = Save.char(save, id);
+    if (!c) {
+      enterChar(id);
+      return;
+    }
+    curId = id;
+    storageSet(CHAR_KEY, String(id)); // a reload during the opening lands on this character
+    leaveWorld();
+    hideScreens();
+    hide('langBox');
+    opening = { id: id, job: c.job, look: c.look, t0: -1, at: performance.now() };
+    $('openLine').classList.remove('on');
+    show('openLine');
+  }
+
+  function endOpening() {
+    if (!opening) return;
+    const id = opening.id;
+    opening = null;
+    hide('openLine');
+    $('openLine').classList.remove('on');
     enterChar(id);
+  }
+
+  function renderOpening(nowSec) {
+    const o = opening;
+    if (o.t0 < 0) o.t0 = nowSec;
+    let k = 0, s = nowSec - o.t0;
+    while (k < OPENING_S.length && s >= OPENING_S[k]) s -= OPENING_S[k++];
+    if (k >= OPENING_S.length) {
+      endOpening();
+      return;
+    }
+    const len = OPENING_S[k], f = s / len;
+    setSprRes(dpr);
+    World.opening(ctx, VW, VH, k, reduceMotion ? OPENING_STILL[k] : f, {
+      job: o.job, look: o.look, t: reduceMotion ? 0 : nowSec - o.t0, still: reduceMotion,
+    });
+    // Through dark between pictures; the bookshop, the touch and the ink run on into each other.
+    // Reduced motion: every picture fades in and out, and nothing in them moves.
+    const FADE = reduceMotion ? 0.5 : 0.35;
+    const fadeIn = reduceMotion || k === 0 || k >= 3, fadeOut = reduceMotion || k >= 2;
+    const dark = Math.max(fadeIn ? 1 - s / FADE : 0, fadeOut ? 1 - (len - s) / FADE : 0);
+    if (dark > 0) {
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.fillStyle = 'rgba(8,10,18,' + Math.min(1, dark).toFixed(3) + ')';
+      ctx.fillRect(0, 0, VW, VH);
+    }
+    // the one line comes a moment into the last picture (reduced motion: as soon as it is in), and
+    // stays on as it fades to dark
+    $('openLine').classList.toggle('on', k === OPENING_S.length - 1 && f > (reduceMotion ? FADE / len : 0.25));
   }
 
   /**
@@ -1226,6 +1295,10 @@
     if (!state || !World) { // a run's beach covers the whole screen by itself
       ctx.fillStyle = '#0c0f1d';
       ctx.fillRect(0, 0, VW, VH);
+    }
+    if (opening) {
+      renderOpening(nowSec);
+      return;
     }
     if (!state) {
       if (lobby) renderLobby(nowSec);
@@ -2550,7 +2623,24 @@
 
   const MOVE_CODES = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
 
+  const MODIFIER_KEYS = new Set(['Shift', 'Control', 'Alt', 'Meta', 'CapsLock', 'Fn']);
   window.addEventListener('keydown', (e) => {
+    if (opening) {
+      // Any key skips it, but not a modifier alone or a key still held from the maker; the
+      // browser's own keys (shortcuts, F1 to F12) keep working. The rest do nothing else, so a
+      // held key never presses a button left focused under it.
+      if (e.metaKey || e.ctrlKey || e.altKey || /^F\d\d?$/.test(e.key)) return;
+      e.preventDefault();
+      if (!e.repeat && !MODIFIER_KEYS.has(e.key)) {
+        skipKey = e.code;
+        endOpening();
+      }
+      return;
+    }
+    if (skipKey && e.repeat && e.code === skipKey) {
+      e.preventDefault();
+      return;
+    }
     const tag = e.target && e.target.tagName;
     const typing = tag === 'INPUT' || tag === 'TEXTAREA';
     // ⚙️, its items and the language buttons: Enter works them, never the screen under them
@@ -2611,7 +2701,18 @@
       }
     }
   });
-  window.addEventListener('keyup', (e) => keys.delete(e.code));
+  window.addEventListener('keyup', (e) => {
+    keys.delete(e.code);
+    if (e.code === skipKey) skipKey = '';
+  });
+  // A tap or a click skips the opening. On click, after the finger is up, so the plaza's buttons
+  // that appear under it never get it; not in its first moment, so a double click on ▶ does not.
+  window.addEventListener('click', (e) => {
+    if (!opening || performance.now() - opening.at < 400) return;
+    e.preventDefault();
+    e.stopPropagation();
+    endOpening();
+  }, true);
 
   /**
    * Keys on the desk: Enter steps in as the character played last (a focused map or 🗑 does its
@@ -2819,7 +2920,7 @@
       get lobby() { return lobby; },
       get save() { return save; },
       get char() { return curChar(); },
-      get screen() { return state ? 'run' : menu || (lobby ? 'plaza' : ''); }, // desk, create, plaza or run
+      get screen() { return opening ? 'opening' : state ? 'run' : menu || (lobby ? 'plaza' : ''); }, // desk, create, opening, plaza or run
       get make() { return make; },
       get boxes() { return drawnBoxes.slice(); }, // plaza labels drawn last frame, CSS pixels
       screenOf: (x, y) => (lobby && !state ? toScreen(lobbyView(), x, y) : null), // plaza world point to CSS pixels
