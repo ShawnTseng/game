@@ -7,7 +7,8 @@
  *
  * The numbers are jobs.md's first-job table (6 slots, the same numbers as before the jobs);
  * test-skills.mjs checks they still equal it. Skills never touch a draw: no odds table, no
- * level-up options, no crate.
+ * level-up options, no crate. Points come from the character's level (growth.md: GROWTH and
+ * the functions under "character levels"), or with LEVELS off from each run (POINTS).
  *
  * Browser: plain <script> before game-core.js; sets globalThis.Skills.  Node: require or import it.
  */
@@ -19,11 +20,24 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  // The switch for this step. false: the plaza has no tree, runs ignore skills, and the
-  // save is neither read nor written (whatever is stored stays as it is).
+  // The switch for the tree. false: no Skills button in the plaza and runs ignore skills; the
+  // characters and their levels stay as they are.
   const ON = true;
 
-  // Points for the job of the run: survive 2:00 +1, defeat the Island Fish +2 more.
+  // The switch for character levels (growth.md). true: a character's skill points are its level;
+  // false: back to points from each run (POINTS below). A character keeps both counts all the
+  // time, so either way round it has what it earned; levels its points no longer cover are taken
+  // back, last slot first (fit below).
+  const LEVELS = true;
+
+  // Character levels (growth.md, checked by growth-sim.mjs): a monster defeated +1 experience,
+  // the Island Fish +1,000 more; a run back to port early keeps what it defeated. From level L to
+  // L + 1 takes base + step x L. Skill points = level x perLevel. Up to cap; experience keeps
+  // counting there, so a higher cap later levels up at once. attrPerLevel is the room kept for
+  // attribute points: 0 until they are designed, and only this number changes then.
+  const GROWTH = Object.freeze({ perKill: 1, boss: 1000, base: 1000, step: 150, cap: 30, perLevel: 1, attrPerLevel: 0 });
+
+  // Points for each run, when LEVELS is false: survive 2:00 +1, defeat the Island Fish +2 more.
   // A run that goes back to port early gives nothing.
   const POINTS = Object.freeze({ surviveSec: 120, survive: 1, boss: 2 });
 
@@ -135,8 +149,8 @@
     return ka.length === kb.length && ka.every(function (k, i) { return k === kb[i] && a[k] === b[k]; });
   }
 
-  // h below is one job's entry in the save: { sp, skills }. The functions that change it
-  // say so; everything else only reads.
+  // h below is a character's tree as save.js hands it out: { sp: points not spent, skills }.
+  // The functions that change it say so; everything else only reads.
 
   /** Why one more level of slot cannot be learned now: null (it can), or max | need | cap | points | unknown. */
   function learnBlock(job, h, slot) {
@@ -255,6 +269,93 @@
     return h.sp - before;
   }
 
+  // ---------------------------------------------------------------- character levels
+
+  /** Experience from level L to L + 1. */
+  function expToNext(level) {
+    return GROWTH.base + GROWTH.step * level;
+  }
+
+  /** Experience a character has when it reaches a level (level 1 starts at 0). */
+  function expAt(level) {
+    let e = 0;
+    for (let L = 1; L < Math.min(level, GROWTH.cap); L++) e += expToNext(L);
+    return e;
+  }
+
+  /** The level for an amount of experience, up to the cap. */
+  function levelOf(exp) {
+    let L = 1, need = expToNext(1), have = Number(exp) || 0;
+    while (L < GROWTH.cap && have >= need) {
+      have -= need;
+      L++;
+      need = expToNext(L);
+    }
+    return L;
+  }
+
+  /** How far into its level a character is, 0 to 1 (1 at the cap). */
+  function levelFrac(exp) {
+    const L = levelOf(exp);
+    if (L >= GROWTH.cap) return 1;
+    return Math.max(0, Math.min(1, ((Number(exp) || 0) - expAt(L)) / expToNext(L)));
+  }
+
+  /** Experience a finished run gives: every monster defeated, and the Island Fish's bonus on a win. */
+  function runExp(kills, endReason) {
+    const k = Number.isFinite(kills) && kills > 0 ? Math.floor(kills) : 0;
+    return k * GROWTH.perKill + (endReason === 'boss' ? GROWTH.boss : 0);
+  }
+
+  /** Skill points a level gives, all told. */
+  function levelPoints(level) {
+    return level * GROWTH.perLevel;
+  }
+
+  /** Attribute points a level gives (0 a level for now: the room is kept, nothing uses it yet). */
+  function attrPoints(level) {
+    return level * GROWTH.attrPerLevel;
+  }
+
+  /** The level that gives at least this many skill points (a save from before levels). */
+  function levelForPoints(points) {
+    return Math.max(1, Math.min(GROWTH.cap, Math.ceil(points / GROWTH.perLevel)));
+  }
+
+  /** Points the learned levels cost. */
+  function spent(job, levels) {
+    let n = 0;
+    for (const t of TIERS) n += used(job, levels, t.tier) * t.cost;
+    return n;
+  }
+
+  /** The most points earned run by run can reach: every open tier full, plus the bank. */
+  function pointsMax() {
+    let n = BANK;
+    for (const t of TIERS) n += t.cap * t.cost;
+    return n;
+  }
+
+  /**
+   * A copy of levels that costs at most `points`: levels are taken back one at a time, from the
+   * last slot in table order that nothing still needs (a need comes before what needs it).
+   */
+  function fit(job, levels, points) {
+    const out = clean(job, levels), nodes = tree(job);
+    let cost = spent(job, out);
+    while (cost > points) {
+      let nd = null;
+      for (let i = nodes.length - 1; i >= 0 && !nd; i--) {
+        if (lvOf(out, nodes[i].slot) > 0 && !unlearnBlockers(job, out, nodes[i].slot).length) nd = nodes[i];
+      }
+      if (!nd) break;
+      if (out[nd.slot] === 1) delete out[nd.slot];
+      else out[nd.slot]--;
+      cost -= tierDef(nd.tier).cost;
+    }
+    return out;
+  }
+
   /** The amount a slot gives at a level (per x level, rounded to 2 decimals). */
   function amount(nd, level) {
     return Math.round(nd.per * level * 100) / 100;
@@ -307,6 +408,8 @@
 
   return {
     ON: ON,
+    LEVELS: LEVELS,
+    GROWTH: GROWTH,
     POINTS: POINTS,
     BANK: BANK,
     TIERS: TIERS,
@@ -333,6 +436,17 @@
     canLearnAny: canLearnAny,
     pointsForRun: pointsForRun,
     award: award,
+    expToNext: expToNext,
+    expAt: expAt,
+    levelOf: levelOf,
+    levelFrac: levelFrac,
+    runExp: runExp,
+    levelPoints: levelPoints,
+    attrPoints: attrPoints,
+    levelForPoints: levelForPoints,
+    spent: spent,
+    pointsMax: pointsMax,
+    fit: fit,
     amount: amount,
     amountText: amountText,
     statTotals: statTotals,

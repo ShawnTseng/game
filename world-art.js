@@ -21,6 +21,7 @@
  *     anim   jobs: 'idle' 'walk' 'attack' 'hurt'; at = seconds since attack or hurt began
  *     flash  white hit flash          tier  light: 0 small, 1, 2 big
  *     look   jobs: { face, hair, hairColor, skin } (char.js names)
+ *     head   jobs: true = the head alone, bare (the character maker's look choices)
  *     still  reduced motion: the clearest frame, no movement
  *     frame  a fixed frame number (sheets and tests)
  *   WorldArt.ground(ctx, x0, y0, w, h)  the beach under a world rectangle (the view)
@@ -771,6 +772,14 @@
       const look = Object.assign({}, J.look, o.look || {});
       const P = jobPose(job, anim, f), Q = jobJoints(P);
       const skin = SKINS[look.skin] || SKINS.tan, hair = HAIRS[look.hairColor] || HAIRS.chestnut;
+      if (o.head) {
+        // the head alone and bare (no hat, nothing carried), so a look reads the same on every job
+        const bare = [];
+        backParts(bare, '', J, P, Q, look, hair);
+        headParts(bare, '', J, P, Q, look, skin, hair);
+        figure(g, bare, S);
+        return 0;
+      }
       groundShadow(g, P.x * 0.4 + 0.4, 30.2, 16.5, 4.6, 0.32);
       const list = [];
       backParts(list, job, J, P, Q, look, hair);
@@ -1563,7 +1572,7 @@
   const LOOP8 = { frames: 8, fps: 8, loop: true, still: 0 };
   const SPEC = {};
   function job(code) {
-    SPEC[code] = { size: 76, box: { x0: -46, y0: -92, x1: 62, y1: 40 }, anims: JOB_ANIMS, paint: paintJob(code), texture: paperGrain, alpha: 0.2, key: (o) => lookKey(code, o.look) };
+    SPEC[code] = { size: 76, box: { x0: -46, y0: -92, x1: 62, y1: 40 }, anims: JOB_ANIMS, paint: paintJob(code), texture: paperGrain, alpha: 0.2, key: (o) => lookKey(code, o.look) + (o.head ? '.head' : '') };
   }
   ['pioneer', 'lookout', 'stargazer', 'lamplighter'].forEach(job);
   function mob(code, size, box, paint, fps) {

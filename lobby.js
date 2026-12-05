@@ -23,7 +23,7 @@
   const SPEED = 200; // a run's base walking speed
 
   // CONTENT: the box around (0, 0) that is always on screen, every spot with its label.
-  // TOP_PX: screen pixels kept clear at the top for the corner buttons (Skills, language).
+  // TOP_PX: screen pixels kept clear at the top for the corner buttons (desk, Skills, language).
   // EDGE: how close my avatar walks to the screen's edges, in world units; under the feet it
   // also keeps tagPx screen pixels for the name tag, which grows with the zoom up to 1.35
   // (at most tagMax world units, so tiny screens keep the bottom row reachable).
@@ -35,18 +35,15 @@
   const SPAWN = Object.freeze({ x: 0, y: 68 });
 
   // What stands in Fog Harbor, at spread 1: things of the world, never your own menus (skills
-  // open from a button and a key, wherever you stand). Walking in (avatar centre within r)
-  // acts once; walk out and back in to act again. Tapping within `tap` acts too.
-  //   ship:  sets sail (starts a run)      hero:  switches to that job
+  // open from a button and a key, wherever you stand; your character is chosen at the desk, so
+  // only you stand here). Walking in (avatar centre within r) acts once; walk out and back in to
+  // act again. Tapping within `tap` acts too.
+  //   ship:  sets sail (starts a run)
   //   board: the guild notice (this week's bonus), lighthouse: scenery; nothing to do at either
   const SPOTS = Object.freeze([
     { id: 'ship', kind: 'ship', x: 0, y: -198, r: 46, tap: 70 },
     { id: 'board', kind: 'board', x: -205, y: -62, r: 0, tap: 0 },
     { id: 'lighthouse', kind: 'lighthouse', x: 205, y: -62, r: 0, tap: 0 },
-    { id: 'hero:pioneer', kind: 'hero', hero: 'pioneer', x: -240, y: 205, r: 34, tap: 44 },
-    { id: 'hero:lookout', kind: 'hero', hero: 'lookout', x: -80, y: 243, r: 34, tap: 44 },
-    { id: 'hero:stargazer', kind: 'hero', hero: 'stargazer', x: 80, y: 243, r: 34, tap: 44 },
-    { id: 'hero:lamplighter', kind: 'hero', hero: 'lamplighter', x: 240, y: 205, r: 34, tap: 44 },
   ].map(function (s) { return Object.freeze(s); }));
 
   function clamp(v, a, b) {

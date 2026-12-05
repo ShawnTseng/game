@@ -1,8 +1,9 @@
 /*
- * game.js: rendering, input and UI. The page opens in the plaza (positions and rules
- * in lobby.js); a run follows game-core.js, draws come from fair.js, text from i18n.js.
- * The skill tree's rules are in skills.js and the save's format in save.js; this file
- * only shows them and keeps the save in this browser.
+ * game.js: rendering, input and UI. The page opens on the desk (one map per character; with
+ * none yet, the character maker), a character steps into the plaza (positions and rules in
+ * lobby.js); a run follows game-core.js, draws come from fair.js, text from i18n.js. Levels and
+ * the skill tree's rules are in skills.js and the save's format in save.js; this file only shows
+ * them and keeps the save in this browser.
  */
 (function () {
   'use strict';
@@ -13,9 +14,9 @@
   const I18N = window.I18N;
   const Skills = window.Skills;
   const Save = window.Save;
-  // The skill tree's switch lives in skills.js. Off: no tree in the plaza, runs ignore skills,
-  // and the save is neither read nor written (whatever is stored stays as it is).
-  const SKILLS_ON = !!(Skills && Skills.ON && Save);
+  // The skill tree's switch lives in skills.js. Off: no Skills button and runs ignore skills; the
+  // characters, their levels and the save stay. The levels switch (Skills.LEVELS) is read by save.js.
+  const SKILLS_ON = !!Skills.ON;
   const DT = Core.DT;
   const $ = (id) => document.getElementById(id);
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -24,7 +25,8 @@
 
   // The keys keep the game's first name, so choices made before 12/6 still load.
   const LANG_KEY = 'trending-defense.lang.v0';
-  const HERO_KEY = 'trending-defense.hero.v1';  // the job you picked last
+  const HERO_KEY = 'trending-defense.hero.v1';  // the job picked last in the character maker
+  const CHAR_KEY = 'trending-defense.char.v1';  // the character played last (Enter on the desk)
   const SEEN_KEY = 'trending-defense.seen.v1';  // set once you have moved: no more controls hint
 
   function storageGet(k) {
@@ -33,6 +35,16 @@
   function storageSet(k, v) {
     try { window.localStorage.setItem(k, v); } catch (e) { /* storage blocked: the game still works */ }
   }
+  // Storage blocked (some private windows): the save lives in memory for this visit.
+  const STORE_OK = (() => {
+    try {
+      window.localStorage.setItem('trending-defense.probe', '1');
+      window.localStorage.removeItem('trending-defense.probe');
+      return true;
+    } catch (e) {
+      return false;
+    }
+  })();
 
   let lang = I18N.pickLang({ search: location.search, stored: storageGet(LANG_KEY), navLang: navigator.language || '' });
   const t = (key, params) => I18N.t(lang, key, params);
@@ -91,11 +103,11 @@
       b.classList.toggle('active', on);
       b.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
-    if (SKILLS_ON) {
-      if (visible('skillsOv')) renderSkills();
-      if (visible('statsOv')) renderStats();
-      if (visible('saveOv')) checkCode($('codeIn').value, false);
-    }
+    if (visible('skillsOv')) renderSkills();
+    if (visible('statsOv')) renderStats();
+    if (visible('saveOv')) checkCode($('codeIn').value, false);
+    if (menu === 'desk') renderDesk();
+    if (menu === 'create') renderCreate();
     slotSig = '';
     hudCache = {};
   }
@@ -272,22 +284,27 @@
 
   // ------------------------------------------------------------ state
 
-  let state = null;        // the run; null while you are in the plaza
+  let state = null;        // the run; null on the desk, in the character maker and in the plaza
   let lobby = null;        // the plaza from lobby.js; positions in world units
+  let menu = null;         // 'desk' or 'create' while one of those screens is open
   let paused = false;
   let acc = 0;
   let lastNow = 0;
   let shownSeq = -1;       // offer currently on screen (level-up or crate)
   let endShown = false;
-  const savedHero = storageGet(HERO_KEY);
-  const heroNow = Save && Save.RENAMED[savedHero] ? Save.RENAMED[savedHero] : savedHero; // a hero id from before 12/6
-  let selectedHero = Core.HEROES.some((h) => h.id === heroNow) ? heroNow : Core.HEROES[0].id;
+  const isJob = (id) => Core.HEROES.some((h) => h.id === id);
+  const savedJob = storageGet(HERO_KEY);
+  const jobNow = Save.RENAMED[savedJob] || savedJob;           // a hero id from before 12/6
+  let lastJob = isJob(jobNow) ? jobNow : Core.HEROES[0].id;   // the job picked last in the maker
+  let curId = Number(storageGet(CHAR_KEY)) || 0;              // the character in the plaza (or played last)
+  let runChar = null;      // { id, look } of the character in the run, fixed when it starts
+  let warmFor = 0;         // the character whose run pictures are drawn ahead
   const keys = new Set();
   // Touch and mouse: hold anywhere and drag to move, like a floating stick.
   const STICK_R = 56;
   let stick = null;        // { id, x0, y0, x, y, far } in CSS pixels; far: moved too much to be a tap
 
-  // The skill tree and the save (only used while SKILLS_ON).
+  // The save: the characters, their trees, My Stats.
   let save = null;          // the save as last read from this browser
   let saveLocked = false;   // a newer version wrote it: show it, never write over it
   let selSlot = null;       // the slot in the tree's detail bar
@@ -315,7 +332,6 @@
   const PANELS = ['skillsOv', 'saveOv', 'statsOv'];
   const OVER = ['saveOv', 'statsOv'];  // open on top of the skill tree; closing one goes back to it
   let hintOn = !storageGet(SEEN_KEY); // the controls hint shows until you first move
-  let lobbyFx = [];                    // job-switch bursts: looks only
   let labelHits = [];                  // screen boxes of the plaza labels, so a tap on a label counts
   let drawnBoxes = [];                 // every label drawn on the plaza last frame (the test page checks overlaps)
   let hoverId = null;
@@ -325,15 +341,13 @@
     return words[Fair.randomUint32() % words.length] + (10 + (Fair.randomUint32() % 90));
   }
 
-  function selectHero(id) {
-    if (id === selectedHero || !Core.HEROES.some((h) => h.id === id)) return;
-    selectedHero = id;
-    storageSet(HERO_KEY, id);
-    warmed = false;
-    if (lobby) {
-      lobby.me.heroId = id;
-      if (!reduceMotion) lobbyFx.push({ x: lobby.me.x, y: lobby.me.y, age: 0 });
-    }
+  /** The character in the plaza, from the save as last read; null when it is gone (deleted in another tab). */
+  function curChar() {
+    return save ? Save.char(save, curId) : null;
+  }
+  function curJob() {
+    const c = curChar();
+    return c ? c.job : lastJob;
   }
 
   function markSeen() {
@@ -351,6 +365,7 @@
     else closePanels();
   }
   function openPanel(id) {
+    if (id === 'skillsOv' && !curChar()) return;
     if (OVER.indexOf(id) === -1) closePanels();
     else OVER.forEach(hide);
     keys.clear();
@@ -362,23 +377,42 @@
     show(id);
   }
 
+  /** Fog Harbor with the character chosen on the desk: only you stand here. */
   function showLobby() {
+    const c = curChar();
+    if (!c) {
+      showDesk();
+      return;
+    }
+    leaveWorld();
+    hideScreens();
+    if (warmFor !== c.id) {
+      warmFor = c.id;
+      warmed = false;
+    }
+    lobby = Lobby.createLobby(c.job, VW, VH);
+    show('lobbyUi');
+    show('langBox');
+  }
+
+  /** Close the plaza or the run, and every panel and overlay on them. */
+  function leaveWorld() {
     state = null;
+    lobby = null;
+    menu = null;
     paused = false;
     endShown = false;
     clearTimeout(chestTimer);
     stopFly();
-    ['hud', 'levelOv', 'chestOv', 'pauseOv', 'endOv', 'banner', 'bossBar'].forEach(hide);
+    ['hud', 'levelOv', 'chestOv', 'pauseOv', 'endOv', 'banner', 'bossBar', 'lobbyUi'].forEach(hide);
     closePanels();
-    lobby = Lobby.createLobby(selectedHero, VW, VH);
-    lobbyFx = [];
     keys.clear();
     stick = null;
-    show('lobbyUi');
+    hoverId = null;
+    canvas.style.cursor = '';
   }
 
   function lobbyStep(dt) {
-    lobbyFx = lobbyFx.filter((f) => (f.age += dt) < 0.3);
     if (panelOpen()) {
       lobby.me.moving = false;
       return;
@@ -392,14 +426,13 @@
   }
 
   function actionable(s) {
-    return !!s && (s.kind === 'ship' || (s.kind === 'hero' && s.hero !== selectedHero));
+    return !!s && s.kind === 'ship';
   }
 
-  /** Walking into a spot or tapping it. */
+  /** Walking into a spot or tapping it: the ship sets sail. */
   function actOn(s) {
     if (state || !actionable(s)) return;
-    if (s.kind === 'ship') startRun();
-    else if (s.kind === 'hero') selectHero(s.hero);
+    startRun();
   }
 
   /** Camera: the plaza fills the screen, so it stays put (lobby.js picks the zoom). */
@@ -441,15 +474,7 @@
       if (sp.kind === 'ship') drawDock(sp, tm);
       else if (sp.kind === 'lighthouse' || sp.kind === 'board') drawArt(sp.kind, sp.x, sp.y, 0, false, { t: tm, size: PLAZA_SIZE[sp.kind] });
     }
-    // Jobs and me back to front, so whoever is lower on screen stands in front.
-    const figures = spots.filter((sp) => sp.kind === 'hero').map((sp) => ({ y: sp.y, spot: sp }));
-    figures.push({ y: lobby.me.y, spot: null });
-    figures.sort((a, b) => a.y - b.y);
-    for (const f of figures) {
-      if (f.spot) drawPedestal(f.spot, tm);
-      else drawAvatar(lobby.me, tm);
-    }
-    drawLobbyFx();
+    drawAvatar(lobby.me, tm);
     setSprRes(dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     labelHits = [];
@@ -504,8 +529,9 @@
   function warmRun() {
     if (!World || warmed === true) return;
     World.setRes(dpr); // a run draws at the screen's own resolution
-    const codes = warmed ? null : [selectedHero].concat(World.MONSTERS, ['light', 'crate']);
-    warmed = World.warm(codes, 4) ? true : 'busy';
+    const c = curChar();
+    const codes = warmed ? null : [curJob()].concat(World.MONSTERS, ['light', 'crate']);
+    warmed = World.warm(codes, 4, { look: c ? c.look : null }) ? true : 'busy';
   }
 
   /** The ship at the quay: walk aboard to set sail. */
@@ -523,46 +549,11 @@
     drawArt('ship', x, y - 8, 96, false, { t: tm, size: PLAZA_SIZE.ship });
   }
 
-  /** A job on its stand: it looks into the plaza and every few seconds shows its attack. */
-  function drawStandingJob(sp, tm) {
-    const o = { t: tm, phase: (Math.abs(sp.x) * 0.013 + sp.y * 0.007) % 1, facing: sp.x > 0 ? -1 : 1 };
-    const A = World && World.frames(sp.hero, 'attack');
-    if (A && tm > 0) {
-      const k = (tm + sp.x * 0.37 + 1000) % 4; // once every 4 s, each job at its own time
-      if (k < A.frames / A.fps) { o.anim = 'attack'; o.at = k; }
-    }
-    drawArt(sp.hero, sp.x, sp.y - 6, 44, false, o);
-  }
-
-  function drawPedestal(sp, tm) {
-    const mine = sp.hero === selectedHero; // you are this job, so its stand is empty
-    ctx.beginPath();
-    ctx.ellipse(sp.x, sp.y + 20, 34, 11, 0, 0, Math.PI * 2);
-    ctx.fillStyle = mine ? 'rgba(255,255,255,0.03)' : 'rgba(143,179,255,0.16)';
-    ctx.fill();
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = mine ? 'rgba(143,179,255,0.35)' : 'rgba(143,179,255,0.75)';
-    if (mine) ctx.setLineDash([6, 6]);
-    ctx.stroke();
-    ctx.setLineDash([]);
-    if (!mine) drawStandingJob(sp, tm);
-  }
-
   /** You in the plaza: walking or standing, facing left or right (up and down keep the last one). */
   function drawAvatar(a, tm) {
     if (a.moving && Math.abs(a.faceX) > 0.3) avatarFace = a.faceX > 0 ? 1 : -1;
-    drawArt(a.heroId, a.x, a.y, 44, false, { anim: a.moving ? 'walk' : 'idle', t: tm, facing: avatarFace, me: true });
-  }
-
-  function drawLobbyFx() {
-    for (const f of lobbyFx) {
-      const k = f.age / 0.3;
-      ctx.beginPath();
-      ctx.arc(f.x, f.y, 14 + 46 * k, 0, Math.PI * 2);
-      ctx.lineWidth = 4;
-      ctx.strokeStyle = 'rgba(255,209,102,' + (0.9 * (1 - k)).toFixed(3) + ')';
-      ctx.stroke();
-    }
+    const c = curChar();
+    drawArt(a.heroId, a.x, a.y, 44, false, { anim: a.moving ? 'walk' : 'idle', t: tm, facing: avatarFace, me: true, look: c ? c.look : null });
   }
 
   /** A rounded label in screen pixels, so it stays readable at any zoom. Returns its box. */
@@ -609,13 +600,6 @@
     } else if (sp.kind === 'board') {
       p = toScreen(v, sp.x, sp.y - 6);
       note(drawNotice(t('board.effect', { icon: icon('light'), pct: Math.round(Core.EVENT.bonus * 100) }), p.x, p.y, ui), sp.id);
-    } else if (sp.kind === 'hero') {
-      if (sp.hero === selectedHero) return;
-      p = toScreen(v, sp.x, sp.y + 50);
-      box = pill(t('lobby.swap', { name: t('hero.' + sp.hero + '.name') }), p.x, p.y, {
-        size: 14 * ui, bold: true, padX: 10 * ui, padY: 5 * ui, fill: 'rgba(10,12,28,0.85)',
-        stroke: hot ? '#ffffff' : 'rgba(143,179,255,0.85)', lineWidth: hot ? 3 : 1.5, color: '#eef1ff',
-      });
     }
     note(box, sp.id);
     if (box && sp.tap) labelHits.push({ spot: sp, box: box });
@@ -642,12 +626,18 @@
     return { x0: x - w / 2, y0: y - h / 2, x1: x + w / 2, y1: y + h / 2 };
   }
 
+  /** Under my feet: my level, with how far it is to the next one as a gold line along the tag's foot. */
   function drawAvatarLabels(v, a, ui) {
     const p = toScreen(v, a.x, a.y);
     const y = p.y + 34 * v.scale + 12 * ui; // just under the feet
-    note(pill(t('hero.' + a.heroId + '.name'), p.x, y, {
-      size: 13 * ui, bold: true, padX: 9 * ui, padY: 3 * ui, fill: 'rgba(10,12,28,0.8)', stroke: 'rgba(255,255,255,0.35)', color: '#ffffff',
-    }), 'me');
+    const c = curChar();
+    const tag = { size: 13 * ui, bold: true, padX: 10 * ui, padY: 4 * ui, fill: 'rgba(10,12,28,0.8)', stroke: 'rgba(255,255,255,0.35)', color: '#ffffff' };
+    if (Skills.LEVELS && c) {
+      const box = note(pill(t('char.lv', { lv: Save.level(c) }), p.x, y - 1 * ui, tag), 'me');
+      xpLine(box, Skills.levelFrac(c.exp), ui);
+    } else {
+      note(pill(t('hero.' + a.heroId + '.name'), p.x, y, tag), 'me');
+    }
     if (hintOn) {
       note(pill(t(touchFirst ? 'lobby.hintTouch' : 'lobby.hintKeys'), p.x, y + 27 * ui, {
         size: 13 * ui, bold: true, padX: 10 * ui, padY: 5 * ui, fill: 'rgba(255,209,102,0.14)', stroke: '#ffd166', dash: [4, 3], color: '#ffd166',
@@ -655,17 +645,314 @@
     }
   }
 
+  /** A thin bar inside a tag's foot, filled as far as frac (0 to 1). */
+  function xpLine(box, frac, ui) {
+    const r = (box.y1 - box.y0) / 2, x0 = box.x0 + r * 0.9, x1 = box.x1 - r * 0.9, y = box.y1 - 3.2 * ui;
+    ctx.lineCap = 'round';
+    ctx.lineWidth = 2.4 * ui;
+    ctx.strokeStyle = 'rgba(255,255,255,0.2)';
+    ctx.beginPath();
+    ctx.moveTo(x0, y);
+    ctx.lineTo(x1, y);
+    ctx.stroke();
+    if (frac > 0) {
+      ctx.strokeStyle = '#ffd166';
+      ctx.beginPath();
+      ctx.moveTo(x0, y);
+      ctx.lineTo(x0 + (x1 - x0) * Math.min(1, frac), y);
+      ctx.stroke();
+    }
+    ctx.lineCap = 'butt';
+  }
+
+  // ------------------------------------------------------------ the desk and the character maker
+
+  // The desk: one map per character, showing how it looks (its job is what it holds) and its level;
+  // the blank map makes a new one. A map's 🗑 deletes it on the second press within DEL_MS.
+  const DEL_MS = 4000;
+  const TILTS = [-1.6, 1.2, -0.7, 1.7, -1.2, 0.8, -1.9, 1.4]; // maps lie a little crooked on the desk
+  const LOOK_ROWS = [['face', 'makeFace'], ['hair', 'makeHair'], ['hairColor', 'makeHairColor'], ['skin', 'makeSkin']];
+  let armed = null;         // { id, timer } while a 🗑 waits for its second press
+  let figs = [];            // the character pictures on the open screen (see drawFigs)
+  let make = null;          // the character maker: { job, look, touched (a look was picked by hand) }
+
+  function hideScreens() {
+    ['deskOv', 'createOv'].forEach(hide);
+    figs = [];
+    make = null;
+    disarm();
+  }
+
+  /** The desk; with no character yet, the character maker instead. */
+  function showDesk() {
+    loadSave();
+    if (!Save.known(save).length && !saveLocked) {
+      showCreate();
+      return;
+    }
+    leaveWorld();
+    hideScreens();
+    menu = 'desk';
+    renderDesk();
+    show('deskOv');
+    show('langBox');
+  }
+
+  function renderDesk() {
+    const box = $('maps');
+    box.textContent = '';
+    disarm();
+    figs = [];
+    $('deskLocked').classList.toggle('hidden', !saveLocked);
+    Save.known(save).forEach((c, i) => box.append(mapEl(c, i)));
+    if (Save.canMake(save) && !saveLocked) {
+      const b = el('button', 'map blank', '＋');
+      b.type = 'button';
+      b.setAttribute('aria-label', t('desk.new'));
+      b.title = t('desk.new');
+      b.addEventListener('click', showCreate);
+      box.append(b);
+    }
+  }
+
+  function mapEl(c, i) {
+    const wrap = el('div', 'map');
+    wrap.dataset.id = String(c.id);
+    wrap.style.setProperty('--tilt', TILTS[i % TILTS.length] + 'deg');
+    const open = el('button', 'map-open'), lv = Save.level(c), name = t('hero.' + c.job + '.name');
+    open.type = 'button';
+    open.setAttribute('aria-label', Skills.LEVELS ? name + ' ' + t('char.lv', { lv: lv }) : name);
+    const cv = el('canvas', 'map-fig');
+    const tag = el('span', 'map-lv');
+    tag.append(el('span', 'map-job', icon(c.job)));
+    if (Skills.LEVELS) tag.append(el('span', null, t('char.lv', { lv: lv })));
+    open.append(cv, tag);
+    if (Skills.LEVELS) open.append(barEl('map-xp', Skills.levelFrac(c.exp)));
+    open.addEventListener('click', () => enterChar(c.id));
+    const del = el('button', 'map-del', '🗑');
+    del.type = 'button';
+    del.setAttribute('aria-label', t('desk.del'));
+    del.title = t('desk.del');
+    del.addEventListener('click', () => pressDelete(c.id, wrap, del));
+    wrap.append(open, del);
+    figs.push({ cv: cv, kind: 'body', phase: (i * 0.37) % 1, drawn: '', src: () => c });
+    return wrap;
+  }
+
+  /** A bar filled as far as frac (0 to 1). */
+  function barEl(cls, frac) {
+    const bar = el('span', cls), fill = el('i');
+    fill.style.width = (Math.max(0, Math.min(1, frac)) * 100).toFixed(1) + '%';
+    bar.append(fill);
+    return bar;
+  }
+
+  function pressDelete(id, wrap, del) {
+    if (armed && armed.id === id) {
+      disarm();
+      changeSave((sv) => Save.deleteChar(sv, id));
+      if (curId === id) curId = 0;
+      showDesk();
+      return;
+    }
+    disarm();
+    armed = { id: id, timer: setTimeout(disarm, DEL_MS) };
+    wrap.classList.add('arming');
+    del.classList.add('armed');
+    del.setAttribute('aria-label', t('desk.delSure'));
+    del.title = t('desk.delSure');
+  }
+
+  function disarm() {
+    if (!armed) return;
+    clearTimeout(armed.timer);
+    armed = null;
+    document.querySelectorAll('.map.arming').forEach((n) => n.classList.remove('arming'));
+    document.querySelectorAll('.map-del.armed').forEach((n) => {
+      n.classList.remove('armed');
+      n.setAttribute('aria-label', t('desk.del'));
+      n.title = t('desk.del');
+    });
+  }
+
+  /** Step into Fog Harbor as this character. */
+  function enterChar(id) {
+    curId = id;
+    storageSet(CHAR_KEY, String(id));
+    showLobby();
+  }
+
+  /** The character maker: a job and a look, no name. It starts on a job you do not have yet. */
+  function showCreate() {
+    loadSave();
+    if (saveLocked || !Save.canMake(save)) return;
+    leaveWorld();
+    hideScreens();
+    menu = 'create';
+    const have = new Set(Save.known(save).map((c) => c.job));
+    const next = Core.HEROES.find((h) => !have.has(h.id));
+    const job = have.size && next ? next.id : lastJob;
+    make = { job: job, look: jobLook(job), touched: false };
+    $('btnMakeBack').classList.toggle('hidden', !Save.known(save).length);
+    renderCreate();
+    show('createOv');
+    show('langBox');
+  }
+
+  function jobLook(job) {
+    return World ? World.jobLook(job) : {};
+  }
+
+  /** Build the maker's choices: every job and every look, each drawn the way it would look on you. */
+  function renderCreate() {
+    if (!make) return;
+    figs = [{ cv: $('makeFig'), kind: 'stage', drawn: '', src: () => make }];
+    const jobs = $('makeJobs');
+    jobs.textContent = '';
+    for (const h of Core.HEROES) {
+      const b = pickEl(t('hero.' + h.id + '.name'), () => pickJob(h.id));
+      b.classList.add('job');
+      b.dataset.job = h.id;
+      figs.push({ cv: b.firstChild, kind: 'body', still: true, drawn: '', src: () => ({ job: h.id, look: make.look }) });
+      jobs.append(b);
+    }
+    for (const [part, rowId] of LOOK_ROWS) {
+      const row = $(rowId);
+      row.textContent = '';
+      row.setAttribute('aria-label', t('look.' + part));
+      Save.LOOKS[part].forEach((v, i) => {
+        const b = pickEl(t('look.' + part) + ' ' + (i + 1), () => pickLook(part, v));
+        b.dataset.part = part;
+        b.dataset.v = v;
+        // the head alone and bare, on one job's pose, so the choices stay put when the job changes
+        figs.push({ cv: b.firstChild, kind: 'head', still: true, drawn: '', src: () => ({ job: 'pioneer', look: Object.assign({}, make.look, { [part]: v }) }) });
+        row.append(b);
+      });
+    }
+    updateCreate();
+  }
+
+  function pickEl(label, fn) {
+    const b = el('button', 'pick');
+    b.type = 'button';
+    b.setAttribute('role', 'radio');
+    b.setAttribute('aria-label', label);
+    b.title = label;
+    b.append(el('canvas'));
+    b.addEventListener('click', fn);
+    return b;
+  }
+
+  /** Mark what is chosen; the pictures follow by themselves (drawFigs). */
+  function updateCreate() {
+    $('makeJobName').textContent = t('hero.' + make.job + '.name');
+    document.querySelectorAll('#createOv .pick').forEach((b) => {
+      const on = b.dataset.job ? b.dataset.job === make.job : make.look[b.dataset.part] === b.dataset.v;
+      b.setAttribute('aria-checked', on ? 'true' : 'false');
+    });
+  }
+
+  function pickJob(job) {
+    if (!make || make.job === job) return;
+    make.job = job;
+    if (!make.touched) make.look = jobLook(job); // each job comes in its own look until you pick one
+    updateCreate();
+  }
+
+  function pickLook(part, v) {
+    if (!make) return;
+    make.look = Object.assign({}, make.look, { [part]: v });
+    make.touched = true;
+    updateCreate();
+  }
+
+  function makeNow() {
+    if (!make) return;
+    const job = make.job, look = make.look;
+    let id = 0;
+    changeSave((sv) => {
+      const c = Save.makeChar(sv, job, look);
+      if (c) id = c.id;
+      return !!c;
+    });
+    if (!id) return;
+    lastJob = job;
+    storageSet(HERO_KEY, job);
+    enterChar(id);
+  }
+
+  /**
+   * The character pictures on the desk and in the maker, each on its own small canvas: a map's
+   * whole figure, the maker's stage (it stands, and every few seconds shows its attack), and the
+   * heads that show each look. A canvas is drawn again only when what it shows changes.
+   */
+  function drawFigs(nowSec) {
+    if (!World) return;
+    for (const f of figs) {
+      const cv = f.cv, w = cv.clientWidth, h = cv.clientHeight;
+      if (!w || !h) continue;
+      const src = f.src(), look = src.look || {};
+      let anim = 'idle', frame = 0;
+      if (!reduceMotion && !f.still) {
+        const A = World.frames(src.job, 'attack'), k = nowSec % 3.2;
+        if (f.kind === 'stage' && k < A.frames / A.fps) {
+          anim = 'attack';
+          frame = Math.floor(k * A.fps);
+        } else {
+          frame = Math.floor(nowSec * 5 + (f.phase || 0) * 8) % 8;
+        }
+      }
+      const sig = w + 'x' + h + '@' + dpr + src.job + lookKeyOf(look) + anim + frame;
+      if (sig === f.drawn) continue;
+      f.drawn = sig;
+      const pw = Math.round(w * dpr), ph = Math.round(h * dpr);
+      if (cv.width !== pw || cv.height !== ph) {
+        cv.width = pw;
+        cv.height = ph;
+      }
+      const g = cv.getContext('2d');
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.clearRect(0, 0, pw, ph);
+      g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      // Figures are 100 units tall at size 100: the hair's top near -51 from the standing point,
+      // the feet near +34. The bare head of every look fits x -27..25, y -51..0 (measured), so
+      // each choice puts that box in the middle and the face stays in the same place.
+      const o = { look: look, anim: anim, frame: frame, res: dpr };
+      if (f.kind === 'head') {
+        o.head = true;
+        o.size = Math.min(w, h) * 1.75;
+        const u = o.size / 100;
+        World.draw(g, src.job, w / 2 + 1 * u, h / 2 + 25.5 * u, o);
+      } else {
+        o.size = Math.min(h * 1.07, w * 1.3);
+        const u = o.size / 100;
+        World.draw(g, src.job, w / 2 - 2 * u, h * 0.07 + 49 * u, o);
+      }
+    }
+  }
+  function lookKeyOf(look) {
+    return '|' + look.face + '|' + look.hair + '|' + look.hairColor + '|' + look.skin;
+  }
+
   // ------------------------------------------------------------ run lifecycle
 
   function startRun() {
+    loadSave();
+    const c = curChar();
+    if (!c) {
+      showDesk();
+      return;
+    }
+    runChar = { id: c.id, look: Object.assign({}, c.look) };
+    storageSet(CHAR_KEY, String(c.id));
     // Every draw of the run is sealed before it starts: the seal of a fresh secret code is fixed
     // here and kept with the run; the end screen opens it behind ⓘ.
     const S = Fair.newServerSeed();
     const opts = {
-      heroId: selectedHero, serverSeed: S, playerSeed: randomSeedWord(), commitment: Fair.commit(S),
+      heroId: c.job, serverSeed: S, playerSeed: randomSeedWord(), commitment: Fair.commit(S),
       gameplaySeed: Fair.randomUint32(), viewW: VW, viewH: VH,
     };
-    if (SKILLS_ON) opts.skills = runSkills(); // fixed for the whole run, and written into its record
+    if (SKILLS_ON) opts.skills = Object.assign({}, c.skills); // fixed for the whole run, and written into its record
     state = Core.createGame(opts);
     markSeen();
     paused = false;
@@ -683,7 +970,9 @@
     canvas.style.cursor = '';
     clearTimeout(chestTimer);
     stopFly();
-    ['lobbyUi', 'endOv', 'levelOv', 'chestOv', 'pauseOv', 'banner', 'bossBar'].forEach(hide);
+    ['lobbyUi', 'langBox', 'endOv', 'levelOv', 'chestOv', 'pauseOv', 'banner', 'bossBar'].forEach(hide);
+    hideScreens();
+    menu = null;
     closePanels();
     show('hud');
   }
@@ -718,6 +1007,7 @@
       } else {
         acc = 0;
       }
+      if (!state && lobby && !panelOpen() && !curChar()) showDesk(); // deleted in another tab, or a restore
       if (!state && lobby) lobbyStep(realDt);
       if (state) drainEvents();
       stepEffects(simDt);
@@ -839,6 +1129,7 @@
     }
     if (!state) {
       if (lobby) renderLobby(nowSec);
+      else if (menu) drawFigs(nowSec);
       return;
     }
     const p = state.player, tm = state.time; // the world moves with the run and stops when it stops
@@ -1079,7 +1370,7 @@
     const blink = p.inv > 0 && Math.floor(nowSec * 14) % 2 === 0;
     ctx.globalAlpha = blink ? 0.35 : 1;
     const ps = jobPose(tm);
-    drawArt(state.hero.id, p.x, p.y, 44, false, { anim: ps.anim, at: ps.at, t: tm, facing: ps.facing, me: true });
+    drawArt(state.hero.id, p.x, p.y, 44, false, { anim: ps.anim, at: ps.at, t: tm, facing: ps.facing, me: true, look: runChar ? runChar.look : null });
     ctx.globalAlpha = 1;
   }
 
@@ -1442,7 +1733,7 @@
       log: JSON.parse(JSON.stringify(f.log)),
     };
     if (SKILLS_ON) proof.skills = Object.assign({}, st.skills);
-    spGain = SKILLS_ON ? awardRun(st, outcome) : null;
+    spGain = awardRun(st, outcome);
     renderSpLine();
     tamper = null;
     $('vC').textContent = proof.commitment;
@@ -1457,7 +1748,7 @@
     show('endOv');
     runVerify();   // checked at once; the button runs the same check again
     stopFly();
-    if (spGain && spGain.got > 0 && !reduceMotion) flyTimer = setTimeout(flySp, 350);
+    if (spGain && spGain.sp > 0 && !Skills.LEVELS && !reduceMotion) flyTimer = setTimeout(flySp, 350);
   }
 
   function currentLog() {
@@ -1571,6 +1862,10 @@
   // ------------------------------------------------------------ the save (this browser only)
 
   function loadSave() {
+    if (!STORE_OK) { // storage blocked: the save made at the start of this visit is the only one
+      if (!save) save = Save.fresh();
+      return save;
+    }
     const raw = storageGet(Save.KEY);
     const r = Save.parseStored(raw);
     if (r.problem === 'broken') storageSet(Save.KEY + '.broken', raw); // kept aside, never thrown away
@@ -1581,7 +1876,7 @@
 
   function writeSave() {
     if (saveLocked) return false;
-    storageSet(Save.KEY, Save.stringify(save));
+    if (STORE_OK) storageSet(Save.KEY, Save.stringify(save));
     return true;
   }
 
@@ -1594,14 +1889,22 @@
     return changed;
   }
 
-  function myHero() {
-    return Save.hero(save, selectedHero);
+  /** The tree of the character in the plaza: { sp: points not learned, skills } (Save.treeView). */
+  function myTree() {
+    const c = curChar();
+    return c ? Save.treeView(c) : { sp: 0, skills: {} };
   }
 
-  /** The levels the next run starts with. */
-  function runSkills() {
-    loadSave();
-    return Object.assign({}, myHero().skills);
+  /** Change that tree in the save: fn(job, tree, save) returns true when it changed something. */
+  function changeTree(fn) {
+    return changeSave((sv) => {
+      const c = Save.char(sv, curId);
+      if (!c) return false;
+      const h = Save.treeView(c);
+      const changed = !!fn(c.job, h, sv);
+      c.skills = h.skills; // Reset all hands back a new object
+      return changed;
+    });
   }
 
   function localDay() {
@@ -1609,12 +1912,13 @@
     return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
   }
 
-  /** The number on the plaza's tree: points you can spend right now, else none. */
   /** Skill points waiting to be learned: shown as a number on the Skills button. */
   function pointsWaiting() {
     if (!SKILLS_ON || !save || saveLocked) return 0;
-    const h = myHero();
-    return Skills.canLearnAny(selectedHero, h) ? h.sp : 0;
+    const c = curChar();
+    if (!c) return 0;
+    const h = Save.treeView(c);
+    return Skills.canLearnAny(c.job, h) ? h.sp : 0;
   }
 
   let badgeShown = -1;
@@ -1631,8 +1935,8 @@
 
   function openSkills() {
     loadSave();
-    const h = myHero(), nodes = Skills.tree(selectedHero);
-    const first = nodes.find((nd) => Skills.learnBlock(selectedHero, h, nd.slot) === null) || nodes[0];
+    const id = curJob(), h = myTree(), nodes = Skills.tree(id);
+    const first = nodes.find((nd) => Skills.learnBlock(id, h, nd.slot) === null) || nodes[0];
     selSlot = first ? first.slot : null;
     grown = null;
     $('skillsMenu').open = false;
@@ -1643,11 +1947,11 @@
     const lv = h.skills[nd.slot] || 0;
     if (lv >= nd.max) return 'max';
     if (!Skills.needMet(nd, h.skills)) return 'lock';
-    return !saveLocked && Skills.learnBlock(selectedHero, h, nd.slot) === null ? 'can' : 'idle';
+    return !saveLocked && Skills.learnBlock(curJob(), h, nd.slot) === null ? 'can' : 'idle';
   }
 
   function nodeEl(h, nd) {
-    const id = selectedHero, lv = h.skills[nd.slot] || 0, st = nodeState(h, nd), name = t(Skills.nameKey(id, nd.slot));
+    const id = curJob(), lv = h.skills[nd.slot] || 0, st = nodeState(h, nd), name = t(Skills.nameKey(id, nd.slot));
     const b = el('button', 'node ' + st + (nd.slot === selSlot ? ' sel' : ''));
     b.type = 'button';
     b.dataset.slot = nd.slot;
@@ -1674,8 +1978,8 @@
   }
 
   function renderSkills() {
-    if (!SKILLS_ON || !save) return;
-    const id = selectedHero, h = myHero(), tier = Skills.TIERS[0];
+    if (!SKILLS_ON || !save || !curChar()) return;
+    const id = curJob(), h = myTree(), tier = Skills.TIERS[0];
     $('skillsHero').textContent = icon(id) + ' ' + t('hero.' + id + '.name');
     $('skillsPoints').textContent = t('skills.points', { n: h.sp });
     $('btnAuto').disabled = saveLocked || Skills.autoPreview(id, h) === 0;
@@ -1708,7 +2012,7 @@
 
   /** The bar under the tree: the chosen slot now and after one more level. */
   function renderDetail(h) {
-    const id = selectedHero;
+    const id = curJob();
     const nd = Skills.node(id, selSlot) || Skills.tree(id)[0];
     if (!nd) return;
     selSlot = nd.slot;
@@ -1731,14 +2035,12 @@
 
   /** A click on a slot: learn one level when it can, and show that slot in the bar either way. */
   function learnOne(slot) {
-    const id = selectedHero;
     let before = 0;
-    const ok = changeSave((sv) => {
-      const h = Save.hero(sv, id);
+    const ok = changeTree((job, h, sv) => {
       before = h.skills[slot] || 0;
-      if (!Skills.learn(id, h, slot)) return false;
+      if (!Skills.learn(job, h, slot)) return false;
       sv.stats.learn++;
-      Save.noteFull(sv, id);
+      Save.noteFull(sv, curId);
       return true;
     });
     selSlot = slot;
@@ -1747,9 +2049,9 @@
   }
 
   function unlearnOne() {
-    const id = selectedHero, slot = selSlot;
-    changeSave((sv) => {
-      if (!Skills.unlearn(id, Save.hero(sv, id), slot)) return false;
+    const slot = selSlot;
+    changeTree((job, h, sv) => {
+      if (!Skills.unlearn(job, h, slot)) return false;
       sv.stats.minus++;
       return true;
     });
@@ -1757,28 +2059,25 @@
   }
 
   function autoAssign() {
-    const id = selectedHero;
     let before = null;
-    const ok = changeSave((sv) => {
-      const h = Save.hero(sv, id);
+    const ok = changeTree((job, h, sv) => {
       before = Object.assign({}, h.skills);
-      if (Skills.autoAssign(id, h) === 0) return false;
+      if (Skills.autoAssign(job, h) === 0) return false;
       sv.stats.auto++;
-      Save.noteFull(sv, id);
+      Save.noteFull(sv, curId);
       return true;
     });
     if (ok) {
       grown = {};
-      for (const nd of Skills.tree(id)) grown[nd.slot] = before[nd.slot] || 0;
+      for (const nd of Skills.tree(curJob())) grown[nd.slot] = before[nd.slot] || 0;
     }
     renderSkills();
   }
 
   function resetAllSkills() {
-    const id = selectedHero;
     $('skillsMenu').open = false;
-    changeSave((sv) => {
-      if (Skills.resetAll(id, Save.hero(sv, id)) === 0) return false;
+    changeTree((job, h, sv) => {
+      if (Skills.resetAll(job, h) === 0) return false;
       sv.stats.reset++;
       return true;
     });
@@ -1810,7 +2109,7 @@
     const sum = Save.summary(sv);
     return t('save.preview', {
       n: sum.runs,
-      heroes: sum.heroes.map((h) => t('save.previewHero', { icon: icon(h.id), n: h.levels })).join(t('save.previewSep')),
+      chars: sum.chars.map((c) => (Skills.LEVELS ? t('save.previewChar', { icon: icon(c.job), lv: c.lv }) : icon(c.job))).join(t('save.previewSep')),
     });
   }
 
@@ -1885,11 +2184,11 @@
     loadSave();
     const sep = t('skills.listSep');
     return Save.statsRows(save).map((r) => {
-      if (r.key === 'stats.hero') {
+      if (r.key === 'stats.char') {
         let v = t('stats.heroVal', { used: r.used, cap: r.cap, n: r.runs });
         if (r.fullAt != null) v += t('stats.heroFull', { at: r.fullAt, after: r.afterFull });
         if (r.levels.length) v += t('stats.heroLv', { list: r.levels.map((x) => slotIcon(r.hero, x.slot) + x.lv).join(' ') });
-        return { label: icon(r.hero) + ' ' + t('hero.' + r.hero + '.name'), value: v };
+        return { label: icon(r.hero) + ' ' + (Skills.LEVELS ? t('char.lv', { lv: r.lv }) : t('hero.' + r.hero + '.name')), value: v };
       }
       if (r.key === 'stats.days') {
         return { label: t('stats.days'), value: r.days.length ? r.days.map((d) => t('stats.day', { d: d.day, n: d.runs })).join(sep) : t('stats.none') };
@@ -1920,33 +2219,45 @@
     openPanel('statsOv');
   }
 
-  // ------------------------------------------------------------ the end line: skill points from this run
+  // ------------------------------------------------------------ the end line: what the run gave the character
 
-  /** Add this run's points to its job and record the run, once per run. */
+  /** Give the run's experience (and the points of the old rule) to its character and record the run, once per run. */
   function awardRun(st, outcome) {
     loadSave();
-    if (saveLocked) return null;
-    const pts = Skills.pointsForRun(st.endReason, st.endTime);
-    const got = Skills.award(st.hero.id, Save.hero(save, st.hero.id), pts.total);
+    if (saveLocked || !runChar) return null;
+    const got = Save.award(save, runChar.id, { kills: st.kills, endReason: st.endReason, endTime: st.endTime });
     Save.recordRun(save, {
-      day: localDay(), hero: st.hero.id, skills: st.skills, luck: st.fair.playerSeed, seal: st.fair.commitment,
-      end: outcome, time: Math.floor(st.endTime), kills: st.kills, lv: st.player.level, sp: got,
+      day: localDay(), char: runChar.id, hero: st.hero.id, skills: st.skills, luck: st.fair.playerSeed, seal: st.fair.commitment,
+      end: outcome, time: Math.floor(st.endTime), kills: st.kills, lv: st.player.level, exp: got ? got.exp : 0, sp: got ? got.sp : 0,
     });
     writeSave();
-    return { got: got, pts: pts };
+    return got;
   }
 
-  /** "技能點 +3（⏱ +1　🐋 +2）"; just "技能點 +n" when the bank cap took some; nothing when none came. */
+  /**
+   * Levels on: "Lv 4" (▲ when the run took it up a level) and a bar of how far to the next one, no
+   * numbers (growth.md). Levels off: "技能點 +3（⏱ +1　🐋 +2）", just "技能點 +n" when the bank cap
+   * took some, nothing when none came.
+   */
   function renderSpLine() {
-    const line = $('spLine');
+    const line = $('spLine'), lvLine = $('lvLine');
     line.textContent = '';
-    if (!spGain || spGain.got <= 0) {
-      hide('spLine');
+    lvLine.textContent = '';
+    hide('spLine');
+    hide('lvLine');
+    if (!spGain) return;
+    if (Skills.LEVELS) {
+      const c = Save.char(save, runChar.id), up = spGain.lv1 > spGain.lv0;
+      if (!c) return;
+      lvLine.append(el('span', 'lv-num' + (up ? ' up' : ''), (up ? '▲ ' : '') + t('char.lv', { lv: spGain.lv1 })),
+        barEl('xp-track', Skills.levelFrac(c.exp)));
+      show('lvLine');
       return;
     }
+    if (spGain.sp <= 0) return;
     const p = spGain.pts;
-    line.append(el('span', 'sp-main', t('end.sp', { n: spGain.got })));
-    if (spGain.got === p.total) {
+    line.append(el('span', 'sp-main', t('end.sp', { n: spGain.sp })));
+    if (spGain.sp === p.total) {
       line.append(el('span', 'sp-why', p.boss ? t('end.spBoth', { a: p.survive, b: p.boss, boss: icon(Core.BOSS_TYPE) }) : t('end.spOne', { a: p.survive })));
     }
     show('spLine');
@@ -1992,6 +2303,10 @@
       }
       return;
     }
+    if (menu) {
+      if (!typing) menuKey(e, tag);
+      return;
+    }
     if (!typing && MOVE_CODES.has(e.code)) {
       keys.add(e.code);
       if (!state || state.phase === 'play') e.preventDefault();
@@ -2008,8 +2323,10 @@
         openPanel('skillsOv');
         return;
       }
-      const m = /^(?:Digit|Numpad)([1-9])$/.exec(e.code);
-      if (m && Core.HEROES[+m[1] - 1]) selectHero(Core.HEROES[+m[1] - 1].id);
+      if (e.code === 'Escape') {
+        e.preventDefault();
+        showDesk();
+      }
       return;
     }
     if (state.phase === 'play') {
@@ -2032,8 +2349,37 @@
   });
   window.addEventListener('keyup', (e) => keys.delete(e.code));
 
+  /**
+   * Keys on the desk: Enter steps in as the character played last (a focused map or 🗑 does its
+   * own thing). In the maker: Enter makes the character, Esc goes back to the desk, 1 to 4 pick a job.
+   */
+  function menuKey(e, tag) {
+    if (menu === 'desk') {
+      if (e.key === 'Enter' && tag !== 'BUTTON') {
+        const list = Save.known(save), c = list.find((x) => x.id === curId) || list[0];
+        if (c) {
+          e.preventDefault();
+          enterChar(c.id);
+        }
+      } else if (e.code === 'Escape') {
+        disarm();
+      }
+    } else if (menu === 'create') {
+      if (e.key === 'Enter' && !(e.target && e.target.id === 'btnMakeBack')) {
+        e.preventDefault();
+        makeNow();
+      } else if (e.code === 'Escape' && Save.known(save).length) {
+        e.preventDefault();
+        showDesk();
+      } else {
+        const m = /^(?:Digit|Numpad)([1-9])$/.exec(e.code);
+        if (m && Core.HEROES[+m[1] - 1]) pickJob(Core.HEROES[+m[1] - 1].id);
+      }
+    }
+  }
+
   function canSteer() {
-    return state ? state.phase === 'play' && !paused : !!lobby && !panelOpen();
+    return state ? state.phase === 'play' && !paused : !!lobby && !menu && !panelOpen();
   }
   canvas.addEventListener('pointerdown', (e) => {
     if (!canSteer() || stick) return;
@@ -2105,6 +2451,13 @@
   $('btnVerify').addEventListener('click', runVerify);
   if (SKILLS_ON) $('btnSkills').addEventListener('click', () => openPanel('skillsOv'));
   else hide('btnSkills');
+  $('btnDesk').addEventListener('click', showDesk);
+  $('btnMake').addEventListener('click', makeNow);
+  $('btnMakeBack').addEventListener('click', showDesk);
+  // A press anywhere but the waiting 🗑 lets it go.
+  document.addEventListener('click', (e) => {
+    if (armed && !(e.target && e.target.closest && e.target.closest('.map-del.armed'))) disarm();
+  });
 
   // The skill tree, its ⋯ menu, back up and restore, My Stats.
   $('btnSkillsClose').addEventListener('click', closePanels);
@@ -2147,10 +2500,11 @@
       show('statsText');
     }
   });
-  // Another tab changed the save: show what it wrote.
+  // Another tab changed the save: show what it wrote (a character gone from the plaza: see frame).
   window.addEventListener('storage', (e) => {
-    if (!SKILLS_ON || (e.key !== null && e.key !== Save.KEY)) return;
+    if (e.key !== null && e.key !== Save.KEY) return;
     loadSave();
+    if (menu === 'desk') showDesk();
     if (visible('skillsOv')) renderSkills();
     if (visible('statsOv')) renderStats();
   });
@@ -2182,9 +2536,10 @@
   // ------------------------------------------------------------ boot
 
   resize();
-  if (SKILLS_ON) loadSave();
+  loadSave();
+  document.body.classList.add(Skills.LEVELS ? 'levels-on' : 'levels-off'); // which rules the skill tree's ⓘ lists
   applyLang();
-  showLobby();
+  showDesk();
   requestAnimationFrame((now) => {
     lastNow = now;
     requestAnimationFrame(frame);
@@ -2197,6 +2552,9 @@
       get state() { return state; },
       get lobby() { return lobby; },
       get save() { return save; },
+      get char() { return curChar(); },
+      get screen() { return state ? 'run' : menu || (lobby ? 'plaza' : ''); }, // desk, create, plaza or run
+      get make() { return make; },
       get boxes() { return drawnBoxes.slice(); }, // plaza labels drawn last frame, CSS pixels
       screenOf: (x, y) => (lobby && !state ? toScreen(lobbyView(), x, y) : null), // plaza world point to CSS pixels
       get plain() { return plain; },

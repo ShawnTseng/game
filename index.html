@@ -11,10 +11,44 @@
 <body>
 <canvas id="game"></canvas>
 
-<!-- Lobby: the plaza is drawn on the canvas and fills the screen; these two sit in its top corners.
+<!-- The desk: one map per character (drawn by game.js); the blank one makes a new character. -->
+<section id="deskOv" class="screen desk hidden">
+  <p id="deskLocked" class="locked-note hidden" data-i18n="skills.readOnly"></p>
+  <div id="maps" class="maps"></div>
+</section>
+
+<!-- The character maker: a job and a look, no name. Every choice is a picture of how it would look. -->
+<section id="createOv" class="screen create hidden">
+  <div class="create-box">
+    <div class="create-stage">
+      <canvas id="makeFig" class="make-fig"></canvas>
+      <div id="makeJobName" class="make-job"></div>
+    </div>
+    <div class="create-pick">
+      <div id="makeJobs" class="pick-row jobs" role="radiogroup" data-i18n-label="look.job"></div>
+      <div id="makeFace" class="pick-row" role="radiogroup"></div>
+      <div id="makeHair" class="pick-row" role="radiogroup"></div>
+      <div id="makeHairColor" class="pick-row" role="radiogroup"></div>
+      <div id="makeSkin" class="pick-row" role="radiogroup"></div>
+      <div class="actions create-go">
+        <button type="button" id="btnMakeBack" class="icon-btn" data-i18n="panel.close" data-i18n-label="panel.closeLabel"></button>
+        <button type="button" id="btnMake" class="primary big" data-i18n-label="create.go"><span data-i18n="create.icon"></span> <kbd class="key" data-i18n="key.enter"></kbd></button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Lobby: the plaza is drawn on the canvas and fills the screen; these sit in its top left corner.
      Skills are yours, not a place in the plaza: a button and a key open them (gear joins them later). -->
 <div id="lobbyUi" class="lobby-ui hidden">
-  <button type="button" id="btnSkills" class="corner-btn"><span data-i18n="menu.skills"></span><span id="skillsBadge" class="badge hidden"></span> <kbd class="key" data-i18n="key.skills"></kbd></button>
+  <div class="corner-left">
+    <button type="button" id="btnDesk" class="corner-btn icon-only" data-i18n="desk.icon" data-i18n-label="desk.label"></button>
+    <button type="button" id="btnSkills" class="corner-btn"><span data-i18n="menu.skills"></span><span id="skillsBadge" class="badge hidden"></span> <kbd class="key" data-i18n="key.skills"></kbd></button>
+  </div>
+</div>
+
+<!-- The language switch: top right on the desk, in the maker and in the plaza -->
+<div id="langBox" class="lang-box hidden">
   <div class="lang-switch" id="langSwitch">
     <button type="button" data-lang="zh" data-i18n="lang.zh"></button>
     <button type="button" data-lang="en" data-i18n="lang.en"></button>
@@ -106,6 +140,7 @@
   <div class="panel end-panel">
     <h2 id="endTitle" class="end-title"></h2>
     <p class="end-stats" id="endStats"></p>
+    <p class="lv-line hidden" id="lvLine"></p>
     <p class="sp-line hidden" id="spLine"></p>
     <div class="actions">
       <button type="button" id="btnAgain" class="primary big" data-i18n="end.again"></button>
@@ -177,11 +212,14 @@
     </div>
     <details class="fold">
       <summary data-i18n="skills.rules"></summary>
+      <!-- if-levels: points come from the character's level; if-runs: from each run (Skills.LEVELS off) -->
       <ol class="rules">
-        <li data-i18n="info.skills1"></li>
-        <li data-i18n="info.skills2"></li>
+        <li class="if-levels" data-i18n="info.skillsLv1"></li>
+        <li class="if-levels" data-i18n="info.skillsLv2"></li>
+        <li class="if-runs" data-i18n="info.skills1"></li>
+        <li class="if-runs" data-i18n="info.skills2"></li>
         <li data-i18n="info.skills3"></li>
-        <li data-i18n="info.skills4"></li>
+        <li class="if-runs" data-i18n="info.skills4"></li>
         <li data-i18n="info.skills5"></li>
         <li data-i18n="info.skills6"></li>
       </ol>

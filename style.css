@@ -44,13 +44,61 @@ kbd.key { display: inline-block; font-family: var(--mono); font-size: 12px; font
 /* Lobby corners: the plaza itself is on the canvas */
 .lobby-ui { position: fixed; inset: 0; pointer-events: none; z-index: 6; }
 .lobby-ui > * { pointer-events: auto; }
+.corner-left { position: absolute; left: 14px; top: 14px; display: flex; gap: 8px; align-items: center; }
 .corner-btn { font-size: 13px; padding: 6px 12px; border-radius: 999px; background: rgba(10,12,28,.85); border: 1px solid #5a6fd1; white-space: nowrap; }
-.lobby-ui .corner-btn { position: absolute; left: 14px; top: 14px; }
+.corner-btn.icon-only { font-size: 17px; line-height: 1.15; padding: 4px 11px; }
 .corner-btn .badge { display: inline-block; min-width: 20px; margin-left: 6px; padding: 1px 6px; border-radius: 999px; background: #ffa94d; border: 2px solid #ffffff; color: #1b1200; font-weight: 800; font-size: 12px; line-height: 1.2; text-align: center; font-variant-numeric: tabular-nums; }
-.lang-switch { position: absolute; right: 14px; top: 14px; display: flex; gap: 4px; }
+.lang-box { position: fixed; right: 14px; top: 14px; z-index: 9; }
+.lang-switch { display: flex; gap: 4px; }
 .lang-switch button { padding: 4px 10px; font-size: 12.5px; background: rgba(10,12,28,.85); }
 .lang-switch button.active { background: #2f56c8; border-color: #8fb3ff; font-weight: 700; }
 .lang-switch button.active::before { content: "◆ "; }
+
+/* The desk and the character maker: whole screens over the canvas, on a wooden desk */
+.screen { position: fixed; inset: 0; z-index: 8; overflow: auto; display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 14px; padding: 64px 20px 28px;
+  background:
+    repeating-linear-gradient(0deg, rgba(0,0,0,.24) 0 2px, transparent 2px 132px),
+    repeating-linear-gradient(90deg, rgba(255,255,255,.025) 0 1px, transparent 1px 9px, rgba(0,0,0,.05) 9px 11px, transparent 11px 37px),
+    linear-gradient(180deg, #5b3a22, #3a2414); }
+.screen .locked-note { background: rgba(10,12,28,.85); }
+.maps { display: grid; grid-template-columns: repeat(auto-fill, 190px); justify-content: center; gap: 26px 24px; width: 100%; max-width: 832px; }
+.map { position: relative; width: 190px; height: 236px; }
+.map-open { width: 100%; height: 100%; padding: 8px 10px 14px; border-radius: 6px; border: 1px solid #b59a64; color: #2b2112; display: flex; flex-direction: column; align-items: center; gap: 6px;
+  background: radial-gradient(circle at 28% 18%, rgba(255,255,255,.4), transparent 58%), linear-gradient(135deg, #f3e6c8, #dfcb9c);
+  box-shadow: 0 10px 22px rgba(0,0,0,.45), inset 0 0 0 7px rgba(138,109,59,.13);
+  transform: rotate(var(--tilt, 0deg)); transition: transform .12s ease-out, box-shadow .12s ease-out; }
+.map-open:hover:not(:disabled), .map-open:focus-visible { transform: rotate(0deg) translateY(-4px); border-color: #8a6d3b; outline: none; box-shadow: 0 0 0 3px #ffd166, 0 16px 28px rgba(0,0,0,.5); }
+.map-fig { display: block; width: 150px; height: 160px; flex: none; }
+.map-lv { display: flex; align-items: center; gap: 6px; font-weight: 800; font-size: 17px; font-variant-numeric: tabular-nums; }
+.map-job { font-size: 17px; }
+.map-xp, .xp-track { display: block; position: relative; width: 120px; height: 7px; border-radius: 4px; background: rgba(43,33,18,.2); overflow: hidden; }
+.map-xp i, .xp-track i { display: block; height: 100%; background: #b07a1f; }
+.map-del { position: absolute; right: -10px; top: -10px; width: 38px; height: 38px; padding: 0; border-radius: 50%; font-size: 16px; line-height: 1; background: rgba(20,14,8,.82); border: 1px solid rgba(255,255,255,.3); opacity: .7; }
+.map-del:hover:not(:disabled), .map-del:focus-visible { opacity: 1; border-color: #ffffff; }
+/* A 🗑 pressed once: orange, dashed, pulsing, and its map greyed, until the second press or 4 s */
+.map-del.armed { opacity: 1; background: var(--fail); border: 2px dashed #ffffff; animation: armed .5s ease-in-out infinite alternate; }
+.map.arming .map-open { filter: grayscale(.85); opacity: .6; }
+@keyframes armed { from { transform: scale(1); } to { transform: scale(1.14); } }
+.map.blank { padding: 0; border: 3px dashed rgba(239,227,196,.55); border-radius: 8px; background: rgba(239,227,196,.06); color: #efe3c4; font-size: 58px; font-weight: 300; line-height: 1; }
+.map.blank:hover:not(:disabled), .map.blank:focus-visible { border-color: #efe3c4; background: rgba(239,227,196,.15); outline: none; }
+.create-box { display: flex; align-items: center; gap: 28px; width: 100%; max-width: 880px; padding: 22px 26px; border-radius: 10px; color: #2b2112;
+  background: radial-gradient(circle at 20% 15%, rgba(255,255,255,.4), transparent 55%), linear-gradient(135deg, #f3e6c8, #dfcb9c);
+  box-shadow: 0 14px 34px rgba(0,0,0,.5), inset 0 0 0 8px rgba(138,109,59,.13); }
+.create-stage { flex: 0 0 260px; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.make-fig { display: block; width: 260px; height: 300px; }
+.make-job { font-size: 22px; font-weight: 800; }
+.create-pick { flex: 1; min-width: 0; display: grid; gap: 12px; }
+.pick-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.pick-row.jobs { padding-bottom: 12px; border-bottom: 2px dashed rgba(43,33,18,.25); }
+.pick { position: relative; width: 56px; height: 56px; padding: 0; border-radius: 12px; background: rgba(255,255,255,.45); border: 2px solid rgba(43,33,18,.25); }
+.pick canvas { display: block; width: 100%; height: 100%; }
+.pick.job { width: 76px; height: 86px; }
+.pick:hover:not(:disabled) { border-color: #2f56c8; }
+/* chosen: a thick blue border, a white card and a ◆, not the colour alone */
+.pick[aria-checked="true"] { border-color: #2f56c8; box-shadow: 0 0 0 1px #2f56c8; background: #ffffff; } /* a ring, not a thicker border: the picture keeps its size */
+.pick[aria-checked="true"]::after { content: "◆"; position: absolute; right: -7px; top: -9px; font-size: 14px; line-height: 1; color: #2f56c8; text-shadow: 0 0 2px #fff, 0 0 2px #fff; }
+.create-go { justify-content: flex-end; margin: 4px 0 0; }
+.create .icon-btn { background: rgba(43,33,18,.12); border-color: rgba(43,33,18,.35); color: #2b2112; }
 
 /* Small panels: back up and restore, My Stats */
 .panel.small-panel { max-width: 460px; }
@@ -214,6 +262,15 @@ table.odds tr.picked td { color: var(--gold); }
 .stats-table td:first-child { color: var(--muted); white-space: nowrap; width: 1%; padding-right: 14px; }
 .stats-table td { font-variant-numeric: tabular-nums; }
 
+/* End screen: the character's level and how far to the next one (levels on) */
+.lv-line { display: flex; align-items: center; gap: 12px; margin: 4px 0 8px; font-size: 18px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.lv-line .lv-num.up { color: var(--gold); }
+.lv-line .xp-track { width: 180px; height: 9px; background: rgba(255,255,255,.12); }
+.lv-line .xp-track i { background: linear-gradient(90deg, #e9b949, #ffe39a); }
+
+/* The skill tree's ⓘ lists the rules of the switch that is on (skills.js LEVELS) */
+.levels-on .if-runs, .levels-off .if-levels { display: none; }
+
 /* End screen: the skill points this run gave, flying into the button back to the plaza */
 .sp-line { margin: 2px 0 6px; font-size: 18px; font-weight: 800; font-variant-numeric: tabular-nums; }
 .sp-why { margin-left: 6px; font-size: 15px; font-weight: 600; color: var(--muted); }
@@ -223,6 +280,8 @@ table.odds tr.picked td { color: var(--gold); }
 @media (prefers-reduced-motion: reduce) {
   .dots i.new { animation: none; }
   .sp-fly { display: none; }
+  .map-del.armed { animation: none; }
+  .map-open { transition: none; }
 }
 
 @media (max-width: 760px) {
@@ -251,8 +310,27 @@ table.odds tr.picked td { color: var(--gold); }
   .boss-bar { top: auto; bottom: 16px; width: 92vw; }
   .banner { font-size: 17px; max-width: 92vw; padding: 8px 14px; }
   .end-title { font-size: 22px; }
-  .lobby-ui .corner-btn { left: 10px; top: 10px; font-size: 12px; padding: 5px 10px; }
-  .lang-switch { right: 10px; top: 10px; }
+  .corner-left { left: 10px; top: 10px; gap: 6px; }
+  .lobby-ui .corner-btn { font-size: 12px; padding: 5px 10px; }
+  .lobby-ui .corner-btn.icon-only { font-size: 16px; padding: 3px 9px; }
+  .lang-box { right: 10px; top: 10px; }
+  .screen { padding: 54px 12px 20px; }
+  .maps { grid-template-columns: repeat(2, 150px); gap: 18px 16px; }
+  .map { width: 150px; height: 198px; }
+  .map-fig { width: 124px; height: 132px; }
+  .map-lv, .map-job { font-size: 15px; }
+  .map-xp { width: 100px; }
+  .map-del { width: 34px; height: 34px; right: -8px; top: -8px; }
+  .create-box { flex-direction: column; gap: 8px; padding: 14px 14px 16px; }
+  .create-stage { flex: none; }
+  .make-fig { width: 150px; height: 172px; }
+  .make-job { font-size: 18px; }
+  .create-pick { width: 100%; gap: 10px; }
+  .pick { width: 46px; height: 46px; border-radius: 10px; }
+  .pick.job { width: 62px; height: 70px; }
+  .pick-row.jobs { padding-bottom: 10px; }
+  .lv-line { font-size: 16px; gap: 10px; }
+  .lv-line .xp-track { width: 120px; }
   .skills-head h2 { font-size: 18px; }
   .sp-count { font-size: 15px; }
   .tree-grid { grid-template-columns: minmax(0, 1fr) 26px minmax(0, 1fr); }
