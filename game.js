@@ -27,6 +27,14 @@
   // and the crate (which rolls through every prize again), and the end screen's ⓘ lists the run's
   // every draw with its check.
   const ODDS_ON = false;
+  // Sound (sound/: recordings from free CC0 packs, each one's source in sounds.js, played by
+  // engine.js): the moments of a run, level-ups, the chest, the end, and the buttons; ⚙️'s switch or
+  // M turns it off and on. The short music plays in its first style. Off: no sound at all, no sound
+  // file fetched, no audio made and no switch, as before. A page opened as a file cannot read the
+  // sound files, so it stays silent and shows no switch.
+  const SOUND_ON = true;
+  const sound = SOUND_ON && window.GameSound && location.protocol !== 'file:'
+    ? window.GameSound.create({ key: 'trending-defense.sound.v1', base: 'sound/files/' }) : null;
   const DT = Core.DT;
   const $ = (id) => document.getElementById(id);
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -461,6 +469,7 @@
     if (id === 'statsOv') renderStats();
     if (id === 'keysOv') renderKeys();
     show(id);
+    sfx('panel');
   }
   /**
    * Esc, K (the skill tree) or a press beside a window: a question only closes; the skill tree asks
@@ -865,6 +874,7 @@
     show('deskOv');
     gearItems();
     show('langBox');
+    sfx('page');
   }
 
   function renderDesk() {
@@ -951,6 +961,7 @@
     curId = id;
     storageSet(CHAR_KEY, String(id));
     showLobby();
+    sfx('page');
   }
 
   /**
@@ -972,6 +983,7 @@
     show('createOv');
     gearItems();
     show('langBox');
+    sfx('page');
   }
 
   /** The name a new character gets unless another is typed: the first default name no character has yet. */
@@ -1214,6 +1226,7 @@
     shownSeq = -1;
     endShown = false;
     dmgNums = []; booms = []; slashes = []; trails = []; heals = []; puffs = [];
+    gemsBefore = 0; arrowWait = Infinity; // the counted moments start over (countMoments)
     pose = newPose();
     shakeT = hurtT = bombT = healT = 0;
     slotSig = '';
@@ -1231,6 +1244,7 @@
     menu = null;
     closePanels();
     show('hud');
+    sfx('start');
   }
 
   function setPaused(on) {
@@ -1239,6 +1253,100 @@
     stick = null;
     if (on) showPause();
     else hide('pauseOv');
+  }
+
+  // ------------------------------------------------------------ sound
+
+  // Browsers keep a page silent until the first tap or key: that wakes the audio and loads every
+  // sound once; a later one wakes it again if the browser put it to sleep.
+  let heard = false;
+  let plays = 0; // sounds asked for so far, so a click can tell whether its button sounded already
+
+  /** One sound now (an id in sound/sounds.js); nothing before the first tap or key. */
+  function sfx(id, opts) {
+    if (!sound || !heard) return;
+    plays++;
+    sound.play(id, opts);
+  }
+
+  /** The sound of a moment the rules report (game-core.js pushEvent); frequent ones play once a frame. */
+  function hear(e) {
+    switch (e.t) {
+      case 'dmg':
+      case 'slash':
+      case 'boom':
+        sound.event(e.t);
+        break;
+      case 'kill':
+        if (e.type === Core.ELITE) sfx('killBig');
+        else if (e.type !== Core.BOSS_TYPE) sound.event(e.type === 'crab' ? 'crab' : 'kill'); // the boss: dawn says it
+        break;
+      case 'hurt':
+      case 'pulse':
+      case 'bossShot':
+      case 'ring':
+      case 'elite':
+      case 'boss':
+      case 'chestDrop':
+      case 'vacuum':
+      case 'bomb':
+        sfx(e.t);
+        break;
+      default: // trail and heal: the arrows and the lamp's pulse already sound
+        break;
+    }
+  }
+
+  // Two moments the rules keep no event for (game-core.js is left as it is): a volley of arrows
+  // (their wait starts over; with no monster in range it only waits 0.1 s) and XP picked up (gone
+  // from the sand; one merged into another stays). Called after every step of the rules.
+  const gemSeen = new WeakSet();
+  let gemsBefore = 0, arrowWait = Infinity; // set again when a run starts
+  function countMoments(st) {
+    let kept = 0;
+    for (const g of st.gems) {
+      if (gemSeen.has(g)) kept++;
+      else gemSeen.add(g);
+    }
+    if (gemsBefore > kept) sound.event('gem', gemsBefore - kept);
+    gemsBefore = st.gems.length;
+    if (st.ws.arrowCd > arrowWait && st.ws.arrowCd > 0.15) sound.event('arrow');
+    arrowWait = st.ws.arrowCd;
+  }
+
+  /** ⚙️'s switch or M: sound off, or on again with a click to say so; kept for next time. */
+  function toggleMute() {
+    const on = !sound.settings().on;
+    sound.set({ on: on });
+    plays++; // this press says it by itself: no button click on top
+    if (on) setTimeout(() => sfx('button'), 120); // once the audio is awake again
+    showSoundSwitch();
+  }
+
+  /** ⚙️'s switch shows the setting by the speaker and the knob, no words (its name is read aloud). */
+  function showSoundSwitch() {
+    const b = $('btnSound'), on = sound.settings().on;
+    b.firstElementChild.textContent = t(on ? 'sound.on' : 'sound.off');
+    b.setAttribute('aria-checked', on ? 'true' : 'false');
+  }
+
+  if (sound) {
+    const wake = () => {
+      heard = true;
+      sound.unlock();
+    };
+    ['pointerdown', 'pointerup', 'touchend', 'keydown'].forEach((type) => window.addEventListener(type, wake, true));
+    // A button that played nothing of its own clicks.
+    let playsAtPress = 0;
+    document.addEventListener('click', () => { playsAtPress = plays; }, true);
+    document.addEventListener('click', (e) => {
+      const b = e.target && e.target.closest && e.target.closest('button, summary');
+      if (b && plays === playsAtPress) sfx('button');
+    });
+    // ⚙️ stays open, so the switch shows it changed
+    $('btnSound').classList.remove('hidden');
+    $('btnSound').addEventListener('click', toggleMute);
+    showSoundSwitch();
   }
 
   // ------------------------------------------------------------ main loop
@@ -1254,6 +1362,7 @@
         let steps = 0;
         while (acc >= DT && steps < 5) {
           Core.update(state, readInput());
+          if (sound) countMoments(state);
           acc -= DT;
           steps++;
           if (state.phase !== 'play') { acc = 0; break; }
@@ -1266,6 +1375,7 @@
       if (!state && lobby && !panelOpen() && !curChar()) showDesk(); // deleted in another tab, or a restore
       if (!state && lobby) lobbyStep(realDt);
       if (state) drainEvents();
+      if (sound) sound.frame();
       stepEffects(simDt);
       render(now / 1000);
       if (state) {
@@ -1313,6 +1423,7 @@
     const ev = state.events;
     for (let i = 0; i < ev.length; i++) {
       const e = ev[i];
+      if (sound) hear(e);
       switch (e.t) {
         case 'dmg':
           if (dmgNums.length < 140) dmgNums.push({ x: e.x + (Math.random() - 0.5) * 12, y: e.y, v: e.v, age: 0 });
@@ -1861,11 +1972,13 @@
       show('levelPoolDetails');
     }
     show('levelOv');
+    sfx('levelup');
   }
 
   function chooseCard(i) {
     if (!state || state.phase !== 'levelup' || !state.offer || state.offer.seq !== shownSeq) return;
     if (!Core.chooseLevelUp(state, i)) return;
+    sfx('pick');
     hide('levelOv');
     syncPhase(); // the next level-up or crate, if any, shows right away
   }
@@ -1908,6 +2021,7 @@
       res.append(pic(won, 'prize'), el('span', null, t('chest.' + won)));
       res.classList.add('pop');
       $('btnClaim').disabled = false;
+      sfx('open', { variant: offer.id === 'legend' ? 1 : 0 }); // the chest opens, brighter for +1 level
     };
     if (!ODDS_ON) {
       reveal();
@@ -1925,6 +2039,7 @@
       const r = rows[k % rows.length];
       r.classList.add('hot');
       r.firstChild.textContent = '▶';
+      if (k < total - 1) sfx('tick', { rate: Math.pow(2, k / 24) }); // each step a little higher; the last one opens it
       k++;
       if (k < total) {
         chestTimer = setTimeout(tick, 55 + k * 10);
@@ -2001,6 +2116,7 @@
     ['levelOv', 'chestOv', 'pauseOv', 'bossBar'].forEach(hide);
     paused = false;
     const outcome = outcomeOf(st);
+    if (outcome !== 'surrender') sfx(outcome); // dawn, or defeated; a retreat only clicks
     $('endHead').className = 'end-head ' + outcome;
     const p = pic(OUTCOME_PIC[outcome], 'outcome');
     if (p.tagName === 'IMG') p.alt = ''; // the words under it say it
@@ -2350,6 +2466,7 @@
     const before = plan.h.skills[selSlot] || 0;
     if (!Skills.learn(plan.job, plan.h, selSlot)) return;
     plan.n.learn++;
+    sfx('learn'); // a point goes into the plan
     grown = { [selSlot]: before };
     renderSkills();
   }
@@ -2369,6 +2486,7 @@
     const before = Object.assign({}, plan.h.skills);
     if (Skills.autoAssign(plan.job, plan.h) === 0) return;
     plan.n.auto++;
+    sfx('learn');
     grown = {};
     for (const nd of Skills.tree(plan.job)) grown[nd.slot] = before[nd.slot] || 0;
     renderSkills();
@@ -2504,12 +2622,13 @@
     [['key.esc', 'key.pause'], 'keys.pause'],
     [['key.skills'], 'menu.skills'],
     [['key.cards'], 'keys.cards'],
+    [['key.mute'], 'keys.mute'],
   ];
   function renderKeys() {
     const body = $('keysBody');
     body.textContent = '';
     for (const [faces, what] of KEY_ROWS) {
-      if (what === 'menu.skills' && !SKILLS_ON) continue;
+      if ((what === 'menu.skills' && !SKILLS_ON) || (what === 'keys.mute' && !sound)) continue;
       const tr = el('tr'), caps = el('td', 'keys-caps');
       for (const k of faces) {
         const group = el('span', 'cap-group');
@@ -2653,6 +2772,11 @@
     // ⚙️, its items and the language buttons: Enter works them, never the screen under them
     const corner = !!(e.target && e.target.closest && e.target.closest('#langBox'));
     // Every key here is listed once, in ⚙️ 快捷鍵 (KEY_ROWS); no screen shows one.
+    if (sound && e.code === 'KeyM' && !typing && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      e.preventDefault();
+      toggleMute(); // anywhere, panels and a paused run too
+      return;
+    }
     if (panelOpen()) {
       if (e.code === 'Escape' || (e.code === 'KeyK' && !typing && visible('skillsOv') && !visible('askOv'))) {
         e.preventDefault();

@@ -6,7 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>地圖外（暫名）</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="style.css?v=8df7871">
+<link rel="stylesheet" href="style.css?v=4ad2799">
 </head>
 <body>
 <canvas id="game"></canvas>
@@ -59,7 +59,8 @@
 </div>
 
 <!-- Top right on the desk, in the maker and in the plaza: ⚙️ with characters (plaza only), the save
-     file, the record, the keys (not on touch screens) and the language. -->
+     file, the record, the keys (not on touch screens), the language and, at the bottom, the sound
+     switch (only when there is sound: the speaker and a switch, its name read aloud). -->
 <div id="langBox" class="lang-box hidden">
   <details id="gearMenu" class="menu gear">
     <summary data-i18n="gear.icon" data-i18n-label="gear.label"></summary>
@@ -73,6 +74,7 @@
         <button type="button" data-lang="zh" data-i18n="lang.zh"></button>
         <button type="button" data-lang="en" data-i18n="lang.en"></button>
       </div>
+      <button type="button" id="btnSound" class="sound-switch hidden" role="switch" aria-checked="true" data-i18n-label="sound.label"><span class="sound-icon"></span><span class="switch-track" aria-hidden="true"></span></button>
     </div>
   </details>
 </div>
@@ -286,13 +288,15 @@
   </div>
 </section>
 
-<script src="fair.js?v=8df7871"></script>
-<script src="i18n.js?v=8df7871"></script>
-<script src="skills.js?v=8df7871"></script>
-<script src="game-core.js?v=8df7871"></script>
-<script src="lobby.js?v=8df7871"></script>
-<script src="save.js?v=8df7871"></script>
-<script src="world-art.js?v=8df7871"></script>
-<script src="game.js?v=8df7871"></script>
+<script src="fair.js?v=4ad2799"></script>
+<script src="i18n.js?v=4ad2799"></script>
+<script src="skills.js?v=4ad2799"></script>
+<script src="game-core.js?v=4ad2799"></script>
+<script src="lobby.js?v=4ad2799"></script>
+<script src="save.js?v=4ad2799"></script>
+<script src="world-art.js?v=4ad2799"></script>
+<script src="sound/sounds.js?v=4ad2799"></script>
+<script src="sound/engine.js?v=4ad2799"></script>
+<script src="game.js?v=4ad2799"></script>
 </body>
 </html>
