@@ -10,7 +10,7 @@
 <body>
 <canvas id="game"></canvas>
 
-<!-- Lobby: the plaza is drawn on the canvas; these two sit in its top corners -->
+<!-- Lobby: the plaza is drawn on the canvas and fills the screen; these two sit in its top corners -->
 <div id="lobbyUi" class="lobby-ui hidden">
   <button type="button" id="fairChip" class="fair-chip"></button>
   <div class="lang-switch" id="langSwitch">
@@ -100,6 +100,7 @@
   <div class="panel end-panel">
     <h2 id="endTitle" class="end-title"></h2>
     <p class="end-stats" id="endStats"></p>
+    <p class="sp-line hidden" id="spLine"></p>
     <div class="actions">
       <button type="button" id="btnAgain" class="primary big" data-i18n="end.again"></button>
       <button type="button" id="fairChipEnd" class="fair-chip"></button>
@@ -171,10 +172,101 @@
   </div>
 </section>
 
+<!-- Skill tree, opened from the 🌳 in the plaza (only while its switch in skills.js is on) -->
+<section id="skillsOv" class="overlay hidden">
+  <div class="panel skills-panel">
+    <div class="skills-head">
+      <h2 id="skillsHero"></h2>
+      <span id="skillsPoints" class="sp-count"></span>
+      <button type="button" id="btnAuto" class="primary" data-i18n="skills.auto"></button>
+      <details id="skillsMenu" class="menu">
+        <summary data-i18n="skills.more" data-i18n-label="skills.moreLabel"></summary>
+        <div class="menu-list">
+          <button type="button" id="btnResetAll" data-i18n="skills.resetAll"></button>
+          <button type="button" id="btnSaveOpen" data-i18n="save.title"></button>
+          <button type="button" id="btnStatsOpen" data-i18n="stats.title"></button>
+        </div>
+      </details>
+    </div>
+    <p id="skillsLocked" class="locked-note hidden" data-i18n="skills.readOnly"></p>
+    <div class="tier">
+      <div class="tier-title" id="tierTitle"></div>
+      <div class="tree-grid" id="treeGrid"></div>
+    </div>
+    <div class="skill-detail" id="skillDetail">
+      <div class="sd-text">
+        <span class="sd-icon" id="sdIcon"></span>
+        <span class="sd-fx" id="sdFx"></span>
+        <span class="sd-lv" id="sdLv"></span>
+      </div>
+      <div class="sd-actions">
+        <button type="button" id="btnMinus" data-i18n="skills.minus"></button>
+        <button type="button" id="btnPlus" class="primary"></button>
+      </div>
+      <p class="sd-block" id="sdBlock"></p>
+    </div>
+    <details class="fold">
+      <summary data-i18n="skills.rules"></summary>
+      <ol class="rules">
+        <li data-i18n="info.skills1"></li>
+        <li data-i18n="info.skills2"></li>
+        <li data-i18n="info.skills3"></li>
+        <li data-i18n="info.skills4"></li>
+        <li data-i18n="info.skills5"></li>
+        <li data-i18n="info.skills6"></li>
+      </ol>
+    </details>
+    <div class="actions">
+      <button type="button" id="btnSkillsClose" data-i18n="panel.close"></button>
+    </div>
+  </div>
+</section>
+
+<!-- Back up and restore, opened from ⋯ in the skill tree -->
+<section id="saveOv" class="overlay hidden">
+  <div class="panel small-panel">
+    <h2 data-i18n="save.title"></h2>
+    <div class="actions">
+      <button type="button" id="btnBackup" class="primary" data-i18n="save.backup"></button>
+      <button type="button" id="btnCopyCode" data-i18n="save.copyCode"></button>
+      <span id="codeMsg" class="msg"></span>
+    </div>
+    <textarea id="codeOut" class="code-box hidden" rows="3" readonly spellcheck="false"></textarea>
+    <textarea id="codeIn" class="code-box" rows="3" spellcheck="false" autocomplete="off" data-i18n-ph="save.pastePh"></textarea>
+    <div class="actions">
+      <button type="button" id="btnPickFile" data-i18n="save.pickFile"></button>
+      <input type="file" id="fileIn" accept=".txt,text/plain" hidden>
+      <button type="button" id="btnRestore" class="primary" data-i18n="save.restore" disabled></button>
+    </div>
+    <p id="restoreMsg" class="restore-msg"></p>
+    <div class="actions">
+      <button type="button" id="btnSaveClose" data-i18n="panel.close"></button>
+    </div>
+  </div>
+</section>
+
+<!-- My Stats, opened from ⋯ in the skill tree: only the numbers the next step is decided on -->
+<section id="statsOv" class="overlay hidden">
+  <div class="panel small-panel">
+    <h2 data-i18n="stats.title"></h2>
+    <table class="odds stats-table"><tbody id="statsBody"></tbody></table>
+    <div class="actions">
+      <button type="button" id="btnCopyStats" class="primary" data-i18n="stats.copy"></button>
+      <span id="statsMsg" class="msg"></span>
+    </div>
+    <pre id="statsText" class="share-card hidden"></pre>
+    <div class="actions">
+      <button type="button" id="btnStatsClose" data-i18n="panel.close"></button>
+    </div>
+  </div>
+</section>
+
 <script src="fair.js"></script>
 <script src="i18n.js"></script>
+<script src="skills.js"></script>
 <script src="game-core.js"></script>
 <script src="lobby.js"></script>
+<script src="save.js"></script>
 <script src="game.js"></script>
 </body>
 </html>

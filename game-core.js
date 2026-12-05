@@ -2,8 +2,8 @@
  * game-core.js: pure game state and update logic. No DOM, no display text.
  * Ids and numbers only; game.js draws it and i18n.js names it.
  *
- * Browser: plain <script> after fair.js; sets globalThis.GameCore.
- * Node: require or import it; it requires ./fair.js itself.
+ * Browser: plain <script> after fair.js and skills.js; sets globalThis.GameCore.
+ * Node: require or import it; it requires ./fair.js and ./skills.js itself.
  *
  * Randomness:
  *   - level-up cards and supply crates use Fair (seeded, verifiable, logged);
@@ -13,11 +13,11 @@
 (function (root, factory) {
   'use strict';
   if (typeof module === 'object' && module && module.exports) {
-    module.exports = factory(require('./fair.js'));
+    module.exports = factory(require('./fair.js'), require('./skills.js'));
   } else {
-    root.GameCore = factory(root.Fair);
+    root.GameCore = factory(root.Fair, root.Skills);
   }
-})(typeof globalThis !== 'undefined' ? globalThis : this, function (Fair) {
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (Fair, Skills) {
   'use strict';
 
   // ---------------------------------------------------------------- constants
@@ -134,6 +134,32 @@
 
   const VOTE_CANDIDATES = Object.freeze(['congee', 'ronaldough', 'messy']);
 
+  // ---------------------------------------------------------------- skills
+
+  // The stats a skill may change in this step, and how: '%' stats multiply the v0 value
+  // where it is read (next to the passives), player.hp adds to the starting max HP.
+  // No skill reaches a draw: levelUpPool, Fair's tables and verifyRun never see them.
+  const SKILL_STATS = Object.freeze([
+    'knife.dmg', 'knife.radius', 'knife.spin',
+    'rocket.dmg', 'rocket.blast', 'rocket.cd',
+    'sonic.dmg', 'sonic.radius', 'sonic.cd',
+    'player.hp', 'player.speed', 'player.pickup',
+  ]);
+
+  /** Multipliers for one run, from the stat totals of its skills. No skills: every one is exactly 1. */
+  function skillMods(tot) {
+    const pct = function (k) { return 1 + (tot[k] || 0) / 100; };
+    return Object.freeze({
+      knife: Object.freeze({ dmg: pct('knife.dmg'), radius: pct('knife.radius'), spin: pct('knife.spin') }),
+      rocket: Object.freeze({ dmg: pct('rocket.dmg'), blast: pct('rocket.blast'), cd: pct('rocket.cd') }),
+      sonic: Object.freeze({ dmg: pct('sonic.dmg'), radius: pct('sonic.radius'), cd: pct('sonic.cd') }),
+      hp: tot['player.hp'] || 0,
+      speed: pct('player.speed'),
+      pickup: pct('player.pickup'),
+    });
+  }
+  const NO_MODS = skillMods({});
+
   // ---------------------------------------------------------------- helpers
 
   function mulberry32(seed) {
@@ -167,12 +193,17 @@
   /**
    * opts: { heroId, serverSeed (32 bytes), playerSeed (string), gameplaySeed (uint32),
    *         commitment (hex shown before the run; optional), viewW, viewH,
-   *         god (test only), noSpawn (test only) }
+   *         skills ({ slot: level }, optional), god (test only), noSpawn (test only) }
    * The run keeps the commitment that was shown before it started, so the end-of-run
    * check compares the revealed seed with that, not with a value recomputed later.
+   * Skills are cleaned and turned into multipliers once, here; they stay the same for the
+   * whole run and st.skills keeps them as part of the run's record. With Skills.ON false
+   * they are ignored.
    */
   function createGame(opts) {
     const hero = HEROES.find(function (h) { return h.id === opts.heroId; }) || HEROES[0];
+    const skills = Skills.ON && opts.skills ? Skills.clean(hero.id, opts.skills) : {};
+    const mods = Object.keys(skills).length ? skillMods(Skills.statTotals(hero.id, skills)) : NO_MODS;
     const S = Fair.toBytes(opts.serverSeed);
     if (S.length !== Fair.SEED_BYTES) throw new RangeError('server seed must be 32 bytes');
     const C = Fair.commit(S);
@@ -188,8 +219,10 @@
       view: { w: opts.viewW || 1280, h: opts.viewH || 720 },
       god: !!opts.god,
       noSpawn: !!opts.noSpawn,
+      skills: skills,
+      mods: mods,
       player: {
-        x: 0, y: 0, r: PLAYER_R, hp: PLAYER_HP, maxHp: PLAYER_HP, inv: 0,
+        x: 0, y: 0, r: PLAYER_R, hp: PLAYER_HP + mods.hp, maxHp: PLAYER_HP + mods.hp, inv: 0,
         level: 1, xp: 0, xpNext: xpNeed(1),
         weapons: { knife: 0, rocket: 0, sonic: 0, chain: 0 },
         passives: { fans: 0, speed: 0, heat: 0, magnet: 0 },
@@ -421,7 +454,7 @@
     } else {
       p.moving = false;
     }
-    const sp = PLAYER_SPEED * (1 + (PASSIVES.speed.pct / 100) * p.passives.speed);
+    const sp = PLAYER_SPEED * st.mods.speed * (1 + (PASSIVES.speed.pct / 100) * p.passives.speed);
     p.x += dx * sp * DT;
     p.y += dy * sp * DT;
     if (p.inv > 0) p.inv = Math.max(0, p.inv - DT);
@@ -569,17 +602,18 @@
     const lv = st.player.weapons.knife;
     if (!lv) return null;
     const L = WEAPONS.knife.levels[lv - 1];
-    return { count: L.count, radius: L.radius, angle: st.ws.knifeAngle };
+    return { count: L.count, radius: L.radius * st.mods.knife.radius, angle: st.ws.knifeAngle };
   }
 
   function knifeStep(st, mul) {
-    const p = st.player, ws = st.ws, W = WEAPONS.knife;
+    const p = st.player, ws = st.ws, W = WEAPONS.knife, m = st.mods.knife;
     const L = W.levels[p.weapons.knife - 1];
-    ws.knifeAngle = (ws.knifeAngle + W.spin * DT) % (Math.PI * 2);
-    const dmg = L.dmg * mul;
+    ws.knifeAngle = (ws.knifeAngle + W.spin * m.spin * DT) % (Math.PI * 2);
+    const dmg = L.dmg * mul * m.dmg;
+    const radius = L.radius * m.radius;
     for (let k = 0; k < L.count; k++) {
       const a = ws.knifeAngle + (Math.PI * 2 * k) / L.count;
-      const kx = p.x + Math.cos(a) * L.radius, ky = p.y + Math.sin(a) * L.radius;
+      const kx = p.x + Math.cos(a) * radius, ky = p.y + Math.sin(a) * radius;
       const n = queryCircle(st, kx, ky, KNIFE_R, st.qa);
       for (let q = 0; q < n; q++) {
         const e = st.qa[q];
@@ -597,20 +631,20 @@
   }
 
   function rocketStep(st, mul) {
-    const p = st.player, ws = st.ws, W = WEAPONS.rocket;
+    const p = st.player, ws = st.ws, W = WEAPONS.rocket, m = st.mods.rocket;
     const L = W.levels[p.weapons.rocket - 1];
     ws.rocketCd -= DT;
     if (ws.rocketCd <= 0) {
       const targets = nearestK(st, p.x, p.y, 650, L.count);
       if (targets.length > 0) {
-        ws.rocketCd = L.cd;
+        ws.rocketCd = L.cd * m.cd;
         for (let i = 0; i < L.count; i++) {
           const tgt = targets[i % targets.length];
           const base = Math.atan2(tgt.y - p.y, tgt.x - p.x);
           const spread = (i - (L.count - 1) / 2) * 0.35;
           st.rockets.push({
             x: p.x, y: p.y, ang: base + spread, life: W.life, target: tgt,
-            dmg: L.dmg * mul, blast: L.blast, turn: L.turn,
+            dmg: L.dmg * mul * m.dmg, blast: L.blast * m.blast, turn: L.turn,
           });
         }
       } else {
@@ -646,12 +680,12 @@
   }
 
   function sonicStep(st, mul) {
-    const p = st.player, ws = st.ws, W = WEAPONS.sonic;
+    const p = st.player, ws = st.ws, W = WEAPONS.sonic, m = st.mods.sonic;
     const L = W.levels[p.weapons.sonic - 1];
     ws.sonicCd -= DT;
     if (ws.sonicCd <= 0) {
-      ws.sonicCd = L.cd;
-      st.pulses.push({ id: ++st.pulseSeq, age: 0, r: 0, maxR: L.radius, dmg: L.dmg * mul, push: L.push });
+      ws.sonicCd = L.cd * m.cd;
+      st.pulses.push({ id: ++st.pulseSeq, age: 0, r: 0, maxR: L.radius * m.radius, dmg: L.dmg * mul * m.dmg, push: L.push });
       pushEvent(st, { t: 'pulse' });
     }
   }
@@ -763,7 +797,7 @@
   // ---------------------------------------------------------------- pickups
 
   function pickupRadius(st) {
-    return PICKUP_R * (1 + (PASSIVES.magnet.pct / 100) * st.player.passives.magnet);
+    return PICKUP_R * st.mods.pickup * (1 + (PASSIVES.magnet.pct / 100) * st.player.passives.magnet);
   }
 
   function gainXp(st, v) {
@@ -1102,6 +1136,9 @@
     VOTE_CANDIDATES: VOTE_CANDIDATES,
     HEAL_CHEST: HEAL_CHEST,
     HEAL_FALLBACK: HEAL_FALLBACK,
+    PLAYER_HP: PLAYER_HP,
+    SKILL_STATS: SKILL_STATS,
+    skillMods: skillMods,
     createGame: createGame,
     update: update,
     chooseLevelUp: chooseLevelUp,

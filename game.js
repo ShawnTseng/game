@@ -1,6 +1,8 @@
 /*
  * game.js: rendering, input and UI. The page opens in the plaza (positions and rules
  * in lobby.js); a run follows game-core.js, draws come from fair.js, text from i18n.js.
+ * The skill tree's rules are in skills.js and the save's format in save.js; this file
+ * only shows them and keeps the save in this browser.
  */
 (function () {
   'use strict';
@@ -9,6 +11,11 @@
   const Core = window.GameCore;
   const Lobby = window.Lobby;
   const I18N = window.I18N;
+  const Skills = window.Skills;
+  const Save = window.Save;
+  // The skill tree's switch lives in skills.js. Off: no tree in the plaza, runs ignore skills,
+  // and the save is neither read nor written (whatever is stored stays as it is).
+  const SKILLS_ON = !!(Skills && Skills.ON && Save);
   const DT = Core.DT;
   const $ = (id) => document.getElementById(id);
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -74,6 +81,12 @@
     document.documentElement.lang = lang === 'zh' ? 'zh-Hant-TW' : 'en';
     document.title = t('doc.title');
     document.querySelectorAll('[data-i18n]').forEach((node) => { node.textContent = t(node.dataset.i18n); });
+    document.querySelectorAll('[data-i18n-label]').forEach((node) => {
+      const s = t(node.dataset.i18nLabel);
+      node.setAttribute('aria-label', s);
+      node.title = s;
+    });
+    document.querySelectorAll('[data-i18n-ph]').forEach((node) => { node.placeholder = t(node.dataset.i18nPh); });
     document.querySelectorAll('#langSwitch button').forEach((b) => {
       const on = b.dataset.lang === lang;
       b.classList.toggle('active', on);
@@ -81,6 +94,11 @@
     });
     renderFairChips();
     if (visible('voteOv')) renderVotes();
+    if (SKILLS_ON) {
+      if (visible('skillsOv')) renderSkills();
+      if (visible('statsOv')) renderStats();
+      if (visible('saveOv')) checkCode($('codeIn').value, false);
+    }
     slotSig = '';
     hudCache = {};
   }
@@ -119,6 +137,7 @@
   const canvas = $('game');
   const ctx = canvas.getContext('2d');
   let dpr = 1, VW = 0, VH = 0;
+  let sprRes = 1;          // device pixels per world unit for the sprites drawn now (the plaza zooms)
   const spriteCache = new Map();
   let feedCards = [];
 
@@ -130,31 +149,34 @@
     canvas.height = Math.round(VH * dpr);
     canvas.style.width = VW + 'px';
     canvas.style.height = VH + 'px';
+    sprRes = dpr;
     spriteCache.clear();
     feedCards = makeFeedCards();
     if (state) { state.view.w = VW; state.view.h = VH; }
+    if (lobby) Lobby.refit(lobby, VW, VH);
   }
 
-  /** Emoji pre-rendered once to an offscreen canvas, then drawn with drawImage. */
+  /** Emoji pre-rendered once to an offscreen canvas (sharp at the current zoom), then drawn with drawImage. */
   function sprite(emoji, size, flash) {
-    const key = emoji + '|' + size + (flash ? '|f' : '');
+    const res = sprRes;
+    const key = emoji + '|' + size + '|' + res + (flash ? '|f' : '');
     let c = spriteCache.get(key);
     if (c) return c;
-    const px = Math.ceil(size * 1.3 * dpr);
+    const px = Math.ceil(size * 1.3 * res);
     c = document.createElement('canvas');
     c.width = px;
     c.height = px;
     const g = c.getContext('2d');
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    g.font = Math.round(size * dpr) + 'px ' + EMOJI_FONT;
-    g.fillText(emoji, px / 2, px / 2 + size * dpr * 0.05);
+    g.font = Math.round(size * res) + 'px ' + EMOJI_FONT;
+    g.fillText(emoji, px / 2, px / 2 + size * res * 0.05);
     if (flash) {
       g.globalCompositeOperation = 'source-atop';
       g.fillStyle = 'rgba(255,255,255,0.85)';
       g.fillRect(0, 0, px, px);
     }
-    c.dw = px / dpr;
+    c.dw = px / res;
     spriteCache.set(key, c);
     return c;
   }
@@ -254,6 +276,16 @@
   const STICK_R = 56;
   let stick = null;        // { id, x0, y0, x, y, far } in CSS pixels; far: moved too much to be a tap
 
+  // The skill tree and the save (only used while SKILLS_ON).
+  let save = null;          // the save as last read from this browser
+  let saveLocked = false;   // a newer version wrote it: show it, never write over it
+  let selSlot = null;       // the slot in the tree's detail bar
+  let grown = null;         // { slot: level before } for the dots that just filled (looks only)
+  let spGain = null;        // what the run that just ended added: { got, pts }
+  let flyTimer = null;
+  let pendingRestore = null; // a checked backup, waiting for "Restore"
+  let lastBadCode = '';
+
   // UI-only effects. These use Math.random: looks only, never game results.
   let dmgNums = [], booms = [], chains = [];
   let shakeT = 0, hurtT = 0, bombT = 0, bannerT = 0;
@@ -263,10 +295,12 @@
   const media = (q) => !!(window.matchMedia && window.matchMedia(q).matches);
   const reduceMotion = media('(prefers-reduced-motion: reduce)');
   const touchFirst = media('(hover: none) and (pointer: coarse)');
-  const PANELS = ['fairOv', 'voteOv'];
+  const PANELS = ['fairOv', 'voteOv', 'skillsOv', 'saveOv', 'statsOv'];
+  const OVER = ['saveOv', 'statsOv'];  // open on top of the skill tree; closing one goes back to it
   let hintOn = !storageGet(SEEN_KEY); // the controls hint shows until you first move
   let lobbyFx = [];                    // hero-switch bursts: looks only
   let labelHits = [];                  // screen boxes of the plaza labels, so a tap on a label counts
+  let drawnBoxes = [];                 // every label drawn on the plaza last frame (the test page checks overlaps)
   let hoverId = null;
 
   function randomSeedWord() {
@@ -311,11 +345,22 @@
 
   function panelOpen() { return PANELS.some(visible); }
   function closePanels() { PANELS.forEach(hide); }
+  /** Close the panel on top: one over the skill tree first, then everything. */
+  function closeTop() {
+    const top = OVER.find(visible);
+    if (top) hide(top);
+    else closePanels();
+  }
   function openPanel(id) {
-    closePanels();
+    if (OVER.indexOf(id) === -1) closePanels();
+    else OVER.forEach(hide);
     keys.clear();
     stick = null;
     if (id === 'voteOv') renderVotes();
+    if (id === 'skillsOv') {
+      openSkills();
+      renderSkills();
+    }
     show(id);
   }
 
@@ -352,10 +397,11 @@
     paused = false;
     endShown = false;
     clearTimeout(chestTimer);
+    stopFly();
     ['hud', 'levelOv', 'chestOv', 'pauseOv', 'endOv', 'banner', 'bossBar'].forEach(hide);
     closePanels();
     if (!run) newRunSeeds();
-    lobby = Lobby.createLobby(selectedHero);
+    lobby = Lobby.createLobby(selectedHero, VW, VH);
     lobbyFx = [];
     keys.clear();
     stick = null;
@@ -386,14 +432,13 @@
     if (s.kind === 'gate') startRun();
     else if (s.kind === 'hero') selectHero(s.hero);
     else if (s.kind === 'booth') openPanel('voteOv');
+    else if (s.kind === 'tree' && SKILLS_ON) openPanel('skillsOv');
   }
 
-  /** Camera: fit the plaza on screen (zoom 0.55 to 1); follow me only where it does not fit. */
+  /** Camera: the plaza fills the screen, so it stays put (lobby.js picks the zoom). */
   function lobbyView() {
-    const P = Lobby.PLAZA, M = 60;
-    const scale = clamp(Math.min(VW / (P.w + 2 * M), VH / (P.h + 2 * M)), 0.55, 1);
-    const ex = Math.max(0, P.w / 2 + M - VW / 2 / scale), ey = Math.max(0, P.h / 2 + M - VH / 2 / scale);
-    return { scale: scale, cx: clamp(lobby.me.x, -ex, ex), cy: clamp(lobby.me.y, -ey, ey) };
+    const pl = lobby.plaza;
+    return { scale: pl.scale, cx: pl.cx, cy: pl.cy };
   }
   function toScreen(v, x, y) {
     return { x: (x - v.cx) * v.scale + VW / 2, y: (y - v.cy) * v.scale + VH / 2 };
@@ -413,21 +458,24 @@
       if (x >= b.x0 && x <= b.x1 && y >= b.y0 && y <= b.y1) return labelHits[i].spot;
     }
     const w = toWorld(lobbyView(), x, y);
-    return Lobby.spotAt(w.x, w.y);
+    return Lobby.spotAt(lobby, w.x, w.y);
   }
 
   function renderLobby(nowSec) {
     const v = lobbyView(), s = v.scale, tm = reduceMotion ? 0 : nowSec;
+    const ui = clamp(s, 0.85, 1.35); // labels grow and shrink with the plaza, within reason
+    const spots = lobby.plaza.spots;
     ctx.setTransform(dpr * s, 0, 0, dpr * s, dpr * (VW / 2 - v.cx * s), dpr * (VH / 2 - v.cy * s));
-    drawFeed(v.cx - VW / 2 / s, v.cy - VH / 2 / s, VW / s, VH / s);
-    drawPlaza();
-    for (const sp of Lobby.SPOTS) {
+    sprRes = dpr * s;
+    drawPlaza(lobby.plaza);
+    for (const sp of spots) {
       if (sp.kind === 'gate') drawGate(sp, tm);
       else if (sp.kind === 'booth') drawBooth(sp);
       else if (sp.kind === 'sign') drawSignPost(sp);
+      else if (sp.kind === 'tree') drawTree(sp);
     }
     // Heroes and me back to front, so whoever is lower on screen stands in front.
-    const figures = Lobby.SPOTS.filter((sp) => sp.kind === 'hero').map((sp) => ({ y: sp.y, spot: sp }));
+    const figures = spots.filter((sp) => sp.kind === 'hero').map((sp) => ({ y: sp.y, spot: sp }));
     figures.push({ y: lobby.me.y, spot: null });
     figures.sort((a, b) => a.y - b.y);
     for (const f of figures) {
@@ -435,29 +483,38 @@
       else drawAvatar(lobby.me, tm);
     }
     drawLobbyFx();
+    sprRes = dpr;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     labelHits = [];
-    for (const sp of Lobby.SPOTS) drawSpotLabel(v, sp);
-    drawAvatarLabels(v, lobby.me);
+    drawnBoxes = [];
+    for (const sp of spots) drawSpotLabel(v, sp, ui);
+    drawAvatarLabels(v, lobby.me, ui);
     if (stick) drawStick();
   }
 
-  function drawPlaza() {
-    const P = Lobby.PLAZA, x0 = -P.w / 2, y0 = -P.h / 2;
-    roundRect(ctx, x0, y0, P.w, P.h, 56);
+  /** The floor: the whole screen, tiled, a little lighter in the middle. No frame. */
+  function drawPlaza(pl) {
     ctx.fillStyle = '#121734';
-    ctx.fill();
-    ctx.save();
-    ctx.clip();
+    ctx.fillRect(pl.x0, pl.y0, pl.w, pl.h);
+    const R = Math.max(pl.w, pl.h) * 0.6;
+    const glow = ctx.createRadialGradient(0, 0, 0, 0, 0, R);
+    glow.addColorStop(0, 'rgba(143,179,255,0.07)');
+    glow.addColorStop(1, 'rgba(143,179,255,0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(pl.x0, pl.y0, pl.w, pl.h);
     ctx.strokeStyle = 'rgba(255,255,255,0.035)';
     ctx.lineWidth = 2;
-    for (let x = x0 + 68; x < -x0; x += 68) { ctx.beginPath(); ctx.moveTo(x, y0); ctx.lineTo(x, -y0); ctx.stroke(); }
-    for (let y = y0 + 68; y < -y0; y += 68) { ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(-x0, y); ctx.stroke(); }
-    ctx.restore();
-    roundRect(ctx, x0, y0, P.w, P.h, 56);
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = 'rgba(143,179,255,0.4)';
-    ctx.stroke();
+    const T = 68;
+    for (let x = Math.ceil(pl.x0 / T) * T; x < pl.x1; x += T) { ctx.beginPath(); ctx.moveTo(x, pl.y0); ctx.lineTo(x, pl.y1); ctx.stroke(); }
+    for (let y = Math.ceil(pl.y0 / T) * T; y < pl.y1; y += T) { ctx.beginPath(); ctx.moveTo(pl.x0, y); ctx.lineTo(pl.x1, y); ctx.stroke(); }
+  }
+
+  function drawTree(tr) {
+    ctx.beginPath();
+    ctx.ellipse(tr.x, tr.y + 30, 34, 10, 0, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(0,0,0,0.35)';
+    ctx.fill();
+    drawSprite(sprite('🌳', 76), tr.x, tr.y - 4);
   }
 
   function drawGate(g, tm) {
@@ -591,74 +648,112 @@
     return { x0: x0, y0: y0, x1: x0 + w, y1: y0 + h };
   }
 
-  function drawSpotLabel(v, sp) {
+  /** Remember a drawn label's box (screen pixels) for the test page's overlap check. */
+  function note(box, id) {
+    if (box) drawnBoxes.push({ id: id, x0: box.x0, y0: box.y0, x1: box.x1, y1: box.y1 });
+    return box;
+  }
+
+  function drawSpotLabel(v, sp, ui) {
     const hot = hoverId === sp.id || (sp.r > 0 && nearMe(sp));
     let p, box = null;
     if (sp.kind === 'gate') {
       p = toScreen(v, sp.x, sp.y - 102);
       box = pill(t('lobby.gate'), p.x, p.y, {
-        size: 18, bold: true, padX: 18, padY: 8, fill: '#2f56c8',
+        size: 18 * ui, bold: true, padX: 18 * ui, padY: 8 * ui, fill: '#2f56c8',
         stroke: hot ? '#ffffff' : '#8fb3ff', lineWidth: hot ? 3 : 2, color: '#ffffff',
       });
       if (!touchFirst) {
         const k = toScreen(v, sp.x, sp.y + 74);
-        pill(t('key.enter'), k.x, k.y, {
-          size: 12, padX: 8, padY: 3, radius: 6, fill: 'rgba(10,12,28,0.85)', stroke: 'rgba(255,255,255,0.4)', color: '#aab2d8',
-        });
+        note(pill(t('key.enter'), k.x, k.y, {
+          size: 12 * ui, padX: 8 * ui, padY: 3 * ui, radius: 6, fill: 'rgba(10,12,28,0.85)', stroke: 'rgba(255,255,255,0.4)', color: '#aab2d8',
+        }), 'gate-key');
       }
     } else if (sp.kind === 'booth') {
       p = toScreen(v, sp.x, sp.y + 52);
       box = pill(t('lobby.vote'), p.x, p.y, {
-        size: 15, bold: true, padX: 12, padY: 6, fill: 'rgba(20,16,44,0.92)',
+        size: 15 * ui, bold: true, padX: 12 * ui, padY: 6 * ui, fill: 'rgba(20,16,44,0.92)',
         stroke: hot ? '#ffffff' : '#c9a6ff', lineWidth: hot ? 3 : 2, color: '#eef1ff',
       });
+    } else if (sp.kind === 'tree') {
+      p = toScreen(v, sp.x, sp.y + 54);
+      box = pill(t('lobby.tree'), p.x, p.y, {
+        size: 15 * ui, bold: true, padX: 12 * ui, padY: 6 * ui, fill: 'rgba(12,30,26,0.92)',
+        stroke: hot ? '#ffffff' : '#7fd4b0', lineWidth: hot ? 3 : 2, color: '#eef1ff',
+      });
+      const n = treeBadge();
+      if (n > 0) {
+        const b = toScreen(v, sp.x + 30, sp.y - 38);
+        note(drawBadge(n, b.x, b.y, ui), 'tree-badge');
+      }
     } else if (sp.kind === 'sign') {
       p = toScreen(v, sp.x, sp.y - 6);
-      drawBoard(t('event.name'), t('event.effect'), p.x, p.y);
+      note(drawBoard(t('event.name'), t('event.effect'), p.x, p.y, ui), sp.id);
     } else if (sp.kind === 'hero') {
       if (sp.hero === selectedHero) return;
       p = toScreen(v, sp.x, sp.y + 50);
       box = pill(t('lobby.swap', { name: t('hero.' + sp.hero + '.name') }), p.x, p.y, {
-        size: 14, bold: true, padX: 10, padY: 5, fill: 'rgba(10,12,28,0.85)',
+        size: 14 * ui, bold: true, padX: 10 * ui, padY: 5 * ui, fill: 'rgba(10,12,28,0.85)',
         stroke: hot ? '#ffffff' : 'rgba(143,179,255,0.85)', lineWidth: hot ? 3 : 1.5, color: '#eef1ff',
       });
     }
+    note(box, sp.id);
     if (box && sp.tap) labelHits.push({ spot: sp, box: box });
   }
 
-  /** This week's event as a two-line sign. */
-  function drawBoard(top, main, x, y) {
+  /** The number of skill points waiting on the tree: an orange disc with the number. */
+  function drawBadge(n, x, y, ui) {
+    const text = String(n);
+    ctx.font = '800 ' + Math.round(14 * ui) + 'px ' + UI_FONT;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.font = '700 12px ' + UI_FONT;
+    const r = 12 * ui, w = Math.max(2 * r, ctx.measureText(text).width + 12 * ui);
+    roundRect(ctx, x - w / 2, y - r, w, 2 * r, r);
+    ctx.fillStyle = '#ffa94d';
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#ffffff';
+    ctx.stroke();
+    ctx.fillStyle = '#1b1200';
+    ctx.fillText(text, x, y + 1);
+    return { x0: x - w / 2, y0: y - r, x1: x + w / 2, y1: y + r };
+  }
+
+  /** This week's event as a two-line sign. Returns its box. */
+  function drawBoard(top, main, x, y, ui) {
+    const f1 = Math.round(12 * ui), f2 = Math.round(16 * ui);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = '700 ' + f1 + 'px ' + UI_FONT;
     const w1 = ctx.measureText(top).width;
-    ctx.font = '800 16px ' + UI_FONT;
+    ctx.font = '800 ' + f2 + 'px ' + UI_FONT;
     const w2 = ctx.measureText(main).width;
-    const w = Math.ceil(Math.max(w1, w2)) + 26, h = 50;
+    const w = Math.ceil(Math.max(w1, w2) + 26 * ui), h = Math.round(50 * ui);
     roundRect(ctx, x - w / 2, y - h / 2, w, h, 10);
     ctx.fillStyle = 'rgba(40,33,12,0.95)';
     ctx.fill();
     ctx.lineWidth = 2;
     ctx.strokeStyle = '#ffd166';
     ctx.stroke();
-    ctx.font = '700 12px ' + UI_FONT;
+    ctx.font = '700 ' + f1 + 'px ' + UI_FONT;
     ctx.fillStyle = '#ffd166';
-    ctx.fillText(top, x, y - 10);
-    ctx.font = '800 16px ' + UI_FONT;
+    ctx.fillText(top, x, y - 10 * ui);
+    ctx.font = '800 ' + f2 + 'px ' + UI_FONT;
     ctx.fillStyle = '#ffffff';
-    ctx.fillText(main, x, y + 11);
+    ctx.fillText(main, x, y + 11 * ui);
+    return { x0: x - w / 2, y0: y - h / 2, x1: x + w / 2, y1: y + h / 2 };
   }
 
-  function drawAvatarLabels(v, a) {
+  function drawAvatarLabels(v, a, ui) {
     const p = toScreen(v, a.x, a.y);
-    const y = p.y + 34 * v.scale + 12; // just under the feet
-    pill(t('hero.' + a.heroId + '.name'), p.x, y, {
-      size: 13, bold: true, padX: 9, padY: 3, fill: 'rgba(10,12,28,0.8)', stroke: 'rgba(255,255,255,0.35)', color: '#ffffff',
-    });
+    const y = p.y + 34 * v.scale + 12 * ui; // just under the feet
+    note(pill(t('hero.' + a.heroId + '.name'), p.x, y, {
+      size: 13 * ui, bold: true, padX: 9 * ui, padY: 3 * ui, fill: 'rgba(10,12,28,0.8)', stroke: 'rgba(255,255,255,0.35)', color: '#ffffff',
+    }), 'me');
     if (hintOn) {
-      pill(t(touchFirst ? 'lobby.hintTouch' : 'lobby.hintKeys'), p.x, y + 27, {
-        size: 13, bold: true, padX: 10, padY: 5, fill: 'rgba(255,209,102,0.14)', stroke: '#ffd166', dash: [4, 3], color: '#ffd166',
-      });
+      note(pill(t(touchFirst ? 'lobby.hintTouch' : 'lobby.hintKeys'), p.x, y + 27 * ui, {
+        size: 13 * ui, bold: true, padX: 10 * ui, padY: 5 * ui, fill: 'rgba(255,209,102,0.14)', stroke: '#ffd166', dash: [4, 3], color: '#ffd166',
+      }), 'me-hint');
     }
   }
 
@@ -671,10 +766,12 @@
       seed = randomSeedWord();
       $('playerSeed').value = seed;
     }
-    state = Core.createGame({
+    const opts = {
       heroId: selectedHero, serverSeed: run.S, playerSeed: seed, commitment: run.C,
       gameplaySeed: Fair.randomUint32(), viewW: VW, viewH: VH,
-    });
+    };
+    if (SKILLS_ON) opts.skills = runSkills(); // fixed for the whole run, and written into its record
+    state = Core.createGame(opts);
     run = null; // this seed is used up; a new one is made for the next run
     markSeen();
     paused = false;
@@ -690,6 +787,7 @@
     hoverId = null;
     canvas.style.cursor = '';
     clearTimeout(chestTimer);
+    stopFly();
     ['lobbyUi', 'endOv', 'levelOv', 'chestOv', 'pauseOv', 'banner', 'bossBar'].forEach(hide);
     closePanels();
     show('hud');
@@ -1360,6 +1458,9 @@
       draws: f.nextDraw,
       log: JSON.parse(JSON.stringify(f.log)),
     };
+    if (SKILLS_ON) proof.skills = Object.assign({}, st.skills);
+    spGain = SKILLS_ON ? awardRun(st, outcome) : null;
+    renderSpLine();
     tamper = null;
     $('vC').textContent = proof.commitment;
     $('vS').textContent = proof.serverSeed;
@@ -1372,6 +1473,8 @@
     newRunSeeds(); // the next run's commitment, shown beside Play again before it starts
     show('endOv');
     runVerify();   // checked at once; the button runs the same check again
+    stopFly();
+    if (spGain && spGain.got > 0 && !reduceMotion) flyTimer = setTimeout(flySp, 350);
   }
 
   function currentLog() {
@@ -1482,6 +1585,403 @@
     }
   }
 
+  // ------------------------------------------------------------ the save (this browser only)
+
+  function loadSave() {
+    const raw = storageGet(Save.KEY);
+    const r = Save.parseStored(raw);
+    if (r.problem === 'broken') storageSet(Save.KEY + '.broken', raw); // kept aside, never thrown away
+    saveLocked = r.problem === 'newer';
+    save = r.save;
+    return save;
+  }
+
+  function writeSave() {
+    if (saveLocked) return false;
+    storageSet(Save.KEY, Save.stringify(save));
+    return true;
+  }
+
+  /** Change the save: read it again first (another tab may have changed it), then write it back. */
+  function changeSave(fn) {
+    loadSave();
+    if (saveLocked) return false;
+    const changed = !!fn(save);
+    if (changed) writeSave();
+    return changed;
+  }
+
+  function myHero() {
+    return Save.hero(save, selectedHero);
+  }
+
+  /** The levels the next run starts with (each hero is its own job for now). */
+  function runSkills() {
+    loadSave();
+    return Object.assign({}, myHero().skills);
+  }
+
+  function localDay() {
+    const d = new Date();
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
+
+  /** The number on the plaza's tree: points you can spend right now, else none. */
+  function treeBadge() {
+    if (!SKILLS_ON || !save || saveLocked) return 0;
+    const h = myHero();
+    return Skills.canLearnAny(selectedHero, h) ? h.sp : 0;
+  }
+
+  // ------------------------------------------------------------ the skill tree panel
+
+  function openSkills() {
+    loadSave();
+    const h = myHero(), nodes = Skills.tree(selectedHero);
+    const first = nodes.find((nd) => Skills.learnBlock(selectedHero, h, nd.slot) === null) || nodes[0];
+    selSlot = first ? first.slot : null;
+    grown = null;
+    $('skillsMenu').open = false;
+  }
+
+  /** can: one more level now | max | lock: a slot it needs is not there yet | idle: not now. */
+  function nodeState(h, nd) {
+    const lv = h.skills[nd.slot] || 0;
+    if (lv >= nd.max) return 'max';
+    if (!Skills.needMet(nd, h.skills)) return 'lock';
+    return !saveLocked && Skills.learnBlock(selectedHero, h, nd.slot) === null ? 'can' : 'idle';
+  }
+
+  function nodeEl(h, nd) {
+    const id = selectedHero, lv = h.skills[nd.slot] || 0, st = nodeState(h, nd), name = t(Skills.nameKey(id, nd.slot));
+    const b = el('button', 'node ' + st + (nd.slot === selSlot ? ' sel' : ''));
+    b.type = 'button';
+    b.dataset.slot = nd.slot;
+    b.setAttribute('aria-label', t('skills.nodeAria', { name: name, lv: lv, max: nd.max }));
+    const top = el('span', 'n-top');
+    top.append(el('span', 'n-icon', nd.icon), el('span', 'n-name', name), el('span', 'n-mark', st === 'can' ? '＋' : st === 'max' ? '◆' : ''));
+    b.append(top);
+    if (st === 'lock') {
+      const need = nd.need.find((q) => (h.skills[q[0]] || 0) < q[1]);
+      b.append(el('span', 'n-need', t('skills.needs', { name: t(Skills.nameKey(id, need[0])), lv: need[1] })));
+    } else {
+      const bot = el('span', 'n-bot'), dots = el('span', 'dots');
+      const from = grown && Object.prototype.hasOwnProperty.call(grown, nd.slot) ? grown[nd.slot] : lv;
+      for (let i = 0; i < nd.max; i++) {
+        const d = el('i', i < lv ? 'on' : null);
+        if (i >= from && i < lv && !reduceMotion) d.classList.add('new'); // the dot you just filled
+        dots.append(d);
+      }
+      bot.append(dots, el('span', 'n-lv', t('skills.count', { a: lv, b: nd.max })));
+      b.append(bot);
+    }
+    b.addEventListener('click', () => learnOne(nd.slot));
+    return b;
+  }
+
+  function renderSkills() {
+    if (!SKILLS_ON || !save) return;
+    const id = selectedHero, h = myHero(), tier = Skills.TIERS[0];
+    $('skillsHero').textContent = ICON[id] + ' ' + t('hero.' + id + '.name');
+    $('skillsPoints').textContent = t('skills.points', { n: h.sp });
+    $('btnAuto').disabled = saveLocked || Skills.autoPreview(id, h) === 0;
+    $('btnResetAll').disabled = saveLocked || Skills.used(id, h.skills, tier.tier) === 0;
+    $('skillsLocked').classList.toggle('hidden', !saveLocked);
+    const used = Skills.used(id, h.skills, tier.tier), full = used >= tier.cap;
+    const title = $('tierTitle');
+    title.textContent = (full ? '◆ ' : '') + t('skills.tierTitle', { name: t('skills.tier1'), a: used, b: tier.cap });
+    title.classList.toggle('full', full);
+    const grid = $('treeGrid');
+    grid.textContent = '';
+    const nodes = Skills.tree(id);
+    for (const pos of Skills.layout(id, tier.tier)) {
+      const nd = nodes.find((n) => n.slot === pos.slot);
+      if (pos.link) {
+        const ln = el('span', 'link link-' + pos.link + (Skills.needMet(nd, h.skills) ? '' : ' off'));
+        ln.append(el('span', 'tip', '▶'));
+        ln.style.gridRow = String(pos.row + 1);
+        ln.style.gridColumn = String(pos.col * 2);
+        grid.append(ln);
+      }
+      const b = nodeEl(h, nd);
+      b.style.gridRow = String(pos.row + 1);
+      b.style.gridColumn = String(pos.col * 2 + 1);
+      grid.append(b);
+    }
+    renderDetail(h);
+    grown = null;
+  }
+
+  /** The bar under the tree: the chosen slot now and after one more level. */
+  function renderDetail(h) {
+    const id = selectedHero;
+    const nd = Skills.node(id, selSlot) || Skills.tree(id)[0];
+    if (!nd) return;
+    selSlot = nd.slot;
+    const lv = h.skills[nd.slot] || 0, max = lv >= nd.max;
+    const cur = Skills.amountText(nd, lv);
+    $('sdIcon').textContent = nd.icon;
+    $('sdFx').textContent = t(Skills.effectKey(id, nd.slot), {
+      v: max ? cur : t('skills.change', { a: cur, b: Skills.amountText(nd, lv + 1) }),
+    });
+    $('sdLv').textContent = max ? t('hud.slotLv', { lv: lv }) : t('skills.lvChange', { a: lv, b: lv + 1 });
+    const blockers = Skills.unlearnBlockers(id, h.skills, nd.slot);
+    $('btnMinus').disabled = saveLocked || lv === 0 || blockers.length > 0;
+    const cost = Skills.TIERS.find((x) => x.tier === nd.tier).cost;
+    const plus = $('btnPlus');
+    plus.textContent = t('skills.plus', { n: cost });
+    plus.disabled = saveLocked || Skills.learnBlock(id, h, nd.slot) !== null;
+    $('sdBlock').textContent = lv > 0 && blockers.length
+      ? t('skills.undoFirst', { names: blockers.map((x) => t(Skills.nameKey(id, x))).join(t('skills.listSep')) })
+      : '';
+  }
+
+  /** A click on a slot: learn one level when it can, and show that slot in the bar either way. */
+  function learnOne(slot) {
+    const id = selectedHero;
+    let before = 0;
+    const ok = changeSave((sv) => {
+      const h = Save.hero(sv, id);
+      before = h.skills[slot] || 0;
+      if (!Skills.learn(id, h, slot)) return false;
+      sv.stats.learn++;
+      Save.noteFull(sv, id);
+      return true;
+    });
+    selSlot = slot;
+    grown = ok ? { [slot]: before } : null;
+    renderSkills();
+  }
+
+  function unlearnOne() {
+    const id = selectedHero, slot = selSlot;
+    changeSave((sv) => {
+      if (!Skills.unlearn(id, Save.hero(sv, id), slot)) return false;
+      sv.stats.minus++;
+      return true;
+    });
+    renderSkills();
+  }
+
+  function autoAssign() {
+    const id = selectedHero;
+    let before = null;
+    const ok = changeSave((sv) => {
+      const h = Save.hero(sv, id);
+      before = Object.assign({}, h.skills);
+      if (Skills.autoAssign(id, h) === 0) return false;
+      sv.stats.auto++;
+      Save.noteFull(sv, id);
+      return true;
+    });
+    if (ok) {
+      grown = {};
+      for (const nd of Skills.tree(id)) grown[nd.slot] = before[nd.slot] || 0;
+    }
+    renderSkills();
+  }
+
+  function resetAllSkills() {
+    const id = selectedHero;
+    $('skillsMenu').open = false;
+    changeSave((sv) => {
+      if (Skills.resetAll(id, Save.hero(sv, id)) === 0) return false;
+      sv.stats.reset++;
+      return true;
+    });
+    renderSkills();
+  }
+
+  // ------------------------------------------------------------ back up and restore
+
+  function showRestoreMsg(text, kind) {
+    const m = $('restoreMsg');
+    m.textContent = text;
+    m.className = 'restore-msg' + (kind ? ' ' + kind : '');
+  }
+
+  function openSavePanel() {
+    $('skillsMenu').open = false;
+    $('codeIn').value = '';
+    $('codeOut').value = '';
+    hide('codeOut');
+    $('codeMsg').textContent = '';
+    pendingRestore = null;
+    lastBadCode = '';
+    $('btnRestore').disabled = true;
+    showRestoreMsg('', '');
+    openPanel('saveOv');
+  }
+
+  function previewText(sv) {
+    const sum = Save.summary(sv);
+    return t('save.preview', {
+      n: sum.runs,
+      heroes: sum.heroes.map((h) => t('save.previewHero', { icon: ICON[h.id] || '', n: h.levels })).join(t('save.previewSep')),
+    });
+  }
+
+  /** Check a pasted code or a backup file. counted: it came from a paste or a file, so a refusal counts in My Stats. */
+  function checkCode(text, counted) {
+    const code = String(text || '').trim();
+    pendingRestore = null;
+    $('btnRestore').disabled = true;
+    if (!code) {
+      showRestoreMsg('', '');
+      return;
+    }
+    const r = Save.decode(code);
+    if (r.ok) {
+      pendingRestore = r.save;
+      $('btnRestore').disabled = saveLocked;
+      showRestoreMsg(previewText(r.save), 'ok');
+      return;
+    }
+    showRestoreMsg(t('save.bad.' + r.reason), 'bad');
+    if (counted && code !== lastBadCode) {
+      lastBadCode = code;
+      changeSave((sv) => { sv.stats.restoreBad++; return true; });
+    }
+  }
+
+  function restoreBackup() {
+    if (!pendingRestore) return;
+    loadSave();
+    if (saveLocked) return;
+    storageSet(Save.KEY + '.prev', Save.stringify(save)); // the save it replaces, kept aside
+    save = Save.restored(save, pendingRestore);
+    writeSave();
+    pendingRestore = null;
+    $('codeIn').value = '';
+    $('btnRestore').disabled = true;
+    showRestoreMsg(t('save.restored'), 'ok');
+    if (visible('skillsOv')) renderSkills();
+  }
+
+  function downloadBackup() {
+    loadSave();
+    const code = Save.encode(save);
+    try {
+      const url = URL.createObjectURL(new Blob([code + '\n'], { type: 'text/plain' }));
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'trending-defense-save-' + localDay() + '.txt';
+      document.body.append(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+    } catch (e) { /* no downloads here: the save code can still be copied */ }
+  }
+
+  async function copySaveCode() {
+    loadSave();
+    const code = Save.encode(save);
+    const ok = await copyText(code);
+    $('codeMsg').textContent = ok ? t('share.copied') : t('share.copyFail');
+    if (!ok) {
+      $('codeOut').value = code;
+      show('codeOut');
+      $('codeOut').select();
+    }
+  }
+
+  // ------------------------------------------------------------ My Stats
+
+  /** Label and value per row; no dates, lucky words or seals, so it can be pasted anywhere. */
+  function statsLines() {
+    loadSave();
+    const sep = t('skills.listSep');
+    return Save.statsRows(save).map((r) => {
+      if (r.key === 'stats.hero') {
+        let v = t('stats.heroVal', { used: r.used, cap: r.cap, n: r.runs });
+        if (r.fullAt != null) v += t('stats.heroFull', { at: r.fullAt, after: r.afterFull });
+        if (r.levels.length) v += t('stats.heroLv', { list: r.levels.map((x) => Skills.node(r.hero, x.slot).icon + x.lv).join(' ') });
+        return { label: (ICON[r.hero] || '') + ' ' + t('hero.' + r.hero + '.name'), value: v };
+      }
+      if (r.key === 'stats.days') {
+        return { label: t('stats.days'), value: r.days.length ? r.days.map((d) => t('stats.day', { d: d.day, n: d.runs })).join(sep) : t('stats.none') };
+      }
+      if (r.key === 'stats.wins') return { label: t('stats.wins'), value: t('stats.winsVal', r.p) };
+      if (r.key === 'stats.learn') return { label: t('stats.learn'), value: t('stats.learnVal', r.p) };
+      if (r.key === 'stats.back') return { label: t('stats.back'), value: t('stats.backVal', r.p) };
+      if (r.key === 'stats.restore') return { label: t('stats.restore'), value: t('stats.restoreVal', r.p) };
+      return { label: t(r.key), value: fmtNum(r.p.n) };
+    });
+  }
+
+  function renderStats() {
+    const body = $('statsBody');
+    body.textContent = '';
+    for (const l of statsLines()) body.append(tableRow([l.label, l.value]));
+  }
+
+  function statsText() {
+    return [t('stats.head', { game: t('game.name') })].concat(statsLines().map((l) => t('stats.line', l))).join('\n');
+  }
+
+  function openStats() {
+    $('skillsMenu').open = false;
+    $('statsMsg').textContent = '';
+    hide('statsText');
+    renderStats();
+    openPanel('statsOv');
+  }
+
+  // ------------------------------------------------------------ the end line: skill points from this run
+
+  /** Add this run's points to its hero and record the run, once per run. */
+  function awardRun(st, outcome) {
+    loadSave();
+    if (saveLocked) return null;
+    const pts = Skills.pointsForRun(st.endReason, st.endTime);
+    const got = Skills.award(st.hero.id, Save.hero(save, st.hero.id), pts.total);
+    Save.recordRun(save, {
+      day: localDay(), hero: st.hero.id, skills: st.skills, luck: st.fair.playerSeed, seal: st.fair.commitment,
+      end: outcome, time: Math.floor(st.endTime), kills: st.kills, lv: st.player.level, sp: got,
+    });
+    writeSave();
+    return { got: got, pts: pts };
+  }
+
+  /** "🌳 +3 (⏱ +1  👑 +2)"; just "🌳 +n" when the bank cap took some; nothing when none came. */
+  function renderSpLine() {
+    const line = $('spLine');
+    line.textContent = '';
+    if (!spGain || spGain.got <= 0) {
+      hide('spLine');
+      return;
+    }
+    const p = spGain.pts;
+    line.append(el('span', 'sp-main', t('end.sp', { n: spGain.got })));
+    if (spGain.got === p.total) {
+      line.append(el('span', 'sp-why', p.boss ? t('end.spBoth', { a: p.survive, b: p.boss }) : t('end.spOne', { a: p.survive })));
+    }
+    show('spLine');
+  }
+
+  /** Looks only, 0.3 s: the points fly into the button back to the plaza, where the tree is. */
+  function flySp() {
+    flyTimer = null;
+    const from = document.querySelector('#spLine .sp-main');
+    if (!from || !visible('endOv') || reduceMotion) return;
+    const a = from.getBoundingClientRect(), b = $('btnLobby').getBoundingClientRect();
+    const f = el('span', 'sp-fly', from.textContent);
+    f.style.left = a.left + 'px';
+    f.style.top = a.top + 'px';
+    document.body.append(f);
+    f.getBoundingClientRect(); // start the move from here
+    const dx = b.left + b.width / 2 - (a.left + a.width / 2), dy = b.top + b.height / 2 - (a.top + a.height / 2);
+    f.style.transform = 'translate(' + dx.toFixed(1) + 'px,' + dy.toFixed(1) + 'px) scale(0.6)';
+    f.style.opacity = '0.15';
+    setTimeout(() => f.remove(), 320);
+  }
+
+  function stopFly() {
+    clearTimeout(flyTimer);
+    flyTimer = null;
+    document.querySelectorAll('.sp-fly').forEach((n) => n.remove());
+  }
+
   // ------------------------------------------------------------ input and buttons
 
   const MOVE_CODES = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
@@ -1490,9 +1990,12 @@
     const tag = e.target && e.target.tagName;
     const typing = tag === 'INPUT' || tag === 'TEXTAREA';
     if (panelOpen()) {
-      if (e.code === 'Escape' || (e.key === 'Enter' && typing)) {
+      if (e.code === 'Escape' && $('skillsMenu').open) {
         e.preventDefault();
-        closePanels();
+        $('skillsMenu').open = false;
+      } else if (e.code === 'Escape' || (e.key === 'Enter' && tag === 'INPUT')) {
+        e.preventDefault();
+        closeTop();
       }
       return;
     }
@@ -1580,7 +2083,11 @@
 
   document.querySelectorAll('#langSwitch button').forEach((b) => b.addEventListener('click', () => setLang(b.dataset.lang)));
   document.querySelectorAll('.fair-chip').forEach((b) => b.addEventListener('click', () => openPanel('fairOv')));
-  PANELS.forEach((id) => $(id).addEventListener('click', (e) => { if (e.target === e.currentTarget) closePanels(); }));
+  PANELS.forEach((id) => $(id).addEventListener('click', (e) => {
+    if (e.target !== e.currentTarget) return;
+    if (OVER.indexOf(id) !== -1) hide(id);
+    else closePanels();
+  }));
   $('btnFairClose').addEventListener('click', closePanels);
   $('btnVoteClose').addEventListener('click', closePanels);
   $('btnReroll').addEventListener('click', () => {
@@ -1606,6 +2113,55 @@
     if (!ok) show('shareText'); // let the player select it by hand
   });
   $('btnVerify').addEventListener('click', runVerify);
+
+  // The skill tree, its ⋯ menu, back up and restore, My Stats.
+  $('btnSkillsClose').addEventListener('click', closePanels);
+  $('btnAuto').addEventListener('click', autoAssign);
+  $('btnPlus').addEventListener('click', () => { if (selSlot) learnOne(selSlot); });
+  $('btnMinus').addEventListener('click', unlearnOne);
+  $('btnResetAll').addEventListener('click', resetAllSkills);
+  $('btnSaveOpen').addEventListener('click', openSavePanel);
+  $('btnStatsOpen').addEventListener('click', openStats);
+  document.addEventListener('click', (e) => {
+    const m = $('skillsMenu');
+    if (m.open && !m.contains(e.target)) m.open = false;
+  });
+  $('btnSaveClose').addEventListener('click', () => hide('saveOv'));
+  $('btnStatsClose').addEventListener('click', () => hide('statsOv'));
+  $('btnBackup').addEventListener('click', downloadBackup);
+  $('btnCopyCode').addEventListener('click', copySaveCode);
+  $('codeIn').addEventListener('input', (e) => {
+    checkCode(e.target.value, e.inputType === 'insertFromPaste' || e.inputType === 'insertFromDrop');
+  });
+  $('btnPickFile').addEventListener('click', () => {
+    $('fileIn').value = '';
+    $('fileIn').click();
+  });
+  $('fileIn').addEventListener('change', async (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    let text = '';
+    try { text = file.size > 2000000 ? '' : await file.text(); } catch (err) { text = ''; }
+    $('codeIn').value = text.trim();
+    checkCode(text.trim() || '?', true);
+  });
+  $('btnRestore').addEventListener('click', restoreBackup);
+  $('btnCopyStats').addEventListener('click', async () => {
+    const text = statsText();
+    const ok = await copyText(text);
+    $('statsMsg').textContent = ok ? t('share.copied') : t('share.copyFail');
+    if (!ok) {
+      $('statsText').textContent = text;
+      show('statsText');
+    }
+  });
+  // Another tab changed the save: show what it wrote.
+  window.addEventListener('storage', (e) => {
+    if (!SKILLS_ON || (e.key !== null && e.key !== Save.KEY)) return;
+    loadSave();
+    if (visible('skillsOv')) renderSkills();
+    if (visible('statsOv')) renderStats();
+  });
   $('tamperToggle').addEventListener('change', (e) => {
     if (!proof) return;
     tamper = e.target.checked ? makeTamper(proof.log) : null;
@@ -1621,11 +2177,12 @@
   $('btnProof').addEventListener('click', async () => {
     if (!proof) return;
     // Always the genuine log, even while the tamper demo is switched on.
-    const data = JSON.stringify({
+    const data = JSON.stringify(Object.assign({
       commitment: proof.commitment, serverSeed: proof.serverSeed, playerSeed: proof.playerSeed,
-      heroId: proof.heroId, draws: proof.draws,
-      publicWeights: Fair.PUBLIC_WEIGHTS, log: proof.log,
-    }, null, 2);
+      heroId: proof.heroId,
+    }, proof.skills ? { skills: proof.skills } : {}, {
+      draws: proof.draws, publicWeights: Fair.PUBLIC_WEIGHTS, log: proof.log,
+    }), null, 2);
     const ok = await copyText(data);
     $('proofMsg').textContent = ok ? t('share.copied') : t('share.copyFail');
   });
@@ -1633,6 +2190,7 @@
   // ------------------------------------------------------------ boot
 
   resize();
+  if (SKILLS_ON) loadSave();
   applyLang();
   showLobby();
   requestAnimationFrame((now) => {
@@ -1646,8 +2204,10 @@
     window.__game = {
       get state() { return state; },
       get lobby() { return lobby; },
+      get save() { return save; },
+      get boxes() { return drawnBoxes.slice(); }, // plaza labels drawn last frame, CSS pixels
       screenOf: (x, y) => (lobby && !state ? toScreen(lobbyView(), x, y) : null), // plaza world point to CSS pixels
-      Core: Core, Fair: Fair, Lobby: Lobby,
+      Core: Core, Fair: Fair, Lobby: Lobby, Skills: Skills, Save: Save,
     };
   }
 })();

@@ -86,7 +86,8 @@ kbd.key { display: inline-block; font-family: var(--mono); font-size: 12px; font
 
 /* Overlays */
 .overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(8, 10, 22, .74); z-index: 10; padding: 20px; }
-#fairOv, #voteOv { z-index: 12; }
+#fairOv, #voteOv, #skillsOv { z-index: 12; }
+#saveOv, #statsOv { z-index: 14; } /* opened on top of the skill tree */
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 22px 26px; width: 100%; max-width: 1120px; max-height: calc(100vh - 40px); overflow: auto; box-shadow: 0 20px 60px rgba(0,0,0,.45); }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 10px 0; }
 
@@ -148,6 +149,90 @@ table.odds tr.picked td { color: var(--gold); }
 .draw-list li.tampered { color: var(--warn); font-weight: 700; }
 .draw-list .chosen { color: var(--muted); font-size: 12px; margin-left: 6px; }
 
+/* Skill tree. A node's state is told four ways at once: colour, symbol, border and words.
+   can: orange, ＋, solid border, 3/5 | max: blue fill, ◆, thick border, 5/5
+   lock: grey, 🔒, dashed border, what it needs | idle (no points now): plain, no symbol */
+.skills-panel { max-width: 660px; }
+.skills-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 12px; }
+.skills-head h2 { margin: 0 auto 0 0; font-size: 21px; }
+.sp-count { font-size: 17px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.menu { position: relative; }
+.menu > summary { list-style: none; cursor: pointer; display: inline-block; min-width: 44px; text-align: center; font-size: 20px; font-weight: 800; line-height: 1; padding: 8px 10px 12px; border-radius: 10px; background: var(--panel2); border: 1px solid var(--line); user-select: none; }
+.menu > summary::-webkit-details-marker { display: none; }
+.menu > summary:hover, .menu[open] > summary { border-color: var(--accent); }
+.menu-list { position: absolute; right: 0; top: calc(100% + 6px); z-index: 3; display: grid; gap: 6px; min-width: 200px; padding: 8px; background: var(--panel2); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 14px 34px rgba(0,0,0,.55); }
+.menu-list button { text-align: left; white-space: nowrap; background: var(--panel); }
+.locked-note { margin: 0 0 10px; padding: 8px 12px; border: 2px dotted var(--warn); border-radius: 10px; color: var(--warn); font-weight: 700; font-size: 14px; }
+.tier { border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px 12px; background: rgba(255,255,255,.02); }
+.tier-title { font-weight: 800; color: var(--muted); margin-bottom: 8px; font-variant-numeric: tabular-nums; }
+.tier-title.full { color: var(--pass); }
+.tree-grid { display: grid; grid-template-columns: minmax(0, 1fr) 34px minmax(0, 1fr); row-gap: 10px; }
+.node { display: flex; flex-direction: column; justify-content: center; gap: 5px; min-width: 0; text-align: left; padding: 8px 10px; border-radius: 12px; border: 2px solid var(--line); background: var(--panel2); }
+.n-top { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.n-icon { font-size: 18px; line-height: 1; }
+.n-name { flex: 1; min-width: 0; font-weight: 700; font-size: 14.5px; line-height: 1.25; overflow-wrap: anywhere; }
+.n-mark { font-weight: 800; font-size: 16px; line-height: 1; }
+.n-bot { display: flex; align-items: center; gap: 8px; }
+.dots { display: inline-flex; gap: 4px; color: #cfd6ff; }
+.dots i { display: block; width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid currentColor; opacity: .5; }
+.dots i.on { background: currentColor; opacity: 1; }
+.dots i.new { animation: dotfill .25s ease-out; }
+@keyframes dotfill { from { transform: scale(.2); } to { transform: scale(1); } }
+.n-lv { font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.n-need { font-size: 12.5px; color: #b9bfdc; }
+.node.can { border-color: var(--fail); }
+.node.can .n-mark, .node.can .dots { color: var(--fail); }
+.node.can:hover:not(:disabled) { border-color: var(--fail); background: rgba(255,169,77,.12); }
+.node.max { border: 3px solid var(--pass); background: rgba(95,180,255,.2); padding: 7px 9px; }
+.node.max .n-mark, .node.max .dots { color: var(--pass); }
+.node.max:hover:not(:disabled) { border-color: var(--pass); }
+.node.lock { border-style: dashed; border-color: #5d6488; background: rgba(255,255,255,.02); color: #a7aed0; }
+.node.lock:hover:not(:disabled) { border-color: #8a91b8; }
+.node.sel { box-shadow: 0 0 0 3px rgba(255,255,255,.9); }
+/* lines from a slot to the slots that need it: solid once the need is met, dashed before */
+.link { position: relative; }
+.link::before, .link::after { content: ""; position: absolute; border: 0 solid #7d86b8; }
+.link::after { top: 50%; right: 6px; border-top-width: 2px; }
+.link-only::after, .link-first::after { left: 0; }
+.link-mid::after, .link-last::after { left: 12px; }
+.link::before { left: 12px; border-left-width: 2px; }
+.link-only::before { display: none; }
+.link-first::before { top: 50%; bottom: -10px; }
+.link-mid::before { top: -10px; bottom: -10px; }
+.link-last::before { top: -10px; bottom: 50%; }
+.link.off::before, .link.off::after { border-style: dashed; border-color: #565d82; }
+.link .tip { position: absolute; right: -1px; top: 50%; transform: translateY(-52%); font-size: 10px; line-height: 1; color: #7d86b8; }
+.link.off .tip { color: #565d82; }
+.skill-detail { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 12px; padding: 10px 12px; border-radius: 12px; background: rgba(255,255,255,.04); border: 1px solid var(--line); }
+.sd-text { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; flex: 1 1 250px; min-width: 0; }
+.sd-icon { font-size: 20px; }
+.sd-fx { font-weight: 800; font-size: 16px; font-variant-numeric: tabular-nums; }
+.sd-lv { color: var(--muted); font-variant-numeric: tabular-nums; }
+.sd-actions { display: flex; gap: 8px; margin-left: auto; }
+.sd-block { flex-basis: 100%; margin: 0; font-size: 13px; color: var(--muted); }
+.sd-block:empty { display: none; }
+.rules { margin: 4px 0 0; padding-left: 22px; color: var(--muted); font-size: 13.5px; line-height: 1.6; }
+
+/* Back up and restore; My Stats */
+.code-box { display: block; width: 100%; margin: 6px 0; font-family: var(--mono); font-size: 12.5px; line-height: 1.45; color: var(--text); background: rgba(255,255,255,.06); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; resize: vertical; word-break: break-all; }
+.restore-msg { margin: 6px 0; padding: 8px 12px; border-radius: 10px; font-weight: 700; font-size: 14px; }
+.restore-msg:empty { display: none; }
+.restore-msg.ok { color: var(--pass); border: 2px solid var(--pass); }
+.restore-msg.bad { color: var(--fail); border: 2px dashed var(--fail); }
+.stats-table td:first-child { color: var(--muted); white-space: nowrap; width: 1%; padding-right: 14px; }
+.stats-table td { font-variant-numeric: tabular-nums; }
+
+/* End screen: the skill points this run gave, flying into the button back to the plaza */
+.sp-line { margin: 2px 0 6px; font-size: 18px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.sp-why { margin-left: 6px; font-size: 15px; font-weight: 600; color: var(--muted); }
+.sp-fly { position: fixed; z-index: 30; pointer-events: none; font-size: 18px; font-weight: 800; white-space: nowrap; transform-origin: center; transition: transform .3s ease-in, opacity .3s ease-in; }
+
+/* Reduce motion: no animation anywhere in the tree or the end line */
+@media (prefers-reduced-motion: reduce) {
+  .dots i.new { animation: none; }
+  .sp-fly { display: none; }
+}
+
 @media (max-width: 760px) {
   .cards { grid-template-columns: 1fr; gap: 10px; }
   /* one row per card: icon on the left, words on the right */
@@ -176,4 +261,12 @@ table.odds tr.picked td { color: var(--gold); }
   .end-title { font-size: 22px; }
   .lobby-ui .fair-chip { left: 10px; top: 10px; font-size: 12px; padding: 5px 10px; }
   .lang-switch { right: 10px; top: 10px; }
+  .skills-head h2 { font-size: 18px; }
+  .sp-count { font-size: 15px; }
+  .tree-grid { grid-template-columns: minmax(0, 1fr) 26px minmax(0, 1fr); }
+  .node { padding: 7px 8px; }
+  .node.max { padding: 6px 7px; }
+  .n-name { font-size: 13.5px; }
+  .dots i { width: 9px; height: 9px; }
+  .sd-fx { font-size: 15px; }
 }
