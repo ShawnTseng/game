@@ -41,8 +41,9 @@ kbd.key { display: inline-block; font-family: var(--mono); font-size: 12px; font
 /* Lobby corners: the plaza itself is on the canvas */
 .lobby-ui { position: fixed; inset: 0; pointer-events: none; z-index: 6; }
 .lobby-ui > * { pointer-events: auto; }
-.fair-chip { font-size: 13px; padding: 6px 12px; border-radius: 999px; background: rgba(10,12,28,.85); border: 1px solid #5a6fd1; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.lobby-ui .fair-chip { position: absolute; left: 14px; top: 14px; }
+.corner-btn { font-size: 13px; padding: 6px 12px; border-radius: 999px; background: rgba(10,12,28,.85); border: 1px solid #5a6fd1; white-space: nowrap; }
+.lobby-ui .corner-btn { position: absolute; left: 14px; top: 14px; }
+.corner-btn .badge { display: inline-block; min-width: 20px; margin-left: 6px; padding: 1px 6px; border-radius: 999px; background: #ffa94d; border: 2px solid #ffffff; color: #1b1200; font-weight: 800; font-size: 12px; line-height: 1.2; text-align: center; font-variant-numeric: tabular-nums; }
 .lang-switch { position: absolute; right: 14px; top: 14px; display: flex; gap: 4px; }
 .lang-switch button { padding: 4px 10px; font-size: 12.5px; background: rgba(10,12,28,.85); }
 .lang-switch button.active { background: #2f56c8; border-color: #8fb3ff; font-weight: 700; }
@@ -51,9 +52,6 @@ kbd.key { display: inline-block; font-family: var(--mono); font-size: 12px; font
 /* Small panels: the seal and the vote */
 .panel.small-panel { max-width: 460px; }
 .small-panel h2 { font-size: 20px; }
-.label { font-size: 13px; color: var(--muted); }
-.seed-row { display: flex; gap: 8px; }
-.seed-row input { flex: 1; min-width: 0; font: inherit; color: var(--text); background: rgba(255,255,255,.06); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
 .vote-list { display: grid; gap: 8px; }
 .vote-row { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 10px; }
 .vote-name { font-weight: 700; }
@@ -105,7 +103,6 @@ kbd.key { display: inline-block; font-family: var(--mono); font-size: 12px; font
 .card-icon { font-size: 46px; text-align: center; margin: 4px 0; }
 .card-name { font-size: 19px; font-weight: 800; text-align: center; margin-bottom: 6px; }
 .card-desc { margin: 0 0 10px; padding-left: 18px; font-size: 14px; line-height: 1.6; color: #dfe4ff; flex: 1; }
-.card-prob { font-size: 14px; font-weight: 700; color: var(--gold); font-variant-numeric: tabular-nums; }
 
 /* Odds tables */
 table.odds { width: 100%; border-collapse: collapse; margin: 6px 0 4px; font-size: 14px; }
@@ -132,8 +129,6 @@ table.odds tr.picked td { color: var(--gold); }
 .end-title.surrender { color: var(--warn); border: 2px dotted var(--warn); }
 .end-stats { font-size: 16px; margin: 0 0 4px; font-variant-numeric: tabular-nums; }
 .share-card { white-space: pre-wrap; font-family: var(--font); font-size: 14px; line-height: 1.7; background: linear-gradient(135deg, #1d2a5c, #2b1d52); border: 1px solid #5a6fd1; border-radius: 14px; padding: 12px 14px; margin: 0 0 10px; user-select: all; }
-.verify-box { border-top: 1px solid var(--line); margin-top: 8px; padding-top: 14px; }
-.verify-box h3 { font-size: 17px; }
 .seeds { margin: 0; }
 .seeds dt { font-size: 13px; color: var(--muted); }
 .seeds dd { margin: 0; }
@@ -259,7 +254,7 @@ table.odds tr.picked td { color: var(--gold); }
   .boss-bar { top: auto; bottom: 16px; width: 92vw; }
   .banner { font-size: 17px; max-width: 92vw; padding: 8px 14px; }
   .end-title { font-size: 22px; }
-  .lobby-ui .fair-chip { left: 10px; top: 10px; font-size: 12px; padding: 5px 10px; }
+  .lobby-ui .corner-btn { left: 10px; top: 10px; font-size: 12px; padding: 5px 10px; }
   .lang-switch { right: 10px; top: 10px; }
   .skills-head h2 { font-size: 18px; }
   .sp-count { font-size: 15px; }

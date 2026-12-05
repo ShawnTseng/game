@@ -73,7 +73,6 @@
         history.replaceState(null, '', url);
       }
     } catch (e) { /* file:// and friends: ignore */ }
-    if (!seedEdited) $('playerSeed').value = randomSeedWord();
     applyLang();
   }
 
@@ -92,7 +91,6 @@
       b.classList.toggle('active', on);
       b.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
-    renderFairChips();
     if (visible('voteOv')) renderVotes();
     if (SKILLS_ON) {
       if (visible('skillsOv')) renderSkills();
@@ -269,8 +267,6 @@
   let endShown = false;
   const savedHero = storageGet(HERO_KEY);
   let selectedHero = Core.HEROES.some((h) => h.id === savedHero) ? savedHero : Core.HEROES[0].id;
-  let run = null;          // { S, C } for the next run; C is shown before it starts
-  let seedEdited = false;
   const keys = new Set();
   // Touch and mouse: hold anywhere and drag to move, like a floating stick.
   const STICK_R = 56;
@@ -295,7 +291,7 @@
   const media = (q) => !!(window.matchMedia && window.matchMedia(q).matches);
   const reduceMotion = media('(prefers-reduced-motion: reduce)');
   const touchFirst = media('(hover: none) and (pointer: coarse)');
-  const PANELS = ['fairOv', 'voteOv', 'skillsOv', 'saveOv', 'statsOv'];
+  const PANELS = ['voteOv', 'skillsOv', 'saveOv', 'statsOv'];
   const OVER = ['saveOv', 'statsOv'];  // open on top of the skill tree; closing one goes back to it
   let hintOn = !storageGet(SEEN_KEY); // the controls hint shows until you first move
   let lobbyFx = [];                    // hero-switch bursts: looks only
@@ -306,25 +302,6 @@
   function randomSeedWord() {
     const words = t('seedWords').split(',');
     return words[Fair.randomUint32() % words.length] + (10 + (Fair.randomUint32() % 90));
-  }
-
-  function newRunSeeds() {
-    const S = Fair.newServerSeed();
-    run = { S: S, C: Fair.commit(S) };
-    $('commitCode').textContent = run.C;
-    $('playerSeed').value = randomSeedWord();
-    seedEdited = false;
-    renderFairChips();
-  }
-
-  /** Every 🔒 chip shows the commitment of the run you would start next. */
-  function renderFairChips() {
-    const c = run ? run.C.slice(0, 8) : '';
-    // The chip beside "Play again" names the next run, so it is not mistaken for the
-    // seal that was just opened on the same screen.
-    document.querySelectorAll('.fair-chip').forEach((b) => {
-      b.textContent = run ? t(b.id === 'fairChipEnd' ? 'fair.chipNext' : 'fair.chip', { c: c }) : '';
-    });
   }
 
   function selectHero(id) {
@@ -400,7 +377,6 @@
     stopFly();
     ['hud', 'levelOv', 'chestOv', 'pauseOv', 'endOv', 'banner', 'bossBar'].forEach(hide);
     closePanels();
-    if (!run) newRunSeeds();
     lobby = Lobby.createLobby(selectedHero, VW, VH);
     lobbyFx = [];
     keys.clear();
@@ -432,7 +408,6 @@
     if (s.kind === 'gate') startRun();
     else if (s.kind === 'hero') selectHero(s.hero);
     else if (s.kind === 'booth') openPanel('voteOv');
-    else if (s.kind === 'tree' && SKILLS_ON) openPanel('skillsOv');
   }
 
   /** Camera: the plaza fills the screen, so it stays put (lobby.js picks the zoom). */
@@ -462,6 +437,7 @@
   }
 
   function renderLobby(nowSec) {
+    if (SKILLS_ON) renderSkillsBtn();
     const v = lobbyView(), s = v.scale, tm = reduceMotion ? 0 : nowSec;
     const ui = clamp(s, 0.85, 1.35); // labels grow and shrink with the plaza, within reason
     const spots = lobby.plaza.spots;
@@ -472,7 +448,6 @@
       if (sp.kind === 'gate') drawGate(sp, tm);
       else if (sp.kind === 'booth') drawBooth(sp);
       else if (sp.kind === 'sign') drawSignPost(sp);
-      else if (sp.kind === 'tree') drawTree(sp);
     }
     // Heroes and me back to front, so whoever is lower on screen stands in front.
     const figures = spots.filter((sp) => sp.kind === 'hero').map((sp) => ({ y: sp.y, spot: sp }));
@@ -507,14 +482,6 @@
     const T = 68;
     for (let x = Math.ceil(pl.x0 / T) * T; x < pl.x1; x += T) { ctx.beginPath(); ctx.moveTo(x, pl.y0); ctx.lineTo(x, pl.y1); ctx.stroke(); }
     for (let y = Math.ceil(pl.y0 / T) * T; y < pl.y1; y += T) { ctx.beginPath(); ctx.moveTo(pl.x0, y); ctx.lineTo(pl.x1, y); ctx.stroke(); }
-  }
-
-  function drawTree(tr) {
-    ctx.beginPath();
-    ctx.ellipse(tr.x, tr.y + 30, 34, 10, 0, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(0,0,0,0.35)';
-    ctx.fill();
-    drawSprite(sprite('🌳', 76), tr.x, tr.y - 4);
   }
 
   function drawGate(g, tm) {
@@ -675,17 +642,6 @@
         size: 15 * ui, bold: true, padX: 12 * ui, padY: 6 * ui, fill: 'rgba(20,16,44,0.92)',
         stroke: hot ? '#ffffff' : '#c9a6ff', lineWidth: hot ? 3 : 2, color: '#eef1ff',
       });
-    } else if (sp.kind === 'tree') {
-      p = toScreen(v, sp.x, sp.y + 54);
-      box = pill(t('lobby.tree'), p.x, p.y, {
-        size: 15 * ui, bold: true, padX: 12 * ui, padY: 6 * ui, fill: 'rgba(12,30,26,0.92)',
-        stroke: hot ? '#ffffff' : '#7fd4b0', lineWidth: hot ? 3 : 2, color: '#eef1ff',
-      });
-      const n = treeBadge();
-      if (n > 0) {
-        const b = toScreen(v, sp.x + 30, sp.y - 38);
-        note(drawBadge(n, b.x, b.y, ui), 'tree-badge');
-      }
     } else if (sp.kind === 'sign') {
       p = toScreen(v, sp.x, sp.y - 6);
       note(drawBoard(t('event.name'), t('event.effect'), p.x, p.y, ui), sp.id);
@@ -699,24 +655,6 @@
     }
     note(box, sp.id);
     if (box && sp.tap) labelHits.push({ spot: sp, box: box });
-  }
-
-  /** The number of skill points waiting on the tree: an orange disc with the number. */
-  function drawBadge(n, x, y, ui) {
-    const text = String(n);
-    ctx.font = '800 ' + Math.round(14 * ui) + 'px ' + UI_FONT;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    const r = 12 * ui, w = Math.max(2 * r, ctx.measureText(text).width + 12 * ui);
-    roundRect(ctx, x - w / 2, y - r, w, 2 * r, r);
-    ctx.fillStyle = '#ffa94d';
-    ctx.fill();
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = '#ffffff';
-    ctx.stroke();
-    ctx.fillStyle = '#1b1200';
-    ctx.fillText(text, x, y + 1);
-    return { x0: x - w / 2, y0: y - r, x1: x + w / 2, y1: y + r };
   }
 
   /** This week's event as a two-line sign. Returns its box. */
@@ -760,19 +698,15 @@
   // ------------------------------------------------------------ run lifecycle
 
   function startRun() {
-    if (!run) newRunSeeds();
-    let seed = $('playerSeed').value.trim();
-    if (!seed) {
-      seed = randomSeedWord();
-      $('playerSeed').value = seed;
-    }
+    // Every draw of the run is sealed before it starts: the seal of a fresh secret code is fixed
+    // here and kept with the run; the end screen opens it behind ⓘ.
+    const S = Fair.newServerSeed();
     const opts = {
-      heroId: selectedHero, serverSeed: run.S, playerSeed: seed, commitment: run.C,
+      heroId: selectedHero, serverSeed: S, playerSeed: randomSeedWord(), commitment: Fair.commit(S),
       gameplaySeed: Fair.randomUint32(), viewW: VW, viewH: VH,
     };
     if (SKILLS_ON) opts.skills = runSkills(); // fixed for the whole run, and written into its record
     state = Core.createGame(opts);
-    run = null; // this seed is used up; a new one is made for the next run
     markSeen();
     paused = false;
     acc = 0;
@@ -1266,7 +1200,6 @@
     const ul = el('ul', 'card-desc');
     for (const line of cardLines(card)) ul.append(el('li', null, line));
     b.append(ul);
-    b.append(el('div', 'card-prob', card.kind === 'heal' ? t('card.noDraw') : t('card.prob', { pct: pctOf(card.w, card.W) })));
     b.addEventListener('click', () => chooseCard(i));
     return b;
   }
@@ -1319,13 +1252,13 @@
 
   let chestTimer = null;
 
-  /** compact: icon, prize and chance only (the crate); full: weights too (the open algorithm). */
+  /** compact: the prizes only (the crate's roll); full: tickets and chances too (behind ⓘ). */
   function fillChestTable(body, compact) {
     body.textContent = '';
     const W = Fair.CHEST_TABLE.reduce((s, it) => s + it.w, 0);
     for (const it of Fair.CHEST_TABLE) {
       const name = ICON[it.id] + ' ' + t('chest.' + it.id);
-      const tr = tableRow(compact ? ['', name, pctOf(it.w, W) + '%'] : ['', name, String(it.w), probText(it.w, W)]);
+      const tr = tableRow(compact ? ['', name] : ['', name, String(it.w), probText(it.w, W)]);
       tr.dataset.id = it.id;
       body.append(tr);
     }
@@ -1336,6 +1269,7 @@
     hide('pauseOv');
     const body = $('chestBody');
     fillChestTable(body, true);
+    fillChestTable($('chestOddsBody'), false);
     const rows = Array.from(body.querySelectorAll('tr[data-id]'));
     const target = rows.findIndex((r) => r.dataset.id === offer.id);
     $('chestResult').textContent = '';
@@ -1410,25 +1344,12 @@
     return st.endReason === 'boss' ? 'win' : st.endReason === 'surrender' ? 'surrender' : 'lose';
   }
 
-  function rarestDraw(log) {
-    let best = null;
-    for (const r of Fair.describeDraws(log)) {
-      if (!r.found) continue;
-      if (!best || r.w / r.W < best.w / best.W) best = r;
-    }
-    return best;
-  }
-
   function buildShareText(st) {
     const outcome = outcomeOf(st);
-    const rare = rarestDraw(st.fair.log);
     return [
       t('share.head.' + outcome, { game: t('game.name') }),
       t('share.hero', { emoji: ICON[st.hero.id], hero: t('hero.' + st.hero.id + '.name') }),
       t('share.stats', { time: fmtTime(st.endTime), kills: fmtNum(st.kills), lv: st.player.level }),
-      rare ? t('share.rarest', { item: itemName(rare.label), prob: probText(rare.w, rare.W) }) : t('share.noDraw'),
-      t('share.commit', { c: st.fair.commitment.slice(0, 12) }),
-      t('share.verifiable'),
     ].join('\n');
   }
 
@@ -1470,7 +1391,7 @@
     tg.disabled = proof.log.length === 0;
     $('tamperNote').textContent = proof.log.length === 0 ? t('verify.noDraws') : '';
     renderDrawList();
-    newRunSeeds(); // the next run's commitment, shown beside Play again before it starts
+    $('verifyDetails').open = false; // each run's check starts folded
     show('endOv');
     runVerify();   // checked at once; the button runs the same check again
     stopFly();
@@ -1545,7 +1466,7 @@
 
   function runVerify() {
     if (!proof) return;
-    // The whole-run check: seed against the commitment shown before the run, every
+    // The whole-run check: seed against the commitment fixed before the run, every
     // draw, the draw total, and a replay of every level-up pool from the hero's start.
     const res = Core.verifyRun({
       commitment: proof.commitment, serverSeed: proof.serverSeed, playerSeed: proof.playerSeed,
@@ -1627,10 +1548,21 @@
   }
 
   /** The number on the plaza's tree: points you can spend right now, else none. */
-  function treeBadge() {
+  /** Skill points waiting to be learned: shown as a number on the Skills button. */
+  function pointsWaiting() {
     if (!SKILLS_ON || !save || saveLocked) return 0;
     const h = myHero();
     return Skills.canLearnAny(selectedHero, h) ? h.sp : 0;
+  }
+
+  let badgeShown = -1;
+  function renderSkillsBtn() {
+    const n = pointsWaiting();
+    if (n === badgeShown) return;
+    badgeShown = n;
+    $('skillsBadge').textContent = n > 0 ? String(n) : '';
+    if (n > 0) show('skillsBadge');
+    else hide('skillsBadge');
   }
 
   // ------------------------------------------------------------ the skill tree panel
@@ -1993,9 +1925,9 @@
       if (e.code === 'Escape' && $('skillsMenu').open) {
         e.preventDefault();
         $('skillsMenu').open = false;
-      } else if (e.code === 'Escape' || (e.key === 'Enter' && tag === 'INPUT')) {
+      } else if (e.code === 'Escape' || (e.code === 'KeyK' && !typing && visible('skillsOv') && !OVER.some(visible))) {
         e.preventDefault();
-        closeTop();
+        closeTop(); // K closes the skill tree it opened
       }
       return;
     }
@@ -2008,6 +1940,11 @@
       if (e.key === 'Enter' && tag !== 'BUTTON') {
         e.preventDefault();
         startRun();
+        return;
+      }
+      if (e.code === 'KeyK' && SKILLS_ON) {
+        e.preventDefault();
+        openPanel('skillsOv');
         return;
       }
       const m = /^(?:Digit|Numpad)([1-9])$/.exec(e.code);
@@ -2082,19 +2019,12 @@
   });
 
   document.querySelectorAll('#langSwitch button').forEach((b) => b.addEventListener('click', () => setLang(b.dataset.lang)));
-  document.querySelectorAll('.fair-chip').forEach((b) => b.addEventListener('click', () => openPanel('fairOv')));
   PANELS.forEach((id) => $(id).addEventListener('click', (e) => {
     if (e.target !== e.currentTarget) return;
     if (OVER.indexOf(id) !== -1) hide(id);
     else closePanels();
   }));
-  $('btnFairClose').addEventListener('click', closePanels);
   $('btnVoteClose').addEventListener('click', closePanels);
-  $('btnReroll').addEventListener('click', () => {
-    $('playerSeed').value = randomSeedWord();
-    seedEdited = false;
-  });
-  $('playerSeed').addEventListener('input', () => { seedEdited = true; });
   $('btnClaim').addEventListener('click', claimChest);
   $('btnResume').addEventListener('click', () => setPaused(false));
   $('btnPause').addEventListener('click', () => setPaused(true));
@@ -2113,6 +2043,8 @@
     if (!ok) show('shareText'); // let the player select it by hand
   });
   $('btnVerify').addEventListener('click', runVerify);
+  if (SKILLS_ON) $('btnSkills').addEventListener('click', () => openPanel('skillsOv'));
+  else hide('btnSkills');
 
   // The skill tree, its ⋯ menu, back up and restore, My Stats.
   $('btnSkillsClose').addEventListener('click', closePanels);

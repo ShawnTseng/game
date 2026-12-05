@@ -8,22 +8,22 @@
  * walk right up to the screen's edges. A plaza shared by many players (mmo-layer.md 3.1) will
  * need one fixed size; this one has a single player, so it follows the screen.
  *
- * Browser: plain <script> after skills.js, before game.js; sets globalThis.Lobby.
- * Node: require or import it; it requires ./skills.js itself (only for the switch).
+ * Browser: plain <script> before game.js; sets globalThis.Lobby.
+ * Node: require or import it.
  */
 (function (root, factory) {
   'use strict';
   const node = typeof module === 'object' && module && module.exports;
-  const api = factory(node ? require('./skills.js') : root.Skills);
+  const api = factory();
   if (node) module.exports = api;
   if (root) root.Lobby = api;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function (Skills) {
+})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
   const SPEED = 200; // a run's base walking speed
 
   // CONTENT: the box around (0, 0) that is always on screen, every spot with its label.
-  // TOP_PX: screen pixels kept clear at the top for the corner buttons (seal chip, language).
+  // TOP_PX: screen pixels kept clear at the top for the corner buttons (Skills, language).
   // EDGE: how close my avatar walks to the screen's edges, in world units; under the feet it
   // also keeps tagPx screen pixels for the name tag, which grows with the zoom up to 1.35
   // (at most tagMax world units, so tiny screens keep the bottom row reachable).
@@ -34,23 +34,19 @@
   const SPREAD = Object.freeze({ x: 1.45, y: 1.35 });
   const SPAWN = Object.freeze({ x: 0, y: 68 });
 
-  // What stands in the plaza, at spread 1. Walking in (avatar centre within r) acts once;
-  // walk out and back in to act again. Tapping within `tap` acts too.
+  // What stands in the plaza, at spread 1: things of the world, never your own menus (skills
+  // open from a button and a key, wherever you stand). Walking in (avatar centre within r)
+  // acts once; walk out and back in to act again. Tapping within `tap` acts too.
   //   gate:  starts a run        hero:  switches to that hero
   //   booth: opens the vote      sign:  shows this week's event, nothing to do
-  //   tree:  opens the skill tree (only while the skill tree's switch is on)
   const SPOTS = Object.freeze([
     { id: 'gate', kind: 'gate', x: 0, y: -198, r: 46, tap: 70 },
     { id: 'sign', kind: 'sign', x: -205, y: -62, r: 0, tap: 0 },
     { id: 'booth', kind: 'booth', x: 205, y: -62, r: 44, tap: 54 },
-    { id: 'tree', kind: 'tree', x: -238, y: 80, r: 40, tap: 54, on: !!(Skills && Skills.ON) },
     { id: 'hero:blade', kind: 'hero', hero: 'blade', x: -175, y: 208, r: 34, tap: 44 },
     { id: 'hero:rocketeer', kind: 'hero', hero: 'rocketeer', x: 0, y: 243, r: 34, tap: 44 },
     { id: 'hero:crisp', kind: 'hero', hero: 'crisp', x: 175, y: 208, r: 34, tap: 44 },
-  ].filter(function (s) { return s.on !== false; }).map(function (s) {
-    delete s.on;
-    return Object.freeze(s);
-  }));
+  ].map(function (s) { return Object.freeze(s); }));
 
   function clamp(v, a, b) {
     return v < a ? a : v > b ? b : v;

@@ -10,9 +10,10 @@
 <body>
 <canvas id="game"></canvas>
 
-<!-- Lobby: the plaza is drawn on the canvas and fills the screen; these two sit in its top corners -->
+<!-- Lobby: the plaza is drawn on the canvas and fills the screen; these two sit in its top corners.
+     Skills are yours, not a place in the plaza: a button and a key open them (gear joins them later). -->
 <div id="lobbyUi" class="lobby-ui hidden">
-  <button type="button" id="fairChip" class="fair-chip"></button>
+  <button type="button" id="btnSkills" class="corner-btn"><span data-i18n="menu.skills"></span><span id="skillsBadge" class="badge hidden"></span> <kbd class="key" data-i18n="key.skills"></kbd></button>
   <div class="lang-switch" id="langSwitch">
     <button type="button" data-lang="zh" data-i18n="lang.zh"></button>
     <button type="button" data-lang="en" data-i18n="lang.en"></button>
@@ -63,7 +64,11 @@
       <button type="button" id="btnClaim" class="primary big" disabled><span data-i18n="chest.claim"></span> <kbd class="key" data-i18n="key.enter"></kbd></button>
     </div>
     <details class="fold">
-      <summary data-i18n="chest.rules"></summary>
+      <summary data-i18n="odds.toggle"></summary>
+      <table class="odds chest-table">
+        <thead><tr><th></th><th data-i18n="chest.col.prize"></th><th data-i18n="chest.col.weight"></th><th data-i18n="chest.col.chance"></th></tr></thead>
+        <tbody id="chestOddsBody"></tbody>
+      </table>
       <p class="note" data-i18n="chest.legendNote"></p>
     </details>
   </div>
@@ -103,7 +108,6 @@
     <p class="sp-line hidden" id="spLine"></p>
     <div class="actions">
       <button type="button" id="btnAgain" class="primary big" data-i18n="end.again"></button>
-      <button type="button" id="fairChipEnd" class="fair-chip"></button>
     </div>
     <div class="actions">
       <button type="button" id="btnLobby" data-i18n="end.lobby"></button>
@@ -111,49 +115,29 @@
       <span id="shareMsg" class="msg"></span>
     </div>
     <pre id="shareText" class="share-card hidden"></pre>
-    <div class="verify-box">
-      <h3 data-i18n="verify.title"></h3>
+    <!-- A run's own draws stay sealed and checked in code, one ⓘ away: only odds that stay with
+         the character for good are shown up front (owner, 12/5). -->
+    <details id="verifyDetails" class="fold">
+      <summary data-i18n="verify.details"></summary>
       <div id="verifyResult" class="verify-result"></div>
       <div class="actions">
         <button type="button" id="btnVerify" data-i18n="verify.recompute"></button>
         <label class="toggle"><input type="checkbox" id="tamperToggle"> <span data-i18n="verify.tamper"></span></label>
       </div>
       <p class="note" id="tamperNote"></p>
-      <details id="verifyDetails" class="fold">
-        <summary data-i18n="verify.details"></summary>
-        <dl class="seeds">
-          <dt data-i18n="verify.commit"></dt><dd><code id="vC" class="hash"></code></dd>
-          <dt data-i18n="verify.seed"></dt><dd><code id="vS" class="hash"></code></dd>
-          <dt data-i18n="verify.player"></dt><dd><code id="vP" class="hash"></code></dd>
-        </dl>
-        <ol id="drawList" class="draw-list"></ol>
-        <div class="actions">
-          <button type="button" id="btnProof" data-i18n="verify.copyProof"></button>
-          <span id="proofMsg" class="msg"></span>
-        </div>
-        <p class="note" data-i18n="info.verify"></p>
-        <p class="note" data-i18n="info.demo"></p>
-      </details>
-    </div>
-  </div>
-</section>
-
-<!-- The next run's commitment, opened from a 🔒 chip -->
-<section id="fairOv" class="overlay hidden">
-  <div class="panel small-panel">
-    <h2 data-i18n="fair.title"></h2>
-    <div class="label" data-i18n="fair.commitLabel"></div>
-    <code id="commitCode" class="hash"></code>
-    <div class="label" data-i18n="fair.seedLabel"></div>
-    <div class="seed-row">
-      <input id="playerSeed" maxlength="32" autocomplete="off" spellcheck="false">
-      <button type="button" id="btnReroll" data-i18n="fair.reroll"></button>
-    </div>
-    <p class="note" data-i18n="info.fair"></p>
-    <p class="note" data-i18n="info.demo"></p>
-    <div class="actions">
-      <button type="button" id="btnFairClose" class="primary" data-i18n="panel.close"></button>
-    </div>
+      <dl class="seeds">
+        <dt data-i18n="verify.commit"></dt><dd><code id="vC" class="hash"></code></dd>
+        <dt data-i18n="verify.seed"></dt><dd><code id="vS" class="hash"></code></dd>
+        <dt data-i18n="verify.player"></dt><dd><code id="vP" class="hash"></code></dd>
+      </dl>
+      <ol id="drawList" class="draw-list"></ol>
+      <div class="actions">
+        <button type="button" id="btnProof" data-i18n="verify.copyProof"></button>
+        <span id="proofMsg" class="msg"></span>
+      </div>
+      <p class="note" data-i18n="info.verify"></p>
+      <p class="note" data-i18n="info.demo"></p>
+    </details>
   </div>
 </section>
 
@@ -172,7 +156,7 @@
   </div>
 </section>
 
-<!-- Skill tree, opened from the 🌳 in the plaza (only while its switch in skills.js is on) -->
+<!-- Skill tree, opened from the Skills button or K in the plaza (only while its switch in skills.js is on) -->
 <section id="skillsOv" class="overlay hidden">
   <div class="panel skills-panel">
     <div class="skills-head">
