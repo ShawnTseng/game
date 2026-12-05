@@ -102,8 +102,9 @@
 
   // ------------------------------------------------------------ art
   // Every picture comes from this one table, by a fixed code: jobs, attacks, boosts, crate
-  // prizes, monsters, pickups, the plaza and the skill slots. For now most are emoji; new art
-  // replaces an entry here and nothing else. size: drawn size in world units.
+  // prizes, monsters, pickups, the plaza, dawn, the skill slots and the level-up card marks.
+  // For now most are emoji; new art replaces an entry here and nothing else.
+  // size: drawn size in world units.
   const ART = {
     pioneer: { emoji: '🛡️' }, lookout: { emoji: '🏹' }, stargazer: { emoji: '🔭' }, lamplighter: { emoji: '🏮' },
     slash: { emoji: '🗡️' }, arrow: { emoji: '🎯' }, star: { emoji: '🌠' }, lamp: { emoji: '🔆' },
@@ -111,10 +112,15 @@
     heal: { emoji: '🩹' }, vacuum: { emoji: '✨' }, bomb: { emoji: '💥' }, legend: { emoji: '🌟' }, heal30: { emoji: '🩹' },
     snakelet: { emoji: '🐍', size: 28 }, lacedragon: { emoji: '🦎', size: 32 }, flyfish: { emoji: '🐟', size: 30 },
     crab: { emoji: '🦀', size: 40 }, serpent: { emoji: '🐉', size: 78 }, islandfish: { emoji: '🐋', size: 184 },
-    light: { glyph: '✦', draw: drawLight }, crate: { emoji: '📦', size: 34 },
+    light: { glyph: '✦', draw: drawLight }, crate: { emoji: '📦', size: 34 }, dawn: { emoji: '🌅' },
     ship: { emoji: '⛵', size: 96 }, board: { draw: drawBoardPost }, lighthouse: { draw: drawLighthouse },
     'slot.power': { emoji: '⚔️' }, 'slot.area': { emoji: '⭕' }, 'slot.speed': { emoji: '⏩' },
     'slot.hp': { emoji: '🧥' }, 'slot.move': { emoji: '👟' }, 'slot.pickup': { emoji: '🕸️' },
+    // A level-up card says what kind it is by shape (new, upgrade, boost, heal), not by words,
+    // and what an upgrade changes by picture: damage, size, seconds between attacks, healing.
+    'cat.weapon_new': { glyph: '✚' }, 'cat.weapon_up': { glyph: '▲' }, 'cat.passive': { glyph: '●' }, 'cat.fallback': { glyph: '♥' },
+    'stat.dmg': { emoji: '⚔️' }, 'stat.arc': { glyph: '⭕' }, 'stat.blast': { glyph: '⭕' }, 'stat.radius': { glyph: '⭕' },
+    'stat.cd': { emoji: '⏱' }, 'stat.heal': { glyph: '♥' },
   };
   /** The text form of a code's picture, for buttons, tables and the HUD. */
   function icon(code) {
@@ -671,7 +677,7 @@
       }
     } else if (sp.kind === 'board') {
       p = toScreen(v, sp.x, sp.y - 6);
-      note(drawNotice(t('board.effect'), p.x, p.y, ui), sp.id);
+      note(drawNotice(t('board.effect', { icon: icon('light'), pct: Math.round(Core.EVENT.bonus * 100) }), p.x, p.y, ui), sp.id);
     } else if (sp.kind === 'hero') {
       if (sp.hero === selectedHero) return;
       p = toScreen(v, sp.x, sp.y + 50);
@@ -846,9 +852,10 @@
           if (heals.length < 12) heals.push({ dx: (Math.random() - 0.5) * 34, age: 0 });
           break;
         case 'bomb': bombT = 0.45; shakeT = 0.35; break;
-        case 'elite': showBanner(icon(Core.ELITE) + ' ' + t('banner.elite')); break;
-        case 'boss': showBanner(icon(Core.BOSS_TYPE) + ' ' + t('banner.boss')); break;
-        case 'ring': showBanner(t('banner.ring')); break;
+        // What it is and what beating it gives, in pictures: the crate, or dawn. A ring of
+        // monsters needs no banner: you see it close in.
+        case 'elite': showBanner(t('banner.big', { icon: icon(Core.ELITE), name: t('enemy.' + Core.ELITE), prize: icon('crate') })); break;
+        case 'boss': showBanner(t('banner.big', { icon: icon(Core.BOSS_TYPE), name: t('enemy.' + Core.BOSS_TYPE), prize: icon('dawn') })); break;
         default: break;
       }
     }
@@ -1021,16 +1028,8 @@
     ctx.setLineDash(e.boss ? [14, 8] : [8, 6]);
     ctx.stroke();
     ctx.setLineDash([]);
-    const name = t('enemy.' + e.type);
+    // No name over it: the banner said it once when it came.
     const top = e.y - size / 2 - 18;
-    ctx.font = 'bold 14px ' + UI_FONT;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = 'rgba(0,0,0,0.8)';
-    ctx.strokeText(name, e.x, top);
-    ctx.fillStyle = '#fff';
-    ctx.fillText(name, e.x, top);
     if (e.elite) {
       const w = 70, f = Math.max(0, e.hp / e.maxHp);
       ctx.fillStyle = 'rgba(0,0,0,0.6)';
@@ -1230,7 +1229,7 @@
     $('hpBar').classList.toggle('low', low);
     setText('hpText', t(low ? 'hud.hpLow' : 'hud.hp', { hp: Math.ceil(p.hp), max: p.maxHp }));
     setWidth('hpFill', p.hp / p.maxHp);
-    setText('xpText', t('hud.xp', { lv: p.level, icon: icon('light'), xp: Math.floor(p.xp), next: p.xpNext }));
+    setText('xpText', t('hud.xp', { lv: p.level, icon: icon('light') })); // the bar shows how far, so no numbers
     setWidth('xpFill', p.xp / p.xpNext);
     setText('timer', fmtTime(st.time));
     setText('kills', t('hud.kills', { n: fmtNum(st.kills) }));
@@ -1238,7 +1237,7 @@
     const b = st.boss;
     if (b && !b.dead) {
       show('bossBar');
-      setText('bossText', t('hud.boss', { name: t('enemy.' + b.type), hp: fmtNum(Math.max(0, Math.ceil(b.hp))), max: fmtNum(b.maxHp) }));
+      setText('bossText', icon(b.type)); // the bar shows what is left
       setWidth('bossFill', b.hp / b.maxHp);
     } else {
       hide('bossBar');
@@ -1267,19 +1266,25 @@
   // ------------------------------------------------------------ level-up overlay
 
   function cardLines(card) {
-    if (card.kind === 'heal') return [t('item.heal30.desc', { pct: Math.round(Core.HEAL_FALLBACK * 100) })];
+    if (card.kind === 'heal') return []; // its name already says how much
     if (card.kind === 'passive') return [t('pdesc.' + card.target, Core.PASSIVES[card.target])];
     if (card.from === 0) return [t('intro.' + card.target)];
     return card.changes.map((c) => t('stat.change', {
-      stat: t('stat.' + card.target + '.' + c.stat), from: fmtStat(c.from), to: fmtStat(c.to),
+      stat: statLabel(card.target, c.stat), from: fmtStat(c.from), to: fmtStat(c.to),
     }));
+  }
+
+  /** How many uses the attack's own picture; pierce has no picture yet, so it keeps its word. */
+  function statLabel(weapon, stat) {
+    if (stat === 'count') return icon(weapon);
+    return icon('stat.' + stat) || t('stat.' + stat);
   }
 
   function cardEl(card, i) {
     const b = el('button', 'card');
     b.type = 'button';
     const top = el('div', 'card-top');
-    top.append(el('span', 'card-key', String(i + 1)), el('span', 'card-tag tag-' + card.category, t('cat.' + card.category)));
+    top.append(el('span', 'card-key', String(i + 1)), el('span', 'card-tag tag-' + card.category, icon('cat.' + card.category)));
     b.append(top, el('div', 'card-icon', icon(card.target) || '?'));
     b.append(el('div', 'card-name', itemName(card.label)));
     const ul = el('ul', 'card-desc');
@@ -1300,6 +1305,11 @@
     return icon(parts[parts.length - 1]);
   }
 
+  /** The odds tables (behind ⓘ) name a card's kind in words, after the card's own mark. */
+  function catText(category) {
+    return icon('cat.' + category) + ' ' + t('cat.' + category);
+  }
+
   function showLevelUp(offer) {
     hide('pauseOv');
     $('levelTitle').textContent = t('lvl.title', { lv: offer.level });
@@ -1317,7 +1327,7 @@
         const picked = entry.pickedIds.indexOf(it.id) !== -1;
         body.append(tableRow([
           (picked ? '◆ ' : '') + iconOf(it.id) + ' ' + itemName(it.label),
-          t('cat.' + it.category), String(it.w), probText(it.w, W),
+          catText(it.category), String(it.w), probText(it.w, W),
         ], picked ? 'picked' : null));
       }
       body.append(tableRow([t('pause.total'), '', String(W), '100%'], 'total'));
@@ -1357,6 +1367,7 @@
     fillChestTable($('chestOddsBody'), false);
     const rows = Array.from(body.querySelectorAll('tr[data-id]'));
     const target = rows.findIndex((r) => r.dataset.id === offer.id);
+    $('chestTitle').textContent = icon('crate'); // the crate the serpent dropped, no name needed
     $('chestResult').textContent = '';
     $('btnClaim').disabled = true;
     show('chestOv');
@@ -1375,7 +1386,7 @@
       } else {
         r.classList.remove('hot');
         r.classList.add('won');
-        r.firstChild.textContent = t('chest.won');
+        r.firstChild.textContent = '◆';
         if (offer.effect === 'legend_heal') $('chestResult').textContent = t('chest.legendMaxed');
         $('btnClaim').disabled = false;
       }
@@ -1407,7 +1418,7 @@
       body.append(tr);
     }
     for (const it of pool) {
-      body.append(tableRow([iconOf(it.id) + ' ' + itemName(it.label), t('cat.' + it.category), String(it.w), probText(it.w, W)]));
+      body.append(tableRow([iconOf(it.id) + ' ' + itemName(it.label), catText(it.category), String(it.w), probText(it.w, W)]));
     }
     if (W > 0) body.append(tableRow([t('pause.total'), '', String(W), '100%'], 'total'));
     const PW = Fair.PUBLIC_WEIGHTS;
@@ -1448,8 +1459,7 @@
     title.textContent = t('end.' + outcome);
     title.className = 'end-title ' + outcome;
     $('endStats').textContent = t('end.stats', {
-      hero: icon(st.hero.id) + ' ' + t('hero.' + st.hero.id + '.name'),
-      time: fmtTime(st.endTime), kills: fmtNum(st.kills), lv: st.player.level,
+      icon: icon(st.hero.id), time: fmtTime(st.endTime), kills: fmtNum(st.kills), lv: st.player.level,
     });
     shareText = buildShareText(st);
     $('shareText').textContent = shareText;
@@ -1680,7 +1690,7 @@
     b.append(top);
     if (st === 'lock') {
       const need = nd.need.find((q) => (h.skills[q[0]] || 0) < q[1]);
-      b.append(el('span', 'n-need', t('skills.needs', { name: t(Skills.nameKey(id, need[0])), lv: need[1] })));
+      b.append(el('span', 'n-need', t('skills.needs', { icon: slotIcon(id, need[0]), lv: need[1] })));
     } else {
       const bot = el('span', 'n-bot'), dots = el('span', 'dots');
       const from = grown && Object.prototype.hasOwnProperty.call(grown, nd.slot) ? grown[nd.slot] : lv;
@@ -1689,7 +1699,7 @@
         if (i >= from && i < lv && !reduceMotion) d.classList.add('new'); // the dot you just filled
         dots.append(d);
       }
-      bot.append(dots, el('span', 'n-lv', t('skills.count', { a: lv, b: nd.max })));
+      bot.append(dots); // the dots are the level: no numbers next to them
       b.append(bot);
     }
     b.addEventListener('click', () => learnOne(nd.slot));
@@ -1744,12 +1754,11 @@
     $('sdLv').textContent = max ? t('hud.slotLv', { lv: lv }) : t('skills.lvChange', { a: lv, b: lv + 1 });
     const blockers = Skills.unlearnBlockers(id, h.skills, nd.slot);
     $('btnMinus').disabled = saveLocked || lv === 0 || blockers.length > 0;
-    const cost = Skills.TIERS.find((x) => x.tier === nd.tier).cost;
     const plus = $('btnPlus');
-    plus.textContent = t('skills.plus', { n: cost });
+    plus.textContent = t('skills.plus'); // one point a level, said once behind ⓘ Rules
     plus.disabled = saveLocked || Skills.learnBlock(id, h, nd.slot) !== null;
     $('sdBlock').textContent = lv > 0 && blockers.length
-      ? t('skills.undoFirst', { names: blockers.map((x) => t(Skills.nameKey(id, x))).join(t('skills.listSep')) })
+      ? t('skills.undoFirst', { names: blockers.map((x) => slotIcon(id, x)).join(' ') }) // the slots above it, by their pictures
       : '';
   }
 
@@ -1960,7 +1969,7 @@
     return { got: got, pts: pts };
   }
 
-  /** "技能點 +3（⏱ +1　👑 +2）"; just "技能點 +n" when the bank cap took some; nothing when none came. */
+  /** "技能點 +3（⏱ +1　🐋 +2）"; just "技能點 +n" when the bank cap took some; nothing when none came. */
   function renderSpLine() {
     const line = $('spLine');
     line.textContent = '';
@@ -1971,7 +1980,7 @@
     const p = spGain.pts;
     line.append(el('span', 'sp-main', t('end.sp', { n: spGain.got })));
     if (spGain.got === p.total) {
-      line.append(el('span', 'sp-why', p.boss ? t('end.spBoth', { a: p.survive, b: p.boss }) : t('end.spOne', { a: p.survive })));
+      line.append(el('span', 'sp-why', p.boss ? t('end.spBoth', { a: p.survive, b: p.boss, boss: icon(Core.BOSS_TYPE) }) : t('end.spOne', { a: p.survive })));
     }
     show('spLine');
   }

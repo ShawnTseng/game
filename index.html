@@ -5,6 +5,7 @@
   <meta name="robots" content="noindex, nofollow">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>地圖外（暫名）</title>
+<link rel="icon" href="data:,">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -32,7 +33,7 @@
     <div class="kills" id="kills"></div>
   </div>
   <div class="hud-right">
-    <button type="button" id="btnPause" class="pause-btn" data-i18n="hud.pause"></button>
+    <button type="button" id="btnPause" class="pause-btn" data-i18n="hud.pause" data-i18n-label="hud.pauseLabel"></button>
   </div>
   <div class="boss-bar hidden" id="bossBar"><div class="fill" id="bossFill"></div><span class="bar-text" id="bossText"></span></div>
   <div class="banner hidden" id="banner"></div>
@@ -57,7 +58,7 @@
 <!-- Driftwood crate -->
 <section id="chestOv" class="overlay hidden">
   <div class="panel chest-panel">
-    <h2 data-i18n="chest.title"></h2>
+    <h2 id="chestTitle" class="art-title"></h2>
     <table class="odds chest-table compact"><tbody id="chestBody"></tbody></table>
     <p id="chestResult" class="chest-result"></p>
     <div class="actions">
@@ -77,7 +78,7 @@
 <!-- Pause; the open algorithm is one fold away -->
 <section id="pauseOv" class="overlay hidden">
   <div class="panel pause-panel">
-    <h2 data-i18n="pause.title"></h2>
+    <h2 class="art-title" data-i18n="hud.pause"></h2>
     <div class="actions">
       <button type="button" id="btnResume" class="primary big"><span data-i18n="pause.resume"></span> <kbd class="key" data-i18n="key.esc"></kbd></button>
       <button type="button" id="btnGiveUp" data-i18n="pause.giveUp"></button>
@@ -186,7 +187,7 @@
       </ol>
     </details>
     <div class="actions">
-      <button type="button" id="btnSkillsClose" data-i18n="panel.close"></button>
+      <button type="button" id="btnSkillsClose" class="icon-btn" data-i18n="panel.close" data-i18n-label="panel.closeLabel"></button>
     </div>
   </div>
 </section>
@@ -209,7 +210,7 @@
     </div>
     <p id="restoreMsg" class="restore-msg"></p>
     <div class="actions">
-      <button type="button" id="btnSaveClose" data-i18n="panel.close"></button>
+      <button type="button" id="btnSaveClose" class="icon-btn" data-i18n="panel.close" data-i18n-label="panel.closeLabel"></button>
     </div>
   </div>
 </section>
@@ -225,7 +226,7 @@
     </div>
     <pre id="statsText" class="share-card hidden"></pre>
     <div class="actions">
-      <button type="button" id="btnStatsClose" data-i18n="panel.close"></button>
+      <button type="button" id="btnStatsClose" class="icon-btn" data-i18n="panel.close" data-i18n-label="panel.closeLabel"></button>
     </div>
   </div>
 </section>

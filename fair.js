@@ -255,7 +255,7 @@
   const LEVELUP_CATEGORIES = Object.freeze(['weapon_new', 'weapon_up', 'passive']);
   const LEVELUP_PICKS = 3;
 
-  /** Supply crate prize table. label is a language-neutral key (i18n.js turns it into text). */
+  /** The driftwood crate's prize table. label is a language-neutral key (i18n.js turns it into text). */
   const CHEST_TABLE = Object.freeze([
     Object.freeze({ id: 'heal', label: 'heal', category: 'chest_heal', w: 40 }),
     Object.freeze({ id: 'vacuum', label: 'vacuum', category: 'chest_vacuum', w: 30 }),
@@ -279,7 +279,7 @@
    *   2. every logged pick equals the pick recomputed from the logged pool
    *   3. every logged weight equals the public weight for its category
    * It also checks that draw numbers run 0, 1, 2, ... with no gaps or reuse, that no
-   * level-up pool is empty, that every supply crate used the public prize table exactly
+   * level-up pool is empty, that every crate used the public prize table exactly
    * (ids, labels and categories, in order) and, when opts.draws is given, that the log
    * holds exactly that many draws. The weights are always PUBLIC_WEIGHTS, never ones
    * passed in. It cannot tell whether a level-up pool was the right one for the player's
