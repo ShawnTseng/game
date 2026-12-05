@@ -1,20 +1,24 @@
 /*
- * game.js: rendering, input and UI for the v0 prototype.
- * Game rules live in game-core.js, draws in fair.js, all text in i18n.js.
+ * game.js: rendering, input and UI. The page opens in the plaza (positions and rules
+ * in lobby.js); a run follows game-core.js, draws come from fair.js, text from i18n.js.
  */
 (function () {
   'use strict';
 
   const Fair = window.Fair;
   const Core = window.GameCore;
+  const Lobby = window.Lobby;
   const I18N = window.I18N;
   const DT = Core.DT;
   const $ = (id) => document.getElementById(id);
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
   // ------------------------------------------------------------ storage and language
 
   const LANG_KEY = 'trending-defense.lang.v0';
   const VOTE_KEY = 'trending-defense.votes.v0';
+  const HERO_KEY = 'trending-defense.hero.v1';  // the hero you picked last
+  const SEEN_KEY = 'trending-defense.seen.v1';  // set once you have moved: no more controls hint
 
   function storageGet(k) {
     try { return window.localStorage.getItem(k); } catch (e) { return null; }
@@ -34,8 +38,11 @@
   function fmtStat(v) {
     return Number.isInteger(v) ? String(v) : String(Math.round(v * 100) / 100);
   }
+  function pctOf(w, W) {
+    return W > 0 && w > 0 ? ((100 * w) / W).toFixed(1) : '?';
+  }
   function probText(w, W) {
-    return W > 0 && w > 0 ? t('prob', { w: w, W: W, pct: ((100 * w) / W).toFixed(1) }) : t('prob.unknown');
+    return W > 0 && w > 0 ? t('prob', { w: w, W: W, pct: pctOf(w, W) }) : t('prob.unknown');
   }
   /** label keys from the log: "rocket#2" (level-up item) or "bomb" (crate prize). */
   function itemName(label) {
@@ -72,7 +79,8 @@
       b.classList.toggle('active', on);
       b.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
-    renderTitle();
+    renderFairChips();
+    if (visible('voteOv')) renderVotes();
     slotSig = '';
     hudCache = {};
   }
@@ -215,39 +223,51 @@
     h = Math.imul(h ^ (h >>> 13), 1274126177);
     return (h ^ (h >>> 16)) >>> 0;
   }
-  function drawFeed(camX, camY) {
-    const i0 = Math.floor(camX / TILE_W) - 1, i1 = Math.floor((camX + VW) / TILE_W) + 1;
-    const j0 = Math.floor(camY / TILE_H) - 1, j1 = Math.floor((camY + VH) / TILE_H) + 1;
+  /** The feed behind everything, for the world rectangle (camX, camY, w, h). */
+  function drawFeed(camX, camY, w, h) {
+    const i0 = Math.floor(camX / TILE_W) - 1, i1 = Math.floor((camX + w) / TILE_W) + 1;
+    const j0 = Math.floor(camY / TILE_H) - 1, j1 = Math.floor((camY + h) / TILE_H) + 1;
     for (let j = j0; j <= j1; j++) {
       for (let i = i0; i <= i1; i++) {
-        const h = hash2(i, j);
-        const card = feedCards[h & 3];
-        ctx.drawImage(card, i * TILE_W + ((h >>> 8) % 60), j * TILE_H + ((h >>> 16) % 40), card.dw, card.dh);
+        const hh = hash2(i, j);
+        const card = feedCards[hh & 3];
+        ctx.drawImage(card, i * TILE_W + ((hh >>> 8) % 60), j * TILE_H + ((hh >>> 16) % 40), card.dw, card.dh);
       }
     }
   }
 
   // ------------------------------------------------------------ state
 
-  let state = null;
+  let state = null;        // the run; null while you are in the plaza
+  let lobby = null;        // the plaza from lobby.js; positions in world units
   let paused = false;
   let acc = 0;
   let lastNow = 0;
   let shownSeq = -1;       // offer currently on screen (level-up or crate)
   let endShown = false;
-  let selectedHero = Core.HEROES[0].id;
-  let run = null;          // { S, C } for the next run, shown before it starts
+  const savedHero = storageGet(HERO_KEY);
+  let selectedHero = Core.HEROES.some((h) => h.id === savedHero) ? savedHero : Core.HEROES[0].id;
+  let run = null;          // { S, C } for the next run; C is shown before it starts
   let seedEdited = false;
   const keys = new Set();
   // Touch and mouse: hold anywhere and drag to move, like a floating stick.
   const STICK_R = 56;
-  let stick = null;        // { id, x0, y0, x, y } in CSS pixels
+  let stick = null;        // { id, x0, y0, x, y, far } in CSS pixels; far: moved too much to be a tap
 
   // UI-only effects. These use Math.random: looks only, never game results.
   let dmgNums = [], booms = [], chains = [];
   let shakeT = 0, hurtT = 0, bombT = 0, bannerT = 0;
 
-  // ------------------------------------------------------------ title screen
+  // ------------------------------------------------------------ the plaza (lobby)
+
+  const media = (q) => !!(window.matchMedia && window.matchMedia(q).matches);
+  const reduceMotion = media('(prefers-reduced-motion: reduce)');
+  const touchFirst = media('(hover: none) and (pointer: coarse)');
+  const PANELS = ['fairOv', 'voteOv'];
+  let hintOn = !storageGet(SEEN_KEY); // the controls hint shows until you first move
+  let lobbyFx = [];                    // hero-switch bursts: looks only
+  let labelHits = [];                  // screen boxes of the plaza labels, so a tap on a label counts
+  let hoverId = null;
 
   function randomSeedWord() {
     const words = t('seedWords').split(',');
@@ -260,32 +280,43 @@
     $('commitCode').textContent = run.C;
     $('playerSeed').value = randomSeedWord();
     seedEdited = false;
+    renderFairChips();
   }
 
-  function renderTitle() {
-    const list = $('heroList');
-    list.textContent = '';
-    Core.HEROES.forEach((h, i) => {
-      const b = el('button', 'hero' + (h.id === selectedHero ? ' selected' : ''));
-      b.type = 'button';
-      b.setAttribute('aria-pressed', h.id === selectedHero ? 'true' : 'false');
-      b.append(
-        el('span', 'hero-emoji', ICON[h.id]),
-        el('span', 'hero-name', (i + 1) + '. ' + t('hero.' + h.id + '.name')),
-        el('span', 'hero-badge', t('hero.selected')),
-        el('span', 'hero-weapon', t('hero.weaponLine', { icon: ICON[h.weapon], weapon: t('name.' + h.weapon) })),
-        el('span', 'hero-flavor', t('hero.' + h.id + '.flavor'))
-      );
-      b.addEventListener('click', () => selectHero(h.id));
-      list.append(b);
+  /** Every 🔒 chip shows the commitment of the run you would start next. */
+  function renderFairChips() {
+    const c = run ? run.C.slice(0, 8) : '';
+    // The chip beside "Play again" names the next run, so it is not mistaken for the
+    // seal that was just opened on the same screen.
+    document.querySelectorAll('.fair-chip').forEach((b) => {
+      b.textContent = run ? t(b.id === 'fairChipEnd' ? 'fair.chipNext' : 'fair.chip', { c: c }) : '';
     });
-    $('controlsText').textContent = t('title.controls', { time: fmtTime(Core.BOSS_TIME) });
-    renderVotes();
   }
 
   function selectHero(id) {
+    if (id === selectedHero || !Core.HEROES.some((h) => h.id === id)) return;
     selectedHero = id;
-    renderTitle();
+    storageSet(HERO_KEY, id);
+    if (lobby) {
+      lobby.me.heroId = id;
+      if (!reduceMotion) lobbyFx.push({ x: lobby.me.x, y: lobby.me.y, age: 0 });
+    }
+  }
+
+  function markSeen() {
+    if (!hintOn) return;
+    hintOn = false;
+    storageSet(SEEN_KEY, '1');
+  }
+
+  function panelOpen() { return PANELS.some(visible); }
+  function closePanels() { PANELS.forEach(hide); }
+  function openPanel(id) {
+    closePanels();
+    keys.clear();
+    stick = null;
+    if (id === 'voteOv') renderVotes();
+    show(id);
   }
 
   function loadVotes() {
@@ -316,13 +347,319 @@
     }
   }
 
-  function showTitle() {
+  function showLobby() {
     state = null;
     paused = false;
-    ['hud', 'levelOv', 'chestOv', 'pauseOv', 'endOv'].forEach(hide);
-    newRunSeeds();
-    renderTitle();
-    show('titleOv');
+    endShown = false;
+    clearTimeout(chestTimer);
+    ['hud', 'levelOv', 'chestOv', 'pauseOv', 'endOv', 'banner', 'bossBar'].forEach(hide);
+    closePanels();
+    if (!run) newRunSeeds();
+    lobby = Lobby.createLobby(selectedHero);
+    lobbyFx = [];
+    keys.clear();
+    stick = null;
+    show('lobbyUi');
+  }
+
+  function lobbyStep(dt) {
+    lobbyFx = lobbyFx.filter((f) => (f.age += dt) < 0.3);
+    if (panelOpen()) {
+      lobby.me.moving = false;
+      return;
+    }
+    const entered = Lobby.step(lobby, readInput(), dt);
+    if (lobby.walked > 60) markSeen();
+    for (const s of entered) {
+      actOn(s);
+      if (state || panelOpen()) return;
+    }
+  }
+
+  function actionable(s) {
+    return !!s && s.kind !== 'sign' && !(s.kind === 'hero' && s.hero === selectedHero);
+  }
+
+  /** Walking into a spot or tapping it. */
+  function actOn(s) {
+    if (state || !actionable(s)) return;
+    if (s.kind === 'gate') startRun();
+    else if (s.kind === 'hero') selectHero(s.hero);
+    else if (s.kind === 'booth') openPanel('voteOv');
+  }
+
+  /** Camera: fit the plaza on screen (zoom 0.55 to 1); follow me only where it does not fit. */
+  function lobbyView() {
+    const P = Lobby.PLAZA, M = 60;
+    const scale = clamp(Math.min(VW / (P.w + 2 * M), VH / (P.h + 2 * M)), 0.55, 1);
+    const ex = Math.max(0, P.w / 2 + M - VW / 2 / scale), ey = Math.max(0, P.h / 2 + M - VH / 2 / scale);
+    return { scale: scale, cx: clamp(lobby.me.x, -ex, ex), cy: clamp(lobby.me.y, -ey, ey) };
+  }
+  function toScreen(v, x, y) {
+    return { x: (x - v.cx) * v.scale + VW / 2, y: (y - v.cy) * v.scale + VH / 2 };
+  }
+  function toWorld(v, x, y) {
+    return { x: (x - VW / 2) / v.scale + v.cx, y: (y - VH / 2) / v.scale + v.cy };
+  }
+  function nearMe(s) {
+    const dx = lobby.me.x - s.x, dy = lobby.me.y - s.y, r = s.r + 60;
+    return dx * dx + dy * dy < r * r;
+  }
+
+  /** The spot under a screen point: a label first, then the thing itself. */
+  function lobbySpotAtScreen(x, y) {
+    for (let i = labelHits.length - 1; i >= 0; i--) {
+      const b = labelHits[i].box;
+      if (x >= b.x0 && x <= b.x1 && y >= b.y0 && y <= b.y1) return labelHits[i].spot;
+    }
+    const w = toWorld(lobbyView(), x, y);
+    return Lobby.spotAt(w.x, w.y);
+  }
+
+  function renderLobby(nowSec) {
+    const v = lobbyView(), s = v.scale, tm = reduceMotion ? 0 : nowSec;
+    ctx.setTransform(dpr * s, 0, 0, dpr * s, dpr * (VW / 2 - v.cx * s), dpr * (VH / 2 - v.cy * s));
+    drawFeed(v.cx - VW / 2 / s, v.cy - VH / 2 / s, VW / s, VH / s);
+    drawPlaza();
+    for (const sp of Lobby.SPOTS) {
+      if (sp.kind === 'gate') drawGate(sp, tm);
+      else if (sp.kind === 'booth') drawBooth(sp);
+      else if (sp.kind === 'sign') drawSignPost(sp);
+    }
+    // Heroes and me back to front, so whoever is lower on screen stands in front.
+    const figures = Lobby.SPOTS.filter((sp) => sp.kind === 'hero').map((sp) => ({ y: sp.y, spot: sp }));
+    figures.push({ y: lobby.me.y, spot: null });
+    figures.sort((a, b) => a.y - b.y);
+    for (const f of figures) {
+      if (f.spot) drawPedestal(f.spot, tm);
+      else drawAvatar(lobby.me, tm);
+    }
+    drawLobbyFx();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    labelHits = [];
+    for (const sp of Lobby.SPOTS) drawSpotLabel(v, sp);
+    drawAvatarLabels(v, lobby.me);
+    if (stick) drawStick();
+  }
+
+  function drawPlaza() {
+    const P = Lobby.PLAZA, x0 = -P.w / 2, y0 = -P.h / 2;
+    roundRect(ctx, x0, y0, P.w, P.h, 56);
+    ctx.fillStyle = '#121734';
+    ctx.fill();
+    ctx.save();
+    ctx.clip();
+    ctx.strokeStyle = 'rgba(255,255,255,0.035)';
+    ctx.lineWidth = 2;
+    for (let x = x0 + 68; x < -x0; x += 68) { ctx.beginPath(); ctx.moveTo(x, y0); ctx.lineTo(x, -y0); ctx.stroke(); }
+    for (let y = y0 + 68; y < -y0; y += 68) { ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(-x0, y); ctx.stroke(); }
+    ctx.restore();
+    roundRect(ctx, x0, y0, P.w, P.h, 56);
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = 'rgba(143,179,255,0.4)';
+    ctx.stroke();
+  }
+
+  function drawGate(g, tm) {
+    const x = g.x, y = g.y;
+    const glow = ctx.createRadialGradient(x, y + 4, 6, x, y + 4, 52);
+    glow.addColorStop(0, 'rgba(200,222,255,0.95)');
+    glow.addColorStop(0.5, 'rgba(70,115,230,0.85)');
+    glow.addColorStop(1, 'rgba(47,86,200,0.2)');
+    ctx.beginPath();
+    ctx.ellipse(x, y + 4, 38, 48, 0, 0, Math.PI * 2);
+    ctx.fillStyle = glow;
+    ctx.fill();
+    ctx.save();
+    ctx.translate(x, y + 4);
+    ctx.rotate(tm * 1.5);
+    ctx.beginPath();
+    ctx.arc(0, 0, 26, 0, Math.PI * 2);
+    ctx.setLineDash([9, 7]);
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = 'rgba(255,255,255,0.6)';
+    ctx.stroke();
+    ctx.restore();
+    ctx.fillStyle = '#26305e';
+    ctx.strokeStyle = '#8fb3ff';
+    ctx.lineWidth = 2;
+    for (const dx of [-56, 56]) {
+      roundRect(ctx, x + dx - 10, y - 36, 20, 90, 5);
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.arc(x, y - 36, 56, Math.PI, 0);
+    ctx.lineWidth = 20;
+    ctx.strokeStyle = '#26305e';
+    ctx.stroke();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#8fb3ff';
+    ctx.beginPath();
+    ctx.arc(x, y - 36, 66, Math.PI, 0);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(x, y - 36, 46, Math.PI, 0);
+    ctx.stroke();
+  }
+
+  function drawBooth(b) {
+    const x = b.x, y = b.y;
+    roundRect(ctx, x - 40, y - 26, 80, 56, 10);
+    ctx.fillStyle = '#2a2350';
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#c9a6ff';
+    ctx.stroke();
+    const sw = 92 / 6;
+    for (let i = 0; i < 6; i++) {
+      ctx.fillStyle = i % 2 ? '#c9a6ff' : '#5b4a9a';
+      ctx.fillRect(x - 46 + i * sw, y - 40, sw, 14);
+    }
+    ctx.strokeRect(x - 46, y - 40, 92, 14);
+    drawSprite(sprite('🗳️', 32), x, y + 4);
+  }
+
+  function drawSignPost(s) {
+    ctx.fillStyle = '#4a4330';
+    ctx.fillRect(s.x - 4, s.y + 12, 8, 52);
+    ctx.beginPath();
+    ctx.ellipse(s.x, s.y + 64, 16, 5, 0, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(0,0,0,0.35)';
+    ctx.fill();
+  }
+
+  /** A hero with its starting weapon circling it. */
+  function drawFigure(heroId, x, y, tm, phase) {
+    drawSprite(sprite(ICON[heroId], 44), x, y);
+    const hero = Core.HEROES.find((h) => h.id === heroId);
+    const a = tm * 1.8 + phase;
+    drawSprite(sprite(ICON[hero.weapon], 18), x + Math.cos(a) * 30, y + 6 + Math.sin(a) * 12);
+  }
+
+  function drawPedestal(sp, tm) {
+    const mine = sp.hero === selectedHero; // you are this hero, so its stand is empty
+    ctx.beginPath();
+    ctx.ellipse(sp.x, sp.y + 20, 34, 11, 0, 0, Math.PI * 2);
+    ctx.fillStyle = mine ? 'rgba(255,255,255,0.03)' : 'rgba(143,179,255,0.16)';
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = mine ? 'rgba(143,179,255,0.35)' : 'rgba(143,179,255,0.75)';
+    if (mine) ctx.setLineDash([6, 6]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    if (!mine) drawFigure(sp.hero, sp.x, sp.y - 6, tm, sp.x * 0.02);
+  }
+
+  function drawAvatar(a, tm) {
+    ctx.beginPath();
+    ctx.ellipse(a.x, a.y + 18, 18, 7, 0, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(0,0,0,0.4)';
+    ctx.fill();
+    const bob = a.moving ? -Math.abs(Math.sin(tm * 12)) * 4 : 0;
+    drawFigure(a.heroId, a.x, a.y + bob, tm, 0);
+  }
+
+  function drawLobbyFx() {
+    for (const f of lobbyFx) {
+      const k = f.age / 0.3;
+      ctx.beginPath();
+      ctx.arc(f.x, f.y, 14 + 46 * k, 0, Math.PI * 2);
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = 'rgba(255,209,102,' + (0.9 * (1 - k)).toFixed(3) + ')';
+      ctx.stroke();
+    }
+  }
+
+  /** A rounded label in screen pixels, so it stays readable at any zoom. Returns its box. */
+  function pill(text, x, y, o) {
+    ctx.font = (o.bold ? '700 ' : '') + o.size + 'px ' + UI_FONT;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const w = Math.ceil(ctx.measureText(text).width) + 2 * o.padX, h = o.size + 2 * o.padY;
+    const x0 = x - w / 2, y0 = y - h / 2;
+    roundRect(ctx, x0, y0, w, h, Math.min(h / 2, o.radius || h));
+    ctx.fillStyle = o.fill;
+    ctx.fill();
+    ctx.lineWidth = o.lineWidth || 1.5;
+    ctx.strokeStyle = o.stroke;
+    if (o.dash) ctx.setLineDash(o.dash);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = o.color;
+    ctx.fillText(text, x, y + 1);
+    return { x0: x0, y0: y0, x1: x0 + w, y1: y0 + h };
+  }
+
+  function drawSpotLabel(v, sp) {
+    const hot = hoverId === sp.id || (sp.r > 0 && nearMe(sp));
+    let p, box = null;
+    if (sp.kind === 'gate') {
+      p = toScreen(v, sp.x, sp.y - 102);
+      box = pill(t('lobby.gate'), p.x, p.y, {
+        size: 18, bold: true, padX: 18, padY: 8, fill: '#2f56c8',
+        stroke: hot ? '#ffffff' : '#8fb3ff', lineWidth: hot ? 3 : 2, color: '#ffffff',
+      });
+      if (!touchFirst) {
+        const k = toScreen(v, sp.x, sp.y + 74);
+        pill(t('key.enter'), k.x, k.y, {
+          size: 12, padX: 8, padY: 3, radius: 6, fill: 'rgba(10,12,28,0.85)', stroke: 'rgba(255,255,255,0.4)', color: '#aab2d8',
+        });
+      }
+    } else if (sp.kind === 'booth') {
+      p = toScreen(v, sp.x, sp.y + 52);
+      box = pill(t('lobby.vote'), p.x, p.y, {
+        size: 15, bold: true, padX: 12, padY: 6, fill: 'rgba(20,16,44,0.92)',
+        stroke: hot ? '#ffffff' : '#c9a6ff', lineWidth: hot ? 3 : 2, color: '#eef1ff',
+      });
+    } else if (sp.kind === 'sign') {
+      p = toScreen(v, sp.x, sp.y - 6);
+      drawBoard(t('event.name'), t('event.effect'), p.x, p.y);
+    } else if (sp.kind === 'hero') {
+      if (sp.hero === selectedHero) return;
+      p = toScreen(v, sp.x, sp.y + 50);
+      box = pill(t('lobby.swap', { name: t('hero.' + sp.hero + '.name') }), p.x, p.y, {
+        size: 14, bold: true, padX: 10, padY: 5, fill: 'rgba(10,12,28,0.85)',
+        stroke: hot ? '#ffffff' : 'rgba(143,179,255,0.85)', lineWidth: hot ? 3 : 1.5, color: '#eef1ff',
+      });
+    }
+    if (box && sp.tap) labelHits.push({ spot: sp, box: box });
+  }
+
+  /** This week's event as a two-line sign. */
+  function drawBoard(top, main, x, y) {
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = '700 12px ' + UI_FONT;
+    const w1 = ctx.measureText(top).width;
+    ctx.font = '800 16px ' + UI_FONT;
+    const w2 = ctx.measureText(main).width;
+    const w = Math.ceil(Math.max(w1, w2)) + 26, h = 50;
+    roundRect(ctx, x - w / 2, y - h / 2, w, h, 10);
+    ctx.fillStyle = 'rgba(40,33,12,0.95)';
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#ffd166';
+    ctx.stroke();
+    ctx.font = '700 12px ' + UI_FONT;
+    ctx.fillStyle = '#ffd166';
+    ctx.fillText(top, x, y - 10);
+    ctx.font = '800 16px ' + UI_FONT;
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(main, x, y + 11);
+  }
+
+  function drawAvatarLabels(v, a) {
+    const p = toScreen(v, a.x, a.y);
+    const y = p.y + 34 * v.scale + 12; // just under the feet
+    pill(t('hero.' + a.heroId + '.name'), p.x, y, {
+      size: 13, bold: true, padX: 9, padY: 3, fill: 'rgba(10,12,28,0.8)', stroke: 'rgba(255,255,255,0.35)', color: '#ffffff',
+    });
+    if (hintOn) {
+      pill(t(touchFirst ? 'lobby.hintTouch' : 'lobby.hintKeys'), p.x, y + 27, {
+        size: 13, bold: true, padX: 10, padY: 5, fill: 'rgba(255,209,102,0.14)', stroke: '#ffd166', dash: [4, 3], color: '#ffd166',
+      });
+    }
   }
 
   // ------------------------------------------------------------ run lifecycle
@@ -339,6 +676,7 @@
       gameplaySeed: Fair.randomUint32(), viewW: VW, viewH: VH,
     });
     run = null; // this seed is used up; a new one is made for the next run
+    markSeen();
     paused = false;
     acc = 0;
     shownSeq = -1;
@@ -349,9 +687,11 @@
     hudCache = {};
     keys.clear();
     stick = null;
-    hide('titleOv');
-    hide('banner');
-    hide('bossBar');
+    hoverId = null;
+    canvas.style.cursor = '';
+    clearTimeout(chestTimer);
+    ['lobbyUi', 'endOv', 'levelOv', 'chestOv', 'pauseOv', 'banner', 'bossBar'].forEach(hide);
+    closePanels();
     show('hud');
   }
 
@@ -384,6 +724,7 @@
       } else {
         acc = 0;
       }
+      if (!state && lobby) lobbyStep(realDt);
       if (state) drainEvents();
       stepEffects(simDt);
       render(now / 1000);
@@ -498,9 +839,7 @@
     ctx.fillStyle = '#0c0f1d';
     ctx.fillRect(0, 0, VW, VH);
     if (!state) {
-      const camY = -nowSec * 30;
-      ctx.translate(0, -camY);
-      drawFeed(0, camY);
+      if (lobby) renderLobby(nowSec);
       return;
     }
     const p = state.player;
@@ -512,7 +851,7 @@
     }
     const camX = p.x - VW / 2 + sx, camY = p.y - VH / 2 + sy;
     ctx.translate(-camX, -camY);
-    drawFeed(camX, camY);
+    drawFeed(camX, camY, VW, VH);
     const v = { x0: camX - 140, y0: camY - 140, x1: camX + VW + 140, y1: camY + VH + 140 };
     drawGems(v);
     drawChests(nowSec);
@@ -813,13 +1152,7 @@
   function cardLines(card) {
     if (card.kind === 'heal') return [t('item.heal30.desc', { pct: Math.round(Core.HEAL_FALLBACK * 100) })];
     if (card.kind === 'passive') return [t('pdesc.' + card.target, Core.PASSIVES[card.target])];
-    if (card.from === 0) {
-      const lines = [t('intro.' + card.target, { cd: Core.WEAPONS.knife.hitCd })];
-      for (const c of card.changes.slice(0, 3)) {
-        lines.push(t('stat.base', { stat: t('stat.' + card.target + '.' + c.stat), value: fmtStat(c.to) }));
-      }
-      return lines;
-    }
+    if (card.from === 0) return [t('intro.' + card.target)];
     return card.changes.map((c) => t('stat.change', {
       stat: t('stat.' + card.target + '.' + c.stat), from: fmtStat(c.from), to: fmtStat(c.to),
     }));
@@ -835,12 +1168,7 @@
     const ul = el('ul', 'card-desc');
     for (const line of cardLines(card)) ul.append(el('li', null, line));
     b.append(ul);
-    if (card.kind === 'heal') {
-      b.append(el('div', 'card-prob', t('card.noDraw')));
-    } else {
-      b.append(el('div', 'card-prob', t('card.prob', { prob: probText(card.w, card.W) })));
-      b.append(el('div', 'card-draw', t('card.draw', { k: i + 1, n: card.n })));
-    }
+    b.append(el('div', 'card-prob', card.kind === 'heal' ? t('card.noDraw') : t('card.prob', { pct: pctOf(card.w, card.W) })));
     b.addEventListener('click', () => chooseCard(i));
     return b;
   }
@@ -859,7 +1187,6 @@
   function showLevelUp(offer) {
     hide('pauseOv');
     $('levelTitle').textContent = t('lvl.title', { lv: offer.level });
-    $('levelSub').textContent = offer.fallback ? t('lvl.fallbackSub') : t('lvl.sub');
     const box = $('cards');
     box.textContent = '';
     offer.cards.forEach((card, i) => box.append(cardEl(card, i)));
@@ -894,29 +1221,31 @@
 
   let chestTimer = null;
 
-  function fillChestTable(body) {
+  /** compact: icon, prize and chance only (the crate); full: weights too (the open algorithm). */
+  function fillChestTable(body, compact) {
     body.textContent = '';
     const W = Fair.CHEST_TABLE.reduce((s, it) => s + it.w, 0);
     for (const it of Fair.CHEST_TABLE) {
-      const tr = tableRow(['', ICON[it.id] + ' ' + t('chest.' + it.id), String(it.w), probText(it.w, W)]);
+      const name = ICON[it.id] + ' ' + t('chest.' + it.id);
+      const tr = tableRow(compact ? ['', name, pctOf(it.w, W) + '%'] : ['', name, String(it.w), probText(it.w, W)]);
       tr.dataset.id = it.id;
       body.append(tr);
     }
-    body.append(tableRow(['', t('pause.total'), String(W), '100%'], 'total'));
+    if (!compact) body.append(tableRow(['', t('pause.total'), String(W), '100%'], 'total'));
   }
 
   function showChest(offer) {
     hide('pauseOv');
     const body = $('chestBody');
-    fillChestTable(body);
+    fillChestTable(body, true);
     const rows = Array.from(body.querySelectorAll('tr[data-id]'));
     const target = rows.findIndex((r) => r.dataset.id === offer.id);
-    $('chestResult').textContent = t('chest.rolling');
+    $('chestResult').textContent = '';
     $('btnClaim').disabled = true;
     show('chestOv');
     // Looks only: the result was already computed when the crate opened.
     const total = 2 * rows.length + target + 1;
-    let k = 0;
+    let k = reduceMotion ? total - 1 : 0;
     clearTimeout(chestTimer);
     const tick = () => {
       rows.forEach((r) => { r.classList.remove('hot'); r.firstChild.textContent = ''; });
@@ -930,9 +1259,7 @@
         r.classList.remove('hot');
         r.classList.add('won');
         r.firstChild.textContent = t('chest.won');
-        let text = t('chest.result', { prize: t('chest.' + offer.id), prob: probText(offer.w, offer.W), n: offer.n });
-        if (offer.effect === 'legend_heal') text += ' ' + t('chest.legendMaxed');
-        $('chestResult').textContent = text;
+        if (offer.effect === 'legend_heal') $('chestResult').textContent = t('chest.legendMaxed');
         $('btnClaim').disabled = false;
       }
     };
@@ -971,7 +1298,7 @@
       wNew: PW.weapon_new, wUp: PW.weapon_up, wPassive: PW.passive,
       k: Fair.LEVELUP_PICKS, heal: Math.round(Core.HEAL_FALLBACK * 100),
     });
-    fillChestTable($('pauseChestBody'));
+    fillChestTable($('pauseChestBody'), false);
     show('pauseOv');
   }
 
@@ -979,6 +1306,7 @@
 
   let proof = null;   // what was revealed: { commitment, serverSeed (hex), playerSeed, heroId, draws, log }
   let tamper = null;  // { log, entry, step } when the toggle is on
+  let shareText = '';
 
   function outcomeOf(st) {
     return st.endReason === 'boss' ? 'win' : st.endReason === 'surrender' ? 'surrender' : 'lose';
@@ -1019,7 +1347,9 @@
       hero: ICON[st.hero.id] + ' ' + t('hero.' + st.hero.id + '.name'),
       time: fmtTime(st.endTime), kills: fmtNum(st.kills), lv: st.player.level,
     });
-    $('shareText').textContent = buildShareText(st);
+    shareText = buildShareText(st);
+    $('shareText').textContent = shareText;
+    hide('shareText');
     $('shareMsg').textContent = '';
     $('proofMsg').textContent = '';
     proof = {
@@ -1038,9 +1368,10 @@
     tg.checked = false;
     tg.disabled = proof.log.length === 0;
     $('tamperNote').textContent = proof.log.length === 0 ? t('verify.noDraws') : '';
-    setVerifyHint();
     renderDrawList();
+    newRunSeeds(); // the next run's commitment, shown beside Play again before it starts
     show('endOv');
+    runVerify();   // checked at once; the button runs the same check again
   }
 
   function currentLog() {
@@ -1086,12 +1417,6 @@
     }
   }
 
-  function setVerifyHint() {
-    const box = $('verifyResult');
-    box.className = 'verify-result';
-    box.textContent = t('verify.hint');
-  }
-
   function errorText(fe) {
     const q = {
       entry: fe.entry != null ? fe.entry + 1 : '',
@@ -1102,7 +1427,13 @@
       q.expected = short(fe.expected);
       q.actual = short(fe.actual);
     }
+    // Draw numbers count from 0 inside the check; players read "draw 1" for the first.
+    if (fe.reason === 'draw-number') {
+      q.expected = fe.expected + 1;
+      q.actual = typeof fe.actual === 'number' ? fe.actual + 1 : String(fe.actual);
+    }
     if (fe.reason === 'pick') {
+      q.n = fe.n + 1;
       q.expected = itemName(fe.expectedLabel);
       q.actual = fe.actualLabel ? itemName(fe.actualLabel) : String(fe.actual);
     }
@@ -1111,22 +1442,20 @@
 
   function runVerify() {
     if (!proof) return;
-    const t0 = performance.now();
     // The whole-run check: seed against the commitment shown before the run, every
     // draw, the draw total, and a replay of every level-up pool from the hero's start.
     const res = Core.verifyRun({
       commitment: proof.commitment, serverSeed: proof.serverSeed, playerSeed: proof.playerSeed,
       heroId: proof.heroId, draws: proof.draws, log: currentLog(),
     });
-    const ms = performance.now() - t0;
     const box = $('verifyResult');
     box.textContent = '';
     if (res.ok) {
       box.className = 'verify-result pass';
-      box.append(el('div', 'big', t('verify.ok', { n: res.checked })), el('div', null, t('verify.okDetail', { ms: ms.toFixed(1) })));
+      box.append(el('div', 'big', t('verify.ok', { n: res.checked })));
     } else {
       box.className = 'verify-result fail';
-      box.append(el('div', 'big', t('verify.fail', { msg: errorText(res.firstError) })), el('div', null, t('verify.failDetail', { n: res.checked })));
+      box.append(el('div', 'big', t('verify.fail', { msg: errorText(res.firstError) })));
     }
   }
 
@@ -1160,21 +1489,28 @@
   window.addEventListener('keydown', (e) => {
     const tag = e.target && e.target.tagName;
     const typing = tag === 'INPUT' || tag === 'TEXTAREA';
-    if (!typing && MOVE_CODES.has(e.code)) {
-      keys.add(e.code);
-      if (state && state.phase === 'play') e.preventDefault();
-    }
-    if (visible('titleOv')) {
-      if (e.key === 'Enter' && tag !== 'BUTTON') {
+    if (panelOpen()) {
+      if (e.code === 'Escape' || (e.key === 'Enter' && typing)) {
         e.preventDefault();
-        startRun();
-      } else if (!typing) {
-        const m = /^(?:Digit|Numpad)([1-9])$/.exec(e.code);
-        if (m && Core.HEROES[+m[1] - 1]) selectHero(Core.HEROES[+m[1] - 1].id);
+        closePanels();
       }
       return;
     }
-    if (!state) return;
+    if (!typing && MOVE_CODES.has(e.code)) {
+      keys.add(e.code);
+      if (!state || state.phase === 'play') e.preventDefault();
+    }
+    if (!state) {
+      if (!lobby || typing) return;
+      if (e.key === 'Enter' && tag !== 'BUTTON') {
+        e.preventDefault();
+        startRun();
+        return;
+      }
+      const m = /^(?:Digit|Numpad)([1-9])$/.exec(e.code);
+      if (m && Core.HEROES[+m[1] - 1]) selectHero(Core.HEROES[+m[1] - 1].id);
+      return;
+    }
     if (state.phase === 'play') {
       if (e.code === 'Escape' || e.code === 'KeyP') {
         e.preventDefault();
@@ -1194,20 +1530,38 @@
     }
   });
   window.addEventListener('keyup', (e) => keys.delete(e.code));
+
+  function canSteer() {
+    return state ? state.phase === 'play' && !paused : !!lobby && !panelOpen();
+  }
   canvas.addEventListener('pointerdown', (e) => {
-    if (!state || state.phase !== 'play' || paused || stick) return;
+    if (!canSteer() || stick) return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
-    stick = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY };
+    stick = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, far: false };
     try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* capture is optional */ }
     e.preventDefault();
   });
   canvas.addEventListener('pointermove', (e) => {
-    if (!stick || e.pointerId !== stick.id) return;
-    stick.x = e.clientX;
-    stick.y = e.clientY;
-    e.preventDefault();
+    if (stick && e.pointerId === stick.id) {
+      stick.x = e.clientX;
+      stick.y = e.clientY;
+      if (Math.hypot(stick.x - stick.x0, stick.y - stick.y0) > 10) stick.far = true;
+      e.preventDefault();
+      return;
+    }
+    if (!state && lobby && e.pointerType === 'mouse') {
+      const s = lobbySpotAtScreen(e.clientX, e.clientY);
+      hoverId = actionable(s) ? s.id : null;
+      canvas.style.cursor = hoverId ? 'pointer' : '';
+    }
   });
-  const endStick = (e) => { if (stick && e.pointerId === stick.id) stick = null; };
+  // In the plaza a press that barely moved is a tap on whatever is under it.
+  const endStick = (e) => {
+    if (!stick || e.pointerId !== stick.id) return;
+    const tap = !stick.far && e.type === 'pointerup';
+    stick = null;
+    if (tap && !state && lobby && !panelOpen()) actOn(lobbySpotAtScreen(e.clientX, e.clientY));
+  };
   canvas.addEventListener('pointerup', endStick);
   canvas.addEventListener('pointercancel', endStick);
   window.addEventListener('blur', () => {
@@ -1218,10 +1572,17 @@
   document.addEventListener('visibilitychange', () => {
     if (document.hidden && state && state.phase === 'play' && !paused) setPaused(true);
   });
-  window.addEventListener('resize', resize);
+  window.addEventListener('resize', () => {
+    resize();
+    // Resizing clears the canvas: draw again at once instead of waiting for the next frame.
+    try { render(lastNow / 1000); } catch (err) { console.error(err); }
+  });
 
   document.querySelectorAll('#langSwitch button').forEach((b) => b.addEventListener('click', () => setLang(b.dataset.lang)));
-  $('btnStart').addEventListener('click', startRun);
+  document.querySelectorAll('.fair-chip').forEach((b) => b.addEventListener('click', () => openPanel('fairOv')));
+  PANELS.forEach((id) => $(id).addEventListener('click', (e) => { if (e.target === e.currentTarget) closePanels(); }));
+  $('btnFairClose').addEventListener('click', closePanels);
+  $('btnVoteClose').addEventListener('click', closePanels);
   $('btnReroll').addEventListener('click', () => {
     $('playerSeed').value = randomSeedWord();
     seedEdited = false;
@@ -1237,10 +1598,12 @@
     Core.surrender(state);
     syncPhase();
   });
-  $('btnAgain').addEventListener('click', showTitle);
+  $('btnAgain').addEventListener('click', startRun);
+  $('btnLobby').addEventListener('click', showLobby);
   $('btnShare').addEventListener('click', async () => {
-    const ok = await copyText($('shareText').textContent);
+    const ok = await copyText(shareText);
     $('shareMsg').textContent = ok ? t('share.copied') : t('share.copyFail');
+    if (!ok) show('shareText'); // let the player select it by hand
   });
   $('btnVerify').addEventListener('click', runVerify);
   $('tamperToggle').addEventListener('change', (e) => {
@@ -1251,7 +1614,7 @@
       $('tamperNote').textContent = t('verify.noDraws');
       return;
     }
-    $('tamperNote').textContent = tamper ? t('verify.tamperNote') : '';
+    $('tamperNote').textContent = '';
     renderDrawList();
     runVerify();
   });
@@ -1264,14 +1627,14 @@
       publicWeights: Fair.PUBLIC_WEIGHTS, log: proof.log,
     }, null, 2);
     const ok = await copyText(data);
-    $('proofMsg').textContent = ok ? t('verify.copied') : t('share.copyFail');
+    $('proofMsg').textContent = ok ? t('share.copied') : t('share.copyFail');
   });
 
   // ------------------------------------------------------------ boot
 
   resize();
   applyLang();
-  showTitle();
+  showLobby();
   requestAnimationFrame((now) => {
     lastNow = now;
     requestAnimationFrame(frame);
@@ -1280,6 +1643,11 @@
   // Test hook for the local harness only. On the published page it would hand the
   // console the unrevealed server seed in the middle of a run.
   if (location.protocol === 'file:') {
-    window.__game = { get state() { return state; }, Core: Core, Fair: Fair };
+    window.__game = {
+      get state() { return state; },
+      get lobby() { return lobby; },
+      screenOf: (x, y) => (lobby && !state ? toScreen(lobbyView(), x, y) : null), // plaza world point to CSS pixels
+      Core: Core, Fair: Fair, Lobby: Lobby,
+    };
   }
 })();

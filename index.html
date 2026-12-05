@@ -10,6 +10,15 @@
 <body>
 <canvas id="game"></canvas>
 
+<!-- Lobby: the plaza is drawn on the canvas; these two sit in its top corners -->
+<div id="lobbyUi" class="lobby-ui hidden">
+  <button type="button" id="fairChip" class="fair-chip"></button>
+  <div class="lang-switch" id="langSwitch">
+    <button type="button" data-lang="zh" data-i18n="lang.zh"></button>
+    <button type="button" data-lang="en" data-i18n="lang.en"></button>
+  </div>
+</div>
+
 <!-- HUD -->
 <div id="hud" class="hud hidden">
   <div class="hud-left">
@@ -20,74 +29,27 @@
   <div class="hud-center">
     <div class="timer" id="timer">0:00</div>
     <div class="kills" id="kills"></div>
-    <div class="event-line" data-i18n="hud.event"></div>
   </div>
   <div class="hud-right">
     <button type="button" id="btnPause" class="pause-btn" data-i18n="hud.pause"></button>
-    <div class="hint" data-i18n="hud.pauseHint"></div>
   </div>
   <div class="boss-bar hidden" id="bossBar"><div class="fill" id="bossFill"></div><span class="bar-text" id="bossText"></span></div>
   <div class="banner hidden" id="banner"></div>
 </div>
 
-<!-- Title -->
-<section id="titleOv" class="overlay">
-  <div class="panel title-panel">
-    <div class="lang-switch" id="langSwitch">
-      <button type="button" data-lang="zh" data-i18n="lang.zh"></button>
-      <button type="button" data-lang="en" data-i18n="lang.en"></button>
-    </div>
-    <h1 class="game-title"><span data-i18n="game.name"></span><small data-i18n="game.working"></small></h1>
-    <p class="story" data-i18n="story"></p>
-    <div class="title-grid">
-      <div class="col">
-        <h3 data-i18n="title.pickHero"></h3>
-        <div id="heroList" class="hero-list"></div>
-        <button type="button" id="btnStart" class="primary big" data-i18n="title.start"></button>
-        <p class="note" id="controlsText"></p>
-      </div>
-      <div class="col">
-        <div class="box">
-          <h3 data-i18n="fair.title"></h3>
-          <div class="label" data-i18n="fair.commitLabel"></div>
-          <code id="commitCode" class="hash"></code>
-          <div class="label" data-i18n="fair.seedLabel"></div>
-          <div class="seed-row">
-            <input id="playerSeed" maxlength="32" autocomplete="off" spellcheck="false">
-            <button type="button" id="btnReroll" data-i18n="fair.reroll"></button>
-          </div>
-          <p class="note" data-i18n="fair.note"></p>
-          <p class="note" data-i18n="fair.demo"></p>
-        </div>
-        <div class="box">
-          <h3 data-i18n="event.title"></h3>
-          <p class="event-text" data-i18n="event.text"></p>
-          <p class="note" data-i18n="event.note"></p>
-        </div>
-        <div class="box">
-          <h3 data-i18n="vote.title"></h3>
-          <div id="voteList" class="vote-list"></div>
-          <p class="note" data-i18n="vote.note"></p>
-        </div>
-      </div>
-    </div>
-  </div>
-</section>
-
 <!-- Level-up -->
 <section id="levelOv" class="overlay hidden">
   <div class="panel level-panel">
     <h2 id="levelTitle"></h2>
-    <p class="sub" id="levelSub"></p>
     <div id="cards" class="cards"></div>
-    <details id="levelPoolDetails" class="pool-details">
-      <summary data-i18n="lvl.poolToggle"></summary>
+    <details id="levelPoolDetails" class="fold">
+      <summary data-i18n="odds.toggle"></summary>
       <table class="odds">
         <thead><tr><th data-i18n="pause.col.option"></th><th data-i18n="pause.col.category"></th><th data-i18n="pause.col.weight"></th><th data-i18n="pause.col.first"></th></tr></thead>
         <tbody id="levelPoolBody"></tbody>
       </table>
+      <p class="note" data-i18n="lvl.note"></p>
     </details>
-    <p class="note" data-i18n="lvl.note"></p>
   </div>
 </section>
 
@@ -95,38 +57,41 @@
 <section id="chestOv" class="overlay hidden">
   <div class="panel chest-panel">
     <h2 data-i18n="chest.title"></h2>
-    <p class="sub" data-i18n="chest.sub"></p>
-    <table class="odds chest-table">
-      <thead><tr><th></th><th data-i18n="chest.col.prize"></th><th data-i18n="chest.col.weight"></th><th data-i18n="chest.col.chance"></th></tr></thead>
-      <tbody id="chestBody"></tbody>
-    </table>
-    <p class="note" data-i18n="chest.legendNote"></p>
-    <div id="chestResult" class="chest-result"></div>
-    <button type="button" id="btnClaim" class="primary" data-i18n="chest.claim" disabled></button>
+    <table class="odds chest-table compact"><tbody id="chestBody"></tbody></table>
+    <p id="chestResult" class="chest-result"></p>
+    <div class="actions">
+      <button type="button" id="btnClaim" class="primary big" disabled><span data-i18n="chest.claim"></span> <kbd class="key" data-i18n="key.enter"></kbd></button>
+    </div>
+    <details class="fold">
+      <summary data-i18n="chest.rules"></summary>
+      <p class="note" data-i18n="chest.legendNote"></p>
+    </details>
   </div>
 </section>
 
-<!-- Pause: the open algorithm -->
+<!-- Pause; the open algorithm is one fold away -->
 <section id="pauseOv" class="overlay hidden">
   <div class="panel pause-panel">
     <h2 data-i18n="pause.title"></h2>
-    <h3 class="algo-title" data-i18n="pause.algoTitle"></h3>
-    <h4 data-i18n="pause.poolTitle"></h4>
-    <table class="odds">
-      <thead><tr><th data-i18n="pause.col.option"></th><th data-i18n="pause.col.category"></th><th data-i18n="pause.col.weight"></th><th data-i18n="pause.col.first"></th></tr></thead>
-      <tbody id="poolBody"></tbody>
-    </table>
-    <p class="note" id="poolRules"></p>
-    <h4 data-i18n="pause.chestTitle"></h4>
-    <table class="odds chest-table">
-      <thead><tr><th></th><th data-i18n="chest.col.prize"></th><th data-i18n="chest.col.weight"></th><th data-i18n="chest.col.chance"></th></tr></thead>
-      <tbody id="pauseChestBody"></tbody>
-    </table>
-    <p class="note" data-i18n="chest.legendNote"></p>
     <div class="actions">
-      <button type="button" id="btnResume" class="primary" data-i18n="pause.resume"></button>
+      <button type="button" id="btnResume" class="primary big"><span data-i18n="pause.resume"></span> <kbd class="key" data-i18n="key.esc"></kbd></button>
       <button type="button" id="btnGiveUp" data-i18n="pause.giveUp"></button>
     </div>
+    <details id="oddsDetails" class="fold">
+      <summary data-i18n="odds.toggle"></summary>
+      <h4 data-i18n="pause.poolTitle"></h4>
+      <table class="odds">
+        <thead><tr><th data-i18n="pause.col.option"></th><th data-i18n="pause.col.category"></th><th data-i18n="pause.col.weight"></th><th data-i18n="pause.col.first"></th></tr></thead>
+        <tbody id="poolBody"></tbody>
+      </table>
+      <p class="note" id="poolRules"></p>
+      <h4 data-i18n="pause.chestTitle"></h4>
+      <table class="odds chest-table">
+        <thead><tr><th></th><th data-i18n="chest.col.prize"></th><th data-i18n="chest.col.weight"></th><th data-i18n="chest.col.chance"></th></tr></thead>
+        <tbody id="pauseChestBody"></tbody>
+      </table>
+      <p class="note" data-i18n="chest.legendNote"></p>
+    </details>
   </div>
 </section>
 
@@ -134,38 +99,74 @@
 <section id="endOv" class="overlay hidden">
   <div class="panel end-panel">
     <h2 id="endTitle" class="end-title"></h2>
-    <p class="sub" id="endStats"></p>
-    <div class="end-grid">
-      <div class="col">
-        <h3 data-i18n="share.title"></h3>
-        <pre id="shareText" class="share-card"></pre>
-        <div class="actions">
-          <button type="button" id="btnShare" data-i18n="share.copy"></button>
-          <span id="shareMsg" class="msg"></span>
-        </div>
-        <div class="actions">
-          <button type="button" id="btnAgain" class="primary big" data-i18n="end.again"></button>
-        </div>
+    <p class="end-stats" id="endStats"></p>
+    <div class="actions">
+      <button type="button" id="btnAgain" class="primary big" data-i18n="end.again"></button>
+      <button type="button" id="fairChipEnd" class="fair-chip"></button>
+    </div>
+    <div class="actions">
+      <button type="button" id="btnLobby" data-i18n="end.lobby"></button>
+      <button type="button" id="btnShare" data-i18n="share.copy"></button>
+      <span id="shareMsg" class="msg"></span>
+    </div>
+    <pre id="shareText" class="share-card hidden"></pre>
+    <div class="verify-box">
+      <h3 data-i18n="verify.title"></h3>
+      <div id="verifyResult" class="verify-result"></div>
+      <div class="actions">
+        <button type="button" id="btnVerify" data-i18n="verify.recompute"></button>
+        <label class="toggle"><input type="checkbox" id="tamperToggle"> <span data-i18n="verify.tamper"></span></label>
       </div>
-      <div class="col">
-        <h3 data-i18n="verify.title"></h3>
+      <p class="note" id="tamperNote"></p>
+      <details id="verifyDetails" class="fold">
+        <summary data-i18n="verify.details"></summary>
         <dl class="seeds">
           <dt data-i18n="verify.commit"></dt><dd><code id="vC" class="hash"></code></dd>
           <dt data-i18n="verify.seed"></dt><dd><code id="vS" class="hash"></code></dd>
           <dt data-i18n="verify.player"></dt><dd><code id="vP" class="hash"></code></dd>
         </dl>
-        <div class="actions">
-          <button type="button" id="btnVerify" class="primary" data-i18n="verify.recompute"></button>
-          <label class="toggle"><input type="checkbox" id="tamperToggle"> <span data-i18n="verify.tamper"></span></label>
-          <button type="button" id="btnProof" data-i18n="verify.copyProof"></button>
-        </div>
-        <div id="verifyResult" class="verify-result"></div>
-        <p class="note" id="tamperNote"></p>
-        <span id="proofMsg" class="msg"></span>
         <ol id="drawList" class="draw-list"></ol>
-        <p class="note" data-i18n="verify.how"></p>
-        <p class="note" data-i18n="fair.demo"></p>
-      </div>
+        <div class="actions">
+          <button type="button" id="btnProof" data-i18n="verify.copyProof"></button>
+          <span id="proofMsg" class="msg"></span>
+        </div>
+        <p class="note" data-i18n="info.verify"></p>
+        <p class="note" data-i18n="info.demo"></p>
+      </details>
+    </div>
+  </div>
+</section>
+
+<!-- The next run's commitment, opened from a 🔒 chip -->
+<section id="fairOv" class="overlay hidden">
+  <div class="panel small-panel">
+    <h2 data-i18n="fair.title"></h2>
+    <div class="label" data-i18n="fair.commitLabel"></div>
+    <code id="commitCode" class="hash"></code>
+    <div class="label" data-i18n="fair.seedLabel"></div>
+    <div class="seed-row">
+      <input id="playerSeed" maxlength="32" autocomplete="off" spellcheck="false">
+      <button type="button" id="btnReroll" data-i18n="fair.reroll"></button>
+    </div>
+    <p class="note" data-i18n="info.fair"></p>
+    <p class="note" data-i18n="info.demo"></p>
+    <div class="actions">
+      <button type="button" id="btnFairClose" class="primary" data-i18n="panel.close"></button>
+    </div>
+  </div>
+</section>
+
+<!-- Vote booth -->
+<section id="voteOv" class="overlay hidden">
+  <div class="panel small-panel">
+    <h2 data-i18n="vote.title"></h2>
+    <div id="voteList" class="vote-list"></div>
+    <details class="fold">
+      <summary data-i18n="vote.more"></summary>
+      <p class="note" data-i18n="info.vote"></p>
+    </details>
+    <div class="actions">
+      <button type="button" id="btnVoteClose" data-i18n="panel.close"></button>
     </div>
   </div>
 </section>
@@ -173,6 +174,7 @@
 <script src="fair.js"></script>
 <script src="i18n.js"></script>
 <script src="game-core.js"></script>
+<script src="lobby.js"></script>
 <script src="game.js"></script>
 </body>
 </html>
