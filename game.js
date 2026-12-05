@@ -100,6 +100,7 @@
     document.documentElement.lang = lang === 'zh' ? 'zh-Hant-TW' : 'en';
     document.title = t('doc.title');
     document.querySelectorAll('[data-i18n]').forEach((node) => { node.textContent = t(node.dataset.i18n); });
+    if (PICS.has('gear')) $('gearMenu').firstElementChild.replaceChildren(pic('gear', 'gear', t('gear.icon'))); // ⚙️ drawn, its text the alt
     document.querySelectorAll('[data-i18n-label]').forEach((node) => {
       const s = t(node.dataset.i18nLabel);
       node.setAttribute('aria-label', s);
@@ -123,9 +124,10 @@
   // ------------------------------------------------------------ art
   // Every picture comes from this one table, by a fixed code: jobs, attacks, boosts, crate
   // prizes, monsters, pickups, the plaza, dawn, the skill slots and the level-up card marks.
-  // world: drawn in code by world-art.js (people, monsters, pickups, the harbor); their emoji
-  // stay only as the text form for buttons, banners and the HUD. The rest are emoji or shapes
-  // until they are drawn too; new art replaces an entry here and nothing else.
+  // world: drawn in code by world-art.js (people, monsters, pickups, the harbor). On the page,
+  // world-art.js also draws every code it has a small picture for (pic below); the emoji and
+  // glyphs stay as the text form, for copied text and the pictures' alt, and the card marks are
+  // shapes. New art replaces an entry here and nothing else.
   const World = window.WorldArt || null;
   const ART = {
     pioneer: { emoji: '🛡️', world: true }, lookout: { emoji: '🏹', world: true },
@@ -143,16 +145,66 @@
     // and what an upgrade changes by picture: damage, size, seconds between attacks, healing.
     'cat.weapon_new': { glyph: '✚' }, 'cat.weapon_up': { glyph: '▲' }, 'cat.passive': { glyph: '●' }, 'cat.fallback': { glyph: '♥' },
     'stat.dmg': { emoji: '⚔️' }, 'stat.arc': { glyph: '⭕' }, 'stat.blast': { glyph: '⭕' }, 'stat.radius': { glyph: '⭕' },
-    'stat.cd': { emoji: '⏱' }, 'stat.heal': { glyph: '♥' },
+    'stat.cd': { emoji: '⏱' }, 'stat.heal': { glyph: '♥' }, 'stat.pierce': { glyph: '↣' },
   };
   /** The text form of a code's picture, for buttons, tables and the HUD. */
   function icon(code) {
     const a = ART[code];
     return (a && (a.emoji || a.glyph)) || '';
   }
-  /** A skill slot's picture: the job's own one when it has one, else the shared one. */
+  /** A skill slot's picture code: the job's own one when it has one, else the shared one. */
+  function slotCode(job, slot) {
+    return ART['slot.' + job + '.' + slot] ? 'slot.' + job + '.' + slot : 'slot.' + slot;
+  }
+  /** A skill slot's text form, for copied text. */
   function slotIcon(job, slot) {
-    return icon('slot.' + job + '.' + slot) || icon('slot.' + slot);
+    return icon(slotCode(job, slot));
+  }
+
+  // Small pictures on the page: world-art.js draws a code as a sticker the size of the text beside
+  // it (every attack, boost, prize, skill slot, card number and job, the monsters, the crate and
+  // the glimmer). A string carries a picture as a mark (picMark), so a dictionary line can place
+  // it, and setRich turns the marks into pictures. Copied text keeps the text form (icon).
+  const PICS = new Set(World && World.iconURL ? World.ICONS.concat(World.MONSTERS, ['crate', 'light']) : []);
+  const PIC_MARK = /\uE000([^\uE001]*)\uE001/;
+  function picMark(code) {
+    return PICS.has(code) ? '\uE000' + code + '\uE001' : icon(code);
+  }
+  // A picture's CSS size where it sits, about the text beside it: [wide, up to 760 px, up to 600 px].
+  const PIC_PX = {
+    slot: [17, 17, 14], card: [46, 40, 40], line: [18, 18, 18], title: [44, 44, 40], bar: [20, 20, 17], boss: [40, 40, 36],
+    banner: [28, 28, 19], table: [18, 18, 18], end: [20, 20, 20], why: [17, 17, 17], hero: [24, 24, 21],
+    node: [18, 18, 18], need: [14, 14, 14], detail: [22, 22, 22], block: [15, 15, 15], msg: [17, 17, 17],
+    job: [22, 22, 20], slots: [16, 16, 16], gear: [18, 18, 18],
+  };
+  const NARROW = matchMedia('(max-width: 600px)'), MID = matchMedia('(max-width: 760px)');
+  function picPx(where) {
+    const s = PIC_PX[where] || PIC_PX.line;
+    return NARROW.matches ? s[2] : MID.matches ? s[1] : s[0];
+  }
+  /** A code's small picture where it sits: an img with its text form as alt, or that text where there is no picture. */
+  function pic(code, where, alt) {
+    const px = picPx(where), url = PICS.has(code) ? World.iconURL(code, px) : '';
+    const text = alt == null ? icon(code) : alt;
+    if (!url) return document.createTextNode(text);
+    const img = new Image(px, px);
+    img.className = 'pic';
+    img.alt = text;
+    img.draggable = false;
+    img.src = url;
+    return img;
+  }
+  /** Put text into a node, each picture mark as its picture. */
+  function setRich(node, text, where) {
+    node.textContent = '';
+    String(text).split(PIC_MARK).forEach((s, i) => {
+      if (i % 2) node.append(pic(s, where));
+      else if (s) node.append(s);
+    });
+    return node;
+  }
+  function richEl(tag, cls, text, where) {
+    return setRich(el(tag, cls), text, where);
   }
   /**
    * Draw a code's picture at (x, y) in the current transform. A world picture stands there (the
@@ -223,7 +275,7 @@
     spriteCache.clear();
     if (World) World.reset(); // drawn again at the new size when next needed
     setSprRes(dpr);
-    warmed = false;
+    warmed = warmedPics = false;
     if (state) { state.view.w = VW; state.view.h = VH; }
     if (lobby) Lobby.refit(lobby, VW, VH);
   }
@@ -339,6 +391,7 @@
   let pose = null;                 // how your job moves in a run (jobPose)
   let avatarFace = 1;              // which way you face in the plaza: right 1, left -1
   let warmed = false;              // the run's pictures, drawn ahead while you stand in the plaza
+  let warmedPics = false;          // and the page's small pictures, after them
   const lightSeen = new WeakMap(); // glimmer: { ph, born } for its own shimmer and how it pops in
   const mobFace = new WeakMap();   // monster: the side it faces, kept until it clearly turns
 
@@ -402,7 +455,7 @@
     hideScreens();
     if (warmFor !== c.id) {
       warmFor = c.id;
-      warmed = false;
+      warmed = warmedPics = false;
     }
     lobby = Lobby.createLobby(c.job, VW, VH);
     show('lobbyUi');
@@ -503,15 +556,19 @@
   function drawPlaza(pl, tm) {
     const ship = pl.spots.find((sp) => sp.kind === 'ship');
     const shore = ship ? ship.y + 34 : pl.y0 + pl.h * 0.2;
-    ctx.fillStyle = '#232233';
-    ctx.fillRect(pl.x0, shore, pl.w, pl.y1 - shore);
-    ctx.strokeStyle = 'rgba(0,0,0,0.28)';
-    ctx.lineWidth = 2;
-    const P = 34;
-    for (let y = shore + P, row = 0; y < pl.y1; y += P, row++) {
-      ctx.beginPath(); ctx.moveTo(pl.x0, y); ctx.lineTo(pl.x1, y); ctx.stroke();
-      for (let x = pl.x0 + ((row * 97) % 170); x < pl.x1; x += 170) {
-        ctx.beginPath(); ctx.moveTo(x, y - P); ctx.lineTo(x, y); ctx.stroke();
+    if (World) {
+      World.quay(ctx, pl.x0, shore, pl.w, pl.y1 - shore); // the quay's old planks, drawn once and laid like tiles
+    } else {
+      ctx.fillStyle = '#232233';
+      ctx.fillRect(pl.x0, shore, pl.w, pl.y1 - shore);
+      ctx.strokeStyle = 'rgba(0,0,0,0.28)';
+      ctx.lineWidth = 2;
+      const P = 34;
+      for (let y = shore + P, row = 0; y < pl.y1; y += P, row++) {
+        ctx.beginPath(); ctx.moveTo(pl.x0, y); ctx.lineTo(pl.x1, y); ctx.stroke();
+        for (let x = pl.x0 + ((row * 97) % 170); x < pl.x1; x += 170) {
+          ctx.beginPath(); ctx.moveTo(x, y - P); ctx.lineTo(x, y); ctx.stroke();
+        }
       }
     }
     ctx.fillStyle = '#10203d';
@@ -527,8 +584,8 @@
       }
       ctx.stroke();
     }
-    ctx.fillStyle = '#4a3a28';
-    ctx.fillRect(pl.x0, shore - 4, pl.w, 8);
+    if (World) World.quayEdge(ctx, pl.x0, pl.x1, shore); // the beam along the water
+    else { ctx.fillStyle = '#4a3a28'; ctx.fillRect(pl.x0, shore - 4, pl.w, 8); }
     const fog = ctx.createRadialGradient(0, shore * 0.3, Math.min(pl.w, pl.h) * 0.35, 0, shore * 0.3, Math.max(pl.w, pl.h) * 0.75);
     fog.addColorStop(0, 'rgba(200,210,230,0)');
     fog.addColorStop(1, 'rgba(200,210,230,0.12)');
@@ -540,13 +597,27 @@
   // smaller than at sea. Missing ones are drawn at their own size.
   const PLAZA_SIZE = { ship: 64, board: 110 };
 
-  /** While you stand in the plaza, draw the next run's pictures ahead, a few ms a frame. */
+  /** While you stand in the plaza, draw the next run's pictures ahead, a few ms a frame: the world's, then the page's. */
   function warmRun() {
-    if (!World || warmed === true) return;
-    World.setRes(dpr); // a run draws at the screen's own resolution
-    const c = curChar();
-    const codes = warmed ? null : [curJob()].concat(World.MONSTERS, ['light', 'crate']);
-    warmed = World.warm(codes, 4, { look: c ? c.look : null }) ? true : 'busy';
+    if (!World) return;
+    if (warmed !== true) {
+      World.setRes(dpr); // a run draws at the screen's own resolution
+      const c = curChar();
+      const codes = warmed ? null : [curJob()].concat(World.MONSTERS, ['light', 'crate']);
+      warmed = World.warm(codes, 4, { look: c ? c.look : null }) ? true : 'busy';
+    } else if (warmedPics !== true) {
+      warmedPics = World.warmIcons(warmedPics ? null : runPics(), 3) ? true : 'busy';
+    }
+  }
+  /** The page's small pictures a run can show, at their sizes on this screen. */
+  function runPics() {
+    const at = (codes, where) => codes.map((c) => [c, picPx(where)]);
+    const items = Core.WEAPON_IDS.concat(Core.PASSIVE_IDS), bosses = [Core.ELITE, Core.BOSS_TYPE];
+    return [].concat(at(items, 'slot'), at(items.concat(['heal30']), 'card'), at(Core.WEAPON_IDS, 'line'),
+      at(Object.keys(ART).filter((k) => k.startsWith('stat.')), 'line'), at(['light'], 'bar'), at(bosses, 'boss'),
+      at(bosses.concat(['crate', 'dawn']), 'banner'), at(['light', 'crate'], 'title'),
+      at(items.concat(Fair.CHEST_TABLE.map((c) => c.id)), 'table'), at([curJob()], 'end'), at([Core.BOSS_TYPE], 'why'))
+      .filter((q) => PICS.has(q[0]));
   }
 
   /** The ship at the quay: walk aboard to set sail. */
@@ -614,19 +685,21 @@
       }
     } else if (sp.kind === 'board') {
       p = toScreen(v, sp.x, sp.y - 6);
-      note(drawNotice(t('board.effect', { icon: icon('light'), pct: Math.round(Core.EVENT.bonus * 100) }), p.x, p.y, ui), sp.id);
+      note(drawNotice(t('board.effect', { icon: picMark('light'), pct: Math.round(Core.EVENT.bonus * 100) }), p.x, p.y, ui), sp.id);
     }
     note(box, sp.id);
     if (box && sp.tap) labelHits.push({ spot: sp, box: box });
   }
 
-  /** This week's guild notice, pinned to the board. Returns its box. */
+  /** This week's guild notice, pinned to the board, its picture marks drawn as pictures. Returns its box. */
   function drawNotice(text, x, y, ui) {
-    const f = Math.round(16 * ui);
-    ctx.textAlign = 'center';
+    const f = Math.round(16 * ui), ps = Math.round(20 * ui);
+    ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     ctx.font = '800 ' + f + 'px ' + UI_FONT;
-    const w = Math.ceil(ctx.measureText(text).width + 24 * ui), h = Math.round(34 * ui);
+    const parts = String(text).split(PIC_MARK).map((s, i) => ({ s: s, pic: i % 2 === 1, w: i % 2 ? ps * 1.3 : ctx.measureText(s).width }));
+    const tw = parts.reduce((a, q) => a + q.w, 0);
+    const w = Math.ceil(tw + 24 * ui), h = Math.round(34 * ui);
     ctx.fillStyle = '#efe3c4';
     ctx.fillRect(x - w / 2, y - h / 2, w, h);
     ctx.lineWidth = 2;
@@ -637,7 +710,20 @@
     ctx.fillStyle = '#8a6d3b';
     ctx.fill();
     ctx.fillStyle = '#2b2112';
-    ctx.fillText(text, x, y + 1);
+    let at = x - tw / 2;
+    for (const q of parts) {
+      if (q.pic) {
+        // a glimmer is light: it sits on a patch of night, as it does on the sand, or the paper swallows it
+        ctx.beginPath();
+        ctx.arc(at + q.w / 2, y, ps * 0.62, 0, Math.PI * 2);
+        ctx.fillStyle = '#262b40';
+        ctx.fill();
+        World.icon(ctx, q.s, at + q.w / 2, y, ps);
+        ctx.fillStyle = '#2b2112';
+      } else if (q.s) ctx.fillText(q.s, at, y + 1);
+      at += q.w;
+    }
+    ctx.textAlign = 'center';
     return { x0: x - w / 2, y0: y - h / 2, x1: x + w / 2, y1: y + h / 2 };
   }
 
@@ -1067,7 +1153,7 @@
 
   function showBanner(text) {
     const b = $('banner');
-    b.textContent = text;
+    setRich(b, text, 'banner');
     b.classList.remove('hidden');
     bannerT = 2.6;
   }
@@ -1098,8 +1184,8 @@
         case 'bomb': bombT = 0.45; shakeT = 0.35; break;
         // What it is and what beating it gives, in pictures: the crate, or dawn. A ring of
         // monsters needs no banner: you see it close in.
-        case 'elite': showBanner(t('banner.big', { icon: icon(Core.ELITE), name: t('enemy.' + Core.ELITE), prize: icon('crate') })); break;
-        case 'boss': showBanner(t('banner.big', { icon: icon(Core.BOSS_TYPE), name: t('enemy.' + Core.BOSS_TYPE), prize: icon('dawn') })); break;
+        case 'elite': showBanner(t('banner.big', { icon: picMark(Core.ELITE), name: t('enemy.' + Core.ELITE), prize: picMark('crate') })); break;
+        case 'boss': showBanner(t('banner.big', { icon: picMark(Core.BOSS_TYPE), name: t('enemy.' + Core.BOSS_TYPE), prize: picMark('dawn') })); break;
         default: break;
       }
     }
@@ -1316,6 +1402,7 @@
   function drawShots(v) {
     for (const s of state.shots) {
       if (s.x < v.x0 || s.x > v.x1 || s.y < v.y0 || s.y > v.y1) continue;
+      if (World) { World.fx.shot(ctx, s.x, s.y, Math.atan2(s.vy, s.vx), s.r); continue; } // a drop of the boss's ink
       ctx.beginPath();
       ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
       ctx.fillStyle = '#c77dff';
@@ -1486,6 +1573,14 @@
       $(id).textContent = text;
     }
   }
+  /** A HUD spot that shows one picture: put in again only when the picture or its size changes. */
+  function setPic(id, code, where) {
+    const key = '\uE000' + code + picPx(where);
+    if (hudCache[id] !== key) {
+      hudCache[id] = key;
+      $(id).replaceChildren(pic(code, where));
+    }
+  }
   function setWidth(id, frac) {
     const w = (Math.max(0, Math.min(1, frac)) * 100).toFixed(1) + '%';
     const key = id + ':w';
@@ -1501,7 +1596,7 @@
     $('hpBar').classList.toggle('low', low);
     setText('hpText', t(low ? 'hud.hpLow' : 'hud.hp', { hp: Math.ceil(p.hp), max: p.maxHp }));
     setWidth('hpFill', p.hp / p.maxHp);
-    setText('xpText', icon('light')); // the bar shows how far; a run's level has no number (growth.md)
+    setPic('xpText', 'light', 'bar'); // the bar shows how far; a run's level has no number (growth.md)
     setWidth('xpFill', p.xp / p.xpNext);
     setText('timer', fmtTime(st.time));
     setText('kills', t('hud.kills', { n: fmtNum(st.kills) }));
@@ -1509,7 +1604,7 @@
     const b = st.boss;
     if (b && !b.dead) {
       show('bossBar');
-      setText('bossText', icon(b.type)); // the bar shows what is left
+      setPic('bossText', b.type, 'boss'); // the bar shows what is left
       setWidth('bossFill', b.hp / b.maxHp);
     } else {
       hide('bossBar');
@@ -1518,7 +1613,7 @@
 
   function updateSlots() {
     const p = state.player;
-    let sig = lang;
+    let sig = lang + picPx('slot'); // a phone turned on its side gets its pictures at the new size
     for (const id of Core.WEAPON_IDS) sig += p.weapons[id];
     for (const id of Core.PASSIVE_IDS) sig += p.passives[id];
     if (sig === slotSig) return;
@@ -1528,7 +1623,7 @@
     const add = (id, lv, kind) => {
       const s = el('span', 'slot ' + kind);
       s.title = t('pips.aria', { name: t('name.' + id), lv: lv, max: Core.MAX_LEVEL });
-      s.append(el('span', 'slot-icon', icon(id)), pipsEl('slot-dots', lv, Core.MAX_LEVEL));
+      s.append(richEl('span', 'slot-icon', picMark(id), 'slot'), pipsEl('slot-dots', lv, Core.MAX_LEVEL));
       box.append(s);
     };
     for (const id of Core.WEAPON_IDS) if (p.weapons[id]) add(id, p.weapons[id], 'weapon');
@@ -1546,10 +1641,10 @@
     }));
   }
 
-  /** How many uses the attack's own picture; pierce has no picture yet, so it keeps its word. */
+  /** How many uses the attack's own picture; every other change has a picture of its own. */
   function statLabel(weapon, stat) {
-    if (stat === 'count') return icon(weapon);
-    return icon('stat.' + stat) || t('stat.' + stat);
+    if (stat === 'count') return picMark(weapon);
+    return picMark('stat.' + stat) || t('stat.' + stat);
   }
 
   function cardEl(card, i) {
@@ -1557,12 +1652,12 @@
     b.type = 'button';
     const top = el('div', 'card-top');
     top.append(el('span', 'card-key', String(i + 1)), el('span', 'card-tag tag-' + card.category, icon('cat.' + card.category)));
-    b.append(top, el('div', 'card-icon', icon(card.target) || '?'));
+    b.append(top, richEl('div', 'card-icon', picMark(card.target) || '?', 'card'));
     const m = /^([a-z]+)#(\d+)$/.exec(card.label || ''); // an attack or a boost: its dots after this card
     b.append(el('div', 'card-name', m ? t('name.' + m[1]) : itemName(card.label)));
     if (m) b.append(pipsEl('card-dots', +m[2], Core.MAX_LEVEL, true));
     const ul = el('ul', 'card-desc');
-    for (const line of cardLines(card)) ul.append(el('li', null, line));
+    for (const line of cardLines(card)) ul.append(richEl('li', null, line, 'line'));
     b.append(ul);
     b.addEventListener('click', () => chooseCard(i));
     return b;
@@ -1570,13 +1665,14 @@
 
   function tableRow(cells, cls) {
     const tr = el('tr', cls || null);
-    for (const c of cells) tr.append(el('td', null, c));
+    for (const c of cells) tr.append(richEl('td', null, c, 'table'));
     return tr;
   }
 
+  /** An odds row's picture: the last part of its id is the code. */
   function iconOf(itemId) {
     const parts = String(itemId).split(':');
-    return icon(parts[parts.length - 1]);
+    return picMark(parts[parts.length - 1]);
   }
 
   /** The odds tables (behind ⓘ) name a card's kind in words, after the card's own mark. */
@@ -1586,7 +1682,7 @@
 
   function showLevelUp(offer) {
     hide('pauseOv');
-    $('levelTitle').textContent = icon('light'); // the glimmers you picked up, as the crate shows 📦: no number
+    setRich($('levelTitle'), picMark('light'), 'title'); // the glimmers you picked up, as the crate shows the crate: no number
     const box = $('cards');
     box.textContent = '';
     offer.cards.forEach((card, i) => box.append(cardEl(card, i)));
@@ -1626,7 +1722,7 @@
     body.textContent = '';
     const W = Fair.CHEST_TABLE.reduce((s, it) => s + it.w, 0);
     for (const it of Fair.CHEST_TABLE) {
-      const name = icon(it.id) + ' ' + t('chest.' + it.id);
+      const name = picMark(it.id) + ' ' + t('chest.' + it.id);
       const tr = tableRow(compact ? ['', name] : ['', name, String(it.w), probText(it.w, W)]);
       tr.dataset.id = it.id;
       body.append(tr);
@@ -1641,7 +1737,7 @@
     fillChestTable($('chestOddsBody'), false);
     const rows = Array.from(body.querySelectorAll('tr[data-id]'));
     const target = rows.findIndex((r) => r.dataset.id === offer.id);
-    $('chestTitle').textContent = icon('crate'); // the crate the serpent dropped, no name needed
+    setRich($('chestTitle'), picMark('crate'), 'title'); // the crate the serpent dropped, no name needed
     $('chestResult').textContent = '';
     $('btnClaim').disabled = true;
     show('chestOv');
@@ -1734,7 +1830,7 @@
     const title = $('endTitle');
     title.textContent = t('end.' + outcome);
     title.className = 'end-title ' + outcome;
-    $('endStats').textContent = t('end.stats', { icon: icon(st.hero.id), time: fmtTime(st.endTime), kills: fmtNum(st.kills) });
+    setRich($('endStats'), t('end.stats', { icon: picMark(st.hero.id), time: fmtTime(st.endTime), kills: fmtNum(st.kills) }), 'end');
     proof = {
       commitment: f.commitment,
       serverSeed: Fair.toHex(f.serverSeed),
@@ -1973,12 +2069,12 @@
     b.dataset.slot = nd.slot;
     b.setAttribute('aria-label', t('pips.aria', { name: name, lv: lv, max: nd.max }));
     const top = el('span', 'n-top');
-    top.append(el('span', 'n-icon', slotIcon(id, nd.slot)), el('span', 'n-name', name), el('span', 'n-mark', st === 'can' ? '＋' : st === 'max' ? '◆' : ''));
+    top.append(richEl('span', 'n-icon', picMark(slotCode(id, nd.slot)), 'node'), el('span', 'n-name', name), el('span', 'n-mark', st === 'can' ? '＋' : st === 'max' ? '◆' : ''));
     b.append(top);
     if (st === 'lock') {
       // 🔒 and the slot it needs, with one dot per level it needs: filled as far as that slot has come
       const need = nd.need.find((q) => (h.skills[q[0]] || 0) < q[1]);
-      const n = el('span', 'n-need', '🔒 ' + slotIcon(id, need[0]) + ' ');
+      const n = richEl('span', 'n-need', '🔒 ' + picMark(slotCode(id, need[0])) + ' ', 'need');
       n.append(pipsEl('need-dots', Math.min(h.skills[need[0]] || 0, need[1]), need[1]));
       b.append(n);
     } else {
@@ -1999,7 +2095,7 @@
   function renderSkills() {
     if (!SKILLS_ON || !save || !curChar()) return;
     const id = curJob(), h = myTree(), tier = Skills.TIERS[0];
-    $('skillsHero').textContent = icon(id) + ' ' + t('hero.' + id + '.name');
+    setRich($('skillsHero'), picMark(id) + ' ' + t('hero.' + id + '.name'), 'hero');
     $('skillsPoints').textContent = t('skills.points', { n: h.sp });
     $('btnAuto').disabled = saveLocked || Skills.autoPreview(id, h) === 0;
     $('btnResetAll').disabled = saveLocked || Skills.used(id, h.skills, tier.tier) === 0;
@@ -2038,7 +2134,7 @@
     selSlot = nd.slot;
     const lv = h.skills[nd.slot] || 0, max = lv >= nd.max;
     const cur = Skills.amountText(nd, lv);
-    $('sdIcon').textContent = slotIcon(id, nd.slot);
+    setRich($('sdIcon'), picMark(slotCode(id, nd.slot)), 'detail');
     $('sdFx').textContent = t(Skills.effectKey(id, nd.slot), { // its level is the dots on the slot above
       v: max ? cur : t('skills.change', { a: cur, b: Skills.amountText(nd, lv + 1) }),
     });
@@ -2047,9 +2143,9 @@
     const plus = $('btnPlus');
     plus.textContent = t('skills.plus'); // one point a level, said once behind ⓘ Rules
     plus.disabled = saveLocked || Skills.learnBlock(id, h, nd.slot) !== null;
-    $('sdBlock').textContent = lv > 0 && blockers.length
-      ? t('skills.undoFirst', { names: blockers.map((x) => slotIcon(id, x)).join(' ') }) // the slots above it, by their pictures
-      : '';
+    setRich($('sdBlock'), lv > 0 && blockers.length
+      ? t('skills.undoFirst', { names: blockers.map((x) => picMark(slotCode(id, x))).join(' ') }) // the slots above it, by their pictures
+      : '', 'block');
   }
 
   /** A click on a slot: learn one level when it can, and show that slot in the bar either way. */
@@ -2131,8 +2227,7 @@
   // ------------------------------------------------------------ back up and restore
 
   function showRestoreMsg(text, kind) {
-    const m = $('restoreMsg');
-    m.textContent = text;
+    const m = setRich($('restoreMsg'), text, 'msg');
     m.className = 'restore-msg' + (kind ? ' ' + kind : '');
   }
 
@@ -2153,7 +2248,7 @@
     const sum = Save.summary(sv);
     return t('save.preview', {
       n: sum.runs,
-      chars: sum.chars.map((c) => (Skills.LEVELS ? t('save.previewChar', { icon: icon(c.job), lv: c.lv }) : icon(c.job))).join(t('save.previewSep')),
+      chars: sum.chars.map((c) => (Skills.LEVELS ? t('save.previewChar', { icon: picMark(c.job), lv: c.lv }) : picMark(c.job))).join(t('save.previewSep')),
     });
   }
 
@@ -2292,13 +2387,13 @@
         tree.title = t('stats.heroVal', { used: r.used, cap: r.cap, n: r.runs }) +
           (r.fullAt != null ? t('stats.heroFull', { at: r.fullAt, after: r.afterFull }) : '');
         tree.append(barEl('st-track', r.cap ? r.used / r.cap : 0), el('span', null, (r.used >= r.cap ? '◆ ' : '') + r.used + '/' + r.cap));
-        const tr = el('tr'), job = el('td', 'st-job', icon(r.hero));
+        const tr = el('tr'), job = richEl('td', 'st-job', picMark(r.hero), 'job');
         tr.append(job, el('td', 'st-lv', Skills.LEVELS ? t('char.lv', { lv: r.lv }) : ''), tree,
           el('td', 'st-runs', icon('ship') + ' ' + fmtNum(r.runs)));
         body.append(tr);
         if (r.levels.length) {
           // the learned skills on a line of their own under the bar, so a full tree fits a phone
-          const sub = el('tr', 'st-sub'), slots = el('td', 'st-slots', r.levels.map((x) => slotIcon(r.hero, x.slot) + x.lv).join(' '));
+          const sub = el('tr', 'st-sub'), slots = richEl('td', 'st-slots', r.levels.map((x) => picMark(slotCode(r.hero, x.slot)) + x.lv).join(' '), 'slots');
           job.rowSpan = 2;
           slots.colSpan = 3;
           sub.append(slots);
@@ -2386,7 +2481,7 @@
     const p = spGain.pts;
     line.append(el('span', 'sp-main', t('end.sp', { n: spGain.sp })));
     if (spGain.sp === p.total) {
-      line.append(el('span', 'sp-why', p.boss ? t('end.spBoth', { a: p.survive, b: p.boss, boss: icon(Core.BOSS_TYPE) }) : t('end.spOne', { a: p.survive })));
+      line.append(richEl('span', 'sp-why', p.boss ? t('end.spBoth', { a: p.survive, b: p.boss, boss: picMark(Core.BOSS_TYPE) }) : t('end.spOne', { a: p.survive }), 'why'));
     }
     show('spLine');
   }

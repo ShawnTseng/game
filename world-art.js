@@ -8,8 +8,10 @@
  *             elite and the boss peel white where the blank touched them, and look out in orange
  *   pickups   light (the XP a monster leaves; tier 0 to 2), crate (driftwood, from an elite)
  *   harbour   lighthouse board ship
- *   ground    the first night's beach, foggy sand: WorldArt.ground
- *   effects   WorldArt.fx: the four jobs' attacks (optional, drawn live)
+ *   ground    the first night's beach, foggy sand: WorldArt.ground; the lobby's quay: quay, quayEdge
+ *   effects   WorldArt.fx: the four jobs' attacks and the boss's shot (drawn live)
+ *   small     every attack, boost, crate prize, skill slot, card number and job, the settings cog (WorldArt.ICONS), and the
+ *             world codes, as stickers 14 to 46 CSS px square: WorldArt.icon, iconURL
  *
  * Use (world units = CSS px at zoom 1; codes are the game's):
  *   WorldArt.setRes(r)                  device pixels per world unit (dpr * zoom), when it changes
@@ -33,6 +35,14 @@
  *   WorldArt.warm(codes, ms)            paint every frame ahead (in the lobby); call again until true
  *   WorldArt.tick(ms)                   start of each screen frame: paint at most ms of new pictures,
  *                                       the rest show their resting frame until there is time
+ *   WorldArt.fx.shot(ctx, x, y, a, r)   the boss's shot at (x, y) going at angle a, r its radius
+ *   WorldArt.quay(ctx, x0, y0, w, h)    the lobby's planks under a world rectangle
+ *   WorldArt.quayEdge(ctx, x0, x1, y)   the beam along the quay's edge where the water starts (y)
+ *   WorldArt.icon(ctx, code, x, y, s)   a small picture centred on (x, y), s world units square
+ *   WorldArt.iconURL(code, s, res)      the same as an image address for the page (img src); res is
+ *                                       device px per CSS px, default min(2, devicePixelRatio)
+ *   WorldArt.warmIcons(pairs, ms)       make image addresses for [code, s] pairs ahead (in the lobby);
+ *                                       call again until true
  * Every frame of a picture is drawn once at the current resolution and kept (64 MB, least
  * recently used dropped first), so a crowd costs one image copy each. Plain script, no DOM text.
  */
@@ -1567,6 +1577,642 @@
     },
   };
 
+  // ================================================================ small pictures
+
+  // What stands for an attack, a boost, a prize, a skill or a number on a card, 14 to 46 CSS px
+  // across: the same ink and watercolour with fewer parts, and a rim of paper round each one (a
+  // sticker), so they stay clear on the game's dark panels and on the sand. Drawn in a box of
+  // -50..50; the parts stay inside about -44..44 so the rim fits. Same effect, same picture: the
+  // skill slots and a card's numbers share them (power, size, time, health).
+  const HEART = ['#ee8566', '#bd5640', '#ffc0a3'];
+  const SUN = ['#ffd25e', '#df992b', '#fff2bf'];
+  const EMBER = ['#f49a48', '#c8661c', '#ffd09a'];
+  const SKY = ['#e6eef5', '#b1c3d2', '#ffffff'];
+  const IRON = ['#8a96a3', '#5c6773', '#c1cad3'];
+  const SOUP = ['#eaa95a', '#c07a2c', '#f9d18f'];
+  const FISH = ['#9fb2c1', '#6f8396', '#d0dce6'];
+  const MARK = ['#fff6d6', '#e6d3a6', '#ffffff'];   // the plus, the arrow up: cream
+  const RIM = [247, 238, 219];                      // the paper rim
+
+  /** A stroke with an ink outline. */
+  function inkLine(q, path, w, col, S) {
+    q.save(); q.lineCap = 'round'; q.lineJoin = 'round';
+    q.beginPath(); path(q); q.strokeStyle = INK; q.lineWidth = w + S.lw * 1.5; q.stroke();
+    q.beginPath(); path(q); q.strokeStyle = col; q.lineWidth = w; q.stroke();
+    q.restore();
+  }
+  function heartPath(q, x, y, s) {
+    q.moveTo(x, y + s * 0.95);
+    q.bezierCurveTo(x - s * 0.35, y + s * 0.6, x - s * 1.05, y + s * 0.15, x - s, y - s * 0.38);
+    q.bezierCurveTo(x - s * 0.95, y - s * 0.92, x - s * 0.22, y - s * 1.02, x, y - s * 0.52);
+    q.bezierCurveTo(x + s * 0.22, y - s * 1.02, x + s * 0.95, y - s * 0.92, x + s, y - s * 0.38);
+    q.bezierCurveTo(x + s * 1.05, y + s * 0.15, x + s * 0.35, y + s * 0.6, x, y + s * 0.95);
+    q.closePath();
+  }
+  function plusPath(q, x, y, a, b) {
+    q.moveTo(x - b, y - a); q.lineTo(x + b, y - a); q.lineTo(x + b, y - b); q.lineTo(x + a, y - b); q.lineTo(x + a, y + b); q.lineTo(x + b, y + b);
+    q.lineTo(x + b, y + a); q.lineTo(x - b, y + a); q.lineTo(x - b, y + b); q.lineTo(x - a, y + b); q.lineTo(x - a, y - b); q.lineTo(x - b, y - b); q.closePath();
+  }
+  function upPath(q, x, y, s) { q.moveTo(x, y - s); q.lineTo(x + s * 1.08, y + s * 0.75); q.lineTo(x - s * 1.08, y + s * 0.75); q.closePath(); }
+  function burstPath(q, x, y, r, ri, n, a) {
+    for (let i = 0; i < n * 2; i++) {
+      const b = (a || 0) - Math.PI / 2 + (i * Math.PI) / n, rr = i % 2 ? ri : r * (i % 4 === 0 ? 1 : 0.84);
+      if (i) q.lineTo(x + Math.cos(b) * rr, y + Math.sin(b) * rr); else q.moveTo(x + Math.cos(b) * rr, y + Math.sin(b) * rr);
+    }
+    q.closePath();
+  }
+  function ringPath(q, x, y, r, ri) { circle(q, x, y, r); q.moveTo(x + ri, y); q.arc(x, y, ri, 0, TAU, true); }
+  /** A glimmer with its four points, as it lies on the sand. */
+  function sparkle(q, x, y, r, S) {
+    q.beginPath(); star4(q, x, y, r * 1.8, r * 0.32); q.fillStyle = '#fff6d6'; q.fill(); q.lineWidth = S.il; q.strokeStyle = 'rgba(110,72,18,0.9)'; q.stroke();
+    glimmer(q, x, y, r, S);
+  }
+  /** A tail of light from (x, y) back to (ex, ey): w wide at the head, fading to nothing. */
+  function comet(q, x, y, ex, ey, w, a) {
+    const len = Math.hypot(x - ex, y - ey), nx = -(y - ey) / len, ny = (x - ex) / len;
+    const gl = q.createLinearGradient(x, y, ex, ey);
+    gl.addColorStop(0, 'rgba(255,240,190,' + a + ')'); gl.addColorStop(0.45, 'rgba(255,240,190,' + (a * 0.5).toFixed(3) + ')'); gl.addColorStop(1, 'rgba(255,240,190,0)');
+    const ang = Math.atan2(y - ey, x - ex);   // the way it is going: the round head faces that way
+    q.beginPath(); q.moveTo(x + nx * w, y + ny * w); q.lineTo(ex, ey); q.lineTo(x - nx * w, y - ny * w); q.arc(x, y, w, ang - Math.PI / 2, ang + Math.PI / 2, false);
+    q.closePath(); q.fillStyle = gl; q.fill();
+  }
+  /** A glimmer, like the ones monsters leave. */
+  function glimmer(q, x, y, r, S) {
+    const gl = q.createRadialGradient(x, y, r * 0.3, x, y, r * 2.2);
+    gl.addColorStop(0, 'rgba(255,220,120,0.7)'); gl.addColorStop(1, 'rgba(255,210,100,0)');
+    q.fillStyle = gl; q.beginPath(); circle(q, x, y, r * 2.2); q.fill();
+    q.beginPath(); circle(q, x, y, r); q.fillStyle = '#fffbe9'; q.fill(); q.lineWidth = S.il * 1.3; q.strokeStyle = 'rgba(110,72,18,0.9)'; q.stroke();
+  }
+
+  /** Broadsword (the pioneer's): point up and to the right. */
+  function iconSlash(g, S) {
+    const W = (fn) => local({ x: 2, y: -2 }, -Math.PI / 4, fn);
+    figure(g, [
+      { path: W((q) => { q.moveTo(-6, -9.5); q.lineTo(32, -9.5); q.lineTo(48, 0); q.lineTo(32, 9.5); q.lineTo(-6, 9.5); q.closePath(); }), col: STEEL,
+        light: W((q) => { q.strokeStyle = 'rgba(255,255,255,0.9)'; q.lineWidth = 3.2; q.beginPath(); q.moveTo(-3, -5); q.lineTo(34, -5); q.stroke(); }),
+        detail: W((q) => { q.globalAlpha = 0.55; q.beginPath(); q.moveTo(-2, 1.6); q.lineTo(29, 1.6); q.stroke(); q.globalAlpha = 1; }) },
+      { path: W((q) => q.rect(-30, -5, 22, 10)), col: LEATHER, detail: W((q) => { q.beginPath(); for (let x = -27; x < -10; x += 5.5) { q.moveTo(x, -5); q.lineTo(x + 3.6, 5); } q.stroke(); }) },
+      { path: W((q) => { q.moveTo(-13, -20); q.quadraticCurveTo(-7.5, -21.5, -5.5, -18); q.lineTo(-5.5, 18); q.quadraticCurveTo(-7.5, 21.5, -13, 20); q.closePath(); }), col: BRASS },
+      { path: W((q) => circle(q, -35.5, 0, 6.8)), col: BRASS },
+    ], S);
+  }
+
+  /** Longbow (the lookout's): drawn, the arrow pointing up and to the right; thick parts so it reads at 17 px. */
+  function iconArrow(g, S) {
+    const W = (fn) => local({ x: -2, y: 2 }, -Math.PI / 4, fn);
+    figure(g, [
+      { raw: W((q) => { q.strokeStyle = INK; q.lineWidth = S.il * 1.5; q.lineJoin = 'round'; q.beginPath(); q.moveTo(-9, -37); q.lineTo(-33, 0); q.lineTo(-9, 37); q.stroke(); }) },
+      { path: W((q) => { q.moveTo(-11, -41); q.bezierCurveTo(8, -40, 21, -19, 21, 0); q.bezierCurveTo(21, 19, 8, 40, -11, 41); q.lineTo(-7, 34); q.bezierCurveTo(3, 32, 9, 16, 9, 0); q.bezierCurveTo(9, -16, 3, -32, -7, -34); q.closePath(); }), col: WOOD },
+      { path: W((q) => q.rect(-34, -3.5, 72, 7)), col: [WOOD[2], WOOD[0], '#ecd1a6'] },
+      { path: W((q) => { q.moveTo(54, 0); q.lineTo(32, -13); q.lineTo(37, 0); q.lineTo(32, 13); q.closePath(); }), col: STEEL },
+      { path: W((q) => { q.moveTo(-21, 0); q.lineTo(-32, -11); q.lineTo(-42, -11); q.lineTo(-33, 0); q.lineTo(-42, 11); q.lineTo(-32, 11); q.closePath(); }), col: WHITE },
+    ], S);
+  }
+
+  /** Falling star (the stargazer's): one star coming down from the upper left, a tail of light behind it (no ink: light, not a thing). */
+  function iconStar(g, S) {
+    const x = 11, y = 13, r = 25, ex = -38, ey = -40, w = 10;
+    figure(g, [
+      { raw: (q) => comet(q, x, y, ex, ey, w, 0.9) },
+      { path: (q) => star5(q, x, y, r, r * 0.47, 0.2), col: SUN, light: (q) => { q.fillStyle = 'rgba(255,255,240,0.8)'; q.beginPath(); ell(q, x + 6, y - 8, 6.5, 4.5, -0.5); q.fill(); } },
+    ], S);
+  }
+
+  /** Lantern (the lamplighter's, as on its pole), lit, its light pushing out round it: ( lantern ). */
+  function iconLamp(g, S) {
+    const cy = 2, R = 36, A = 0.62;
+    const glass = (q) => { q.moveTo(-12, -6); q.lineTo(12, -6); q.lineTo(10.5, 22); q.lineTo(-10.5, 22); q.closePath(); };
+    figure(g, [
+      { raw: (q) => {
+        const gl = q.createRadialGradient(0, cy, 8, 0, cy, 44); gl.addColorStop(0, 'rgba(255,226,140,0.6)'); gl.addColorStop(1, 'rgba(255,214,110,0)');
+        q.fillStyle = gl; q.beginPath(); circle(q, 0, cy, 44); q.fill();
+        inkLine(q, (p) => p.arc(0, cy, R, Math.PI - A, Math.PI + A), 5, '#ffe7a6', S);
+        inkLine(q, (p) => p.arc(0, cy, R, -A, A), 5, '#ffe7a6', S);
+      } },
+      { path: (q) => ringPath(q, 0, -24, 5.5, 2.5), col: BRASS },
+      { path: glass, col: GLASS,
+        light: (q) => {
+          const gl = q.createRadialGradient(0, 9, 1, 0, 9, 14); gl.addColorStop(0, 'rgba(255,255,240,1)'); gl.addColorStop(1, 'rgba(255,240,180,0)'); q.fillStyle = gl; q.fillRect(-12, -6, 24, 28);
+          q.beginPath(); q.moveTo(0, 0); q.bezierCurveTo(4, 5, 6, 9, 5.5, 12); q.arc(0, 12, 5.5, 0, Math.PI, false); q.bezierCurveTo(-6, 9, -4, 5, 0, 0); q.closePath();
+          q.fillStyle = EMBER[0]; q.fill(); q.beginPath(); ell(q, 0, 13, 2.4, 3.4, 0); q.fillStyle = '#fff6d0'; q.fill();
+        } },
+      { path: (q) => { q.moveTo(-14, -5); q.lineTo(0, -19); q.lineTo(14, -5); q.closePath(); }, col: BRASS },
+      { path: (q) => q.rect(-13, 21, 26, 7), col: BRASS },
+    ], S);
+  }
+
+  /** Fish stew: a bowl, a tail sticking out, steam. */
+  function iconStew(g, S) {
+    const body = (q) => { q.ellipse(0, -2, 40, 11, 0, Math.PI, 0, true); q.bezierCurveTo(40, 24, 22, 35, 0, 35); q.bezierCurveTo(-22, 35, -40, 24, -40, -2); q.closePath(); };
+    figure(g, [
+      { raw: (q) => {
+        inkLine(q, (p) => { p.moveTo(-15, -14); p.bezierCurveTo(-22, -22, -8, -28, -15, -40); }, 4.4, '#faf6eb', S);
+        inkLine(q, (p) => { p.moveTo(1, -16); p.bezierCurveTo(-5, -25, 8, -31, 1, -43); }, 4.4, '#faf6eb', S);
+      } },
+      { path: (q) => ell(q, 0, -2, 40, 11, 0), col: WHITE },
+      { path: (q) => ell(q, 0, -1, 34, 8, 0), col: SOUP, heavy: false },
+      { path: (q) => { q.moveTo(13, 1); q.quadraticCurveTo(15, -7, 18, -11); q.lineTo(10, -23); q.quadraticCurveTo(19, -19, 21.5, -15); q.quadraticCurveTo(25, -21, 32, -23); q.lineTo(25, -11); q.quadraticCurveTo(23, -5, 21, 2); q.closePath(); }, col: FISH, heavy: false,
+        detail: (q) => { q.globalAlpha = 0.5; q.beginPath(); q.moveTo(17, -8); q.lineTo(13, -17); q.moveTo(21, -9); q.lineTo(27, -18); q.stroke(); q.globalAlpha = 1; } },
+      { path: body, col: WHITE, detail: (q) => { q.save(); q.beginPath(); body(q); q.clip(); q.strokeStyle = '#4b6a8c'; q.lineWidth = 3.4; q.beginPath(); q.moveTo(-40, 16); q.quadraticCurveTo(0, 26, 40, 16); q.stroke(); q.restore(); } },
+      { path: (q) => ell(q, 0, 35, 14, 4.2, 0), col: WHITE, heavy: false },
+    ], S);
+  }
+
+  /** Tailwind: gusts curling at their ends. */
+  function iconTailwind(g, S) {
+    figure(g, [{ raw: (q) => {
+      inkLine(q, (p) => { p.moveTo(-42, -15); p.lineTo(10, -15); p.arc(10, -25, 10, Math.PI / 2, -Math.PI * 0.85, true); }, 6.4, SKY[0], S);
+      inkLine(q, (p) => { p.moveTo(-30, 3); p.lineTo(26, 3); p.arc(26, 13, 10, -Math.PI / 2, Math.PI * 0.85, false); }, 6.4, SKY[0], S);
+      inkLine(q, (p) => { p.moveTo(-43, 22); p.lineTo(-2, 22); p.arc(-2, 30, 8, -Math.PI / 2, Math.PI * 0.7, false); }, 5.2, SKY[0], S);
+    } }], S);
+  }
+
+  /** Courage: an arm flexing, a sailor's sleeve. */
+  function iconCourage(g, S) {
+    const skin = SKINS.tan, X = 6;
+    figure(g, [
+      { raw: (q) => {
+        for (const [a, b] of [[[-26 + X, -16], [-31 + X, -25]], [[-15 + X, -19], [-15 + X, -29]], [[-4 + X, -16], [1 + X, -25]]]) inkLine(q, (p) => { p.moveTo(a[0], a[1]); p.lineTo(b[0], b[1]); }, 3.6, MARK[0], S);
+      } },
+      { path: (q) => tube(q, [{ x: -38 + X, y: 18 }, { x: 2 + X, y: 17 }], [11, 10]), col: skin },
+      { path: (q) => ell(q, -14 + X, 6, 16, 12, -0.06), col: skin, heavy: false },
+      { path: (q) => tube(q, [{ x: 2 + X, y: 17 }, { x: 11 + X, y: -12 }], [10.5, 9]), col: skin },
+      { path: (q) => ell(q, 13 + X, -23, 13, 12, 0.2), col: skin, detail: (q) => { q.beginPath(); q.moveTo(3 + X, -27); q.quadraticCurveTo(9 + X, -25, 11 + X, -20); q.moveTo(4 + X, -19); q.quadraticCurveTo(9 + X, -17, 11 + X, -13); q.stroke(); } },
+      { path: (q) => { q.moveTo(-46 + X, 2); q.lineTo(-30 + X, 4); q.lineTo(-29 + X, 32); q.lineTo(-46 + X, 33); q.closePath(); }, col: WHITE,
+        detail: (q) => { q.save(); q.strokeStyle = '#2f4f86'; q.lineWidth = 3.2; q.beginPath(); q.moveTo(-46 + X, 12); q.lineTo(-29.6 + X, 13); q.moveTo(-46 + X, 23); q.lineTo(-29.4 + X, 23.5); q.stroke(); q.restore(); } },
+    ], S);
+  }
+
+  /** Lodestone: a horseshoe magnet pulling two glimmers. */
+  function iconLodestone(g, S) {
+    const cy = 12, R = 31, r = 14, top = -16;
+    const U = (q) => { q.moveTo(-R, top); q.lineTo(-R, cy); q.arc(0, cy, R, Math.PI, 0, true); q.lineTo(R, top); q.lineTo(r, top); q.lineTo(r, cy); q.arc(0, cy, r, 0, Math.PI, false); q.lineTo(-r, top); q.closePath(); };
+    figure(g, [
+      { raw: (q) => {
+        inkLine(q, (p) => { p.moveTo(-10, -32); p.lineTo(-13, -43); }, 2.8, MARK[0], S);
+        inkLine(q, (p) => { p.moveTo(11, -29); p.lineTo(16, -40); }, 2.8, MARK[0], S);
+        glimmer(q, -9, -27, 5.2, S); glimmer(q, 10, -24, 5.2, S);
+      } },
+      { path: U, col: IRON },
+      { path: (q) => q.rect(-R, top, R - r, 12), col: EMBER, heavy: false },
+      { path: (q) => q.rect(r, top, R - r, 12), col: WHITE, heavy: false },
+    ], S);
+  }
+
+  /** Healing: a heart with a plus (half your health from a crate, a share from the lamp). */
+  function iconHeal(g, S) {
+    figure(g, [
+      { path: (q) => heartPath(q, 0, 3, 40), col: HEART, light: (q) => { q.fillStyle = 'rgba(255,240,228,0.6)'; q.beginPath(); ell(q, 20, -19, 9, 6, -0.6); q.fill(); } },
+      { path: (q) => plusPath(q, 0, 2, 16.5, 5.8), col: MARK },
+    ], S);
+  }
+
+  /** Every glimmer comes to you: a handful of glimmers, the same as the ones monsters leave (the old picture was sparkles). */
+  function iconVacuum(g, S) {
+    figure(g, [{ raw: (q) => { for (const [x, y, r] of [[-24, -21, 9.5], [-21, 27, 7], [10, 5, 15]]) sparkle(q, x, y, r, S); } }], S);
+  }
+
+  /** The lighthouse flash: the tower, its lamp throwing rays out. */
+  function iconBomb(g, S) {
+    const ly = -2;
+    const tower = (q) => { q.moveTo(-9, ly + 8); q.lineTo(9, ly + 8); q.lineTo(15, 37); q.lineTo(-15, 37); q.closePath(); };
+    figure(g, [
+      { raw: (q) => {
+        const gl = q.createRadialGradient(0, ly, 4, 0, ly, 40); gl.addColorStop(0, 'rgba(255,240,180,0.9)'); gl.addColorStop(1, 'rgba(255,226,140,0)');
+        q.fillStyle = gl; q.beginPath(); circle(q, 0, ly, 40); q.fill();
+        for (let i = 0; i < 5; i++) {
+          const a = -Math.PI + (i * Math.PI) / 4, c = Math.cos(a), s = Math.sin(a), r0 = 21, r1 = 38, w = 7;
+          q.beginPath(); q.moveTo(c * r1, ly + s * r1); q.lineTo(c * r0 - s * w, ly + s * r0 + c * w); q.lineTo(c * r0 + s * w, ly + s * r0 - c * w); q.closePath();
+          q.lineJoin = 'round'; q.fillStyle = '#fff1bd'; q.fill(); q.lineWidth = S.il * 1.3; q.strokeStyle = INK; q.stroke();
+        }
+      } },
+      { path: tower, col: WHITE, detail: (q) => { q.save(); q.beginPath(); tower(q); q.clip(); q.fillStyle = EMBER[0]; q.fillRect(-16, 12, 32, 8); q.fillRect(-16, 27, 32, 8); q.restore(); } },
+      { path: (q) => q.rect(-8, ly - 8, 16, 16), col: GLASS, light: (q) => { q.fillStyle = 'rgba(255,255,236,0.95)'; q.fillRect(-4, ly - 8, 8, 16); } },
+      { path: (q) => { q.moveTo(-12, ly - 7); q.lineTo(0, ly - 18); q.lineTo(12, ly - 7); q.closePath(); }, col: C.roof },
+    ], S);
+  }
+
+  /** Every attack up a level: a big star with the arrow up in it. */
+  function iconLegend(g, S) {
+    figure(g, [
+      { raw: (q) => { const gl = q.createRadialGradient(0, 3, 10, 0, 3, 48); gl.addColorStop(0, 'rgba(255,230,150,0.5)'); gl.addColorStop(1, 'rgba(255,220,130,0)'); q.fillStyle = gl; q.beginPath(); circle(q, 0, 3, 48); q.fill(); } },
+      { path: (q) => star5(q, 0, 4, 44, 20, 0), col: SUN, light: (q) => { q.fillStyle = 'rgba(255,255,240,0.6)'; q.beginPath(); ell(q, 12, -12, 9, 6, -0.6); q.fill(); } },
+      { path: (q) => upPath(q, 0, 6, 13), col: MARK },
+    ], S);
+  }
+
+  /** Power, and damage on a card: a hit bursting. */
+  function iconPower(g, S) {
+    figure(g, [
+      { path: (q) => burstPath(q, 0, 0, 45, 24, 9, 0.12), col: EMBER },
+      { path: (q) => burstPath(q, 0, 0, 22, 12, 7, 0.45), col: MARK },
+    ], S);
+  }
+
+  /** Size (the swing, the star's burst, the light's ring): a ring, arrows pushing out both ways. */
+  function iconArea(g, S) {
+    const arrow = (q, d) => { q.moveTo(d * 43, 0); q.lineTo(d * 27, -14); q.lineTo(d * 27, -5.5); q.lineTo(d * 21, -5.5); q.lineTo(d * 21, 5.5); q.lineTo(d * 27, 5.5); q.lineTo(d * 27, 14); q.closePath(); };
+    figure(g, [
+      { path: (q) => ringPath(q, 0, 0, 18, 9.5), col: PAPER },
+      { path: (q) => { arrow(q, 1); arrow(q, -1); }, col: SUN },
+    ], S);
+  }
+
+  /** Time: a pocket watch. */
+  function watchParts(x, y, R) {
+    return [
+      { path: (q) => q.rect(x - 4.5, y - R - 8, 9, 9), col: BRASS },
+      { path: (q) => ringPath(q, x, y - R - 12, 5, 2.4), col: BRASS },
+      { path: (q) => circle(q, x, y, R), col: BRASS },
+      { path: (q) => circle(q, x, y, R - 7), col: PAPER, detail: (q) => {
+        q.beginPath();
+        for (let i = 0; i < 4; i++) { const a = (i * Math.PI) / 2, c = Math.cos(a), s = Math.sin(a); q.moveTo(x + c * (R - 10), y + s * (R - 10)); q.lineTo(x + c * (R - 14), y + s * (R - 14)); }
+        q.stroke();
+        q.lineWidth *= 2.2; q.beginPath(); q.moveTo(x, y); q.lineTo(x, y - (R - 13)); q.moveTo(x, y); q.lineTo(x + Math.cos(-Math.PI / 6) * (R - 18), y + Math.sin(-Math.PI / 6) * (R - 18)); q.stroke();
+        q.beginPath(); circle(q, x, y, 2.4); q.fill();
+      } },
+    ];
+  }
+  function iconTime(g, S) { figure(g, watchParts(0, 9, 32), S); }
+  /** Attack speed: the watch, hurrying. */
+  function iconSpeed(g, S) {
+    figure(g, [{ raw: (q) => {
+      inkLine(q, (p) => { p.moveTo(-44, -6); p.lineTo(-26, -6); }, 4.2, MARK[0], S);
+      inkLine(q, (p) => { p.moveTo(-47, 8); p.lineTo(-23, 8); }, 4.2, MARK[0], S);
+      inkLine(q, (p) => { p.moveTo(-43, 22); p.lineTo(-26, 22); }, 4.2, MARK[0], S);
+    } }].concat(watchParts(10, 9, 30)), S);
+  }
+
+  /** Health: a heart with the arrow up. */
+  function iconHp(g, S) {
+    figure(g, [
+      { path: (q) => heartPath(q, 0, 3, 40), col: HEART, light: (q) => { q.fillStyle = 'rgba(255,240,228,0.6)'; q.beginPath(); ell(q, 20, -19, 9, 6, -0.6); q.fill(); } },
+      { path: (q) => upPath(q, 0, 2, 15), col: MARK },
+    ], S);
+  }
+
+  /** Running speed: a sailor's boot, hurrying. */
+  function iconMove(g, S) {
+    const X = -4;
+    const boot = (q) => { q.moveTo(-9 + X, -36); q.lineTo(14 + X, -36); q.lineTo(14 + X, 3); q.quadraticCurveTo(24 + X, 5, 35 + X, 9); q.quadraticCurveTo(45 + X, 13, 44 + X, 24); q.lineTo(-11 + X, 24); q.lineTo(-11 + X, 12); q.quadraticCurveTo(-13 + X, 0, -9 + X, -36); q.closePath(); };
+    figure(g, [
+      { raw: (q) => {
+        inkLine(q, (p) => { p.moveTo(-46, -10); p.lineTo(-28, -10); }, 4.2, MARK[0], S);
+        inkLine(q, (p) => { p.moveTo(-48, 4); p.lineTo(-24, 4); }, 4.2, MARK[0], S);
+        inkLine(q, (p) => { p.moveTo(-45, 18); p.lineTo(-27, 18); }, 4.2, MARK[0], S);
+      } },
+      { path: boot, col: LEATHER, detail: (q) => { q.beginPath(); for (const y of [-14, -6, 2]) { q.moveTo(8 + X, y); q.lineTo(16 + X, y + 3); } q.stroke(); } },
+      { path: (q) => q.rect(-11 + X, -42, 27, 9), col: PAPER },
+      { path: (q) => { q.moveTo(-13 + X, 22); q.lineTo(45 + X, 22); q.quadraticCurveTo(47 + X, 30, 40 + X, 31); q.lineTo(-13 + X, 31); q.closePath(); }, col: DARKWOOD },
+    ], S);
+  }
+
+  /** Through: an arrow passing clean through a monster (one of the sea's, in its printer's ink). */
+  function iconPierce(g, S) {
+    const W = (fn) => local({ x: 0, y: 1 }, -0.42, fn);
+    figure(g, [
+      { path: W((q) => q.rect(-34, -3.5, 64, 7)), col: [WOOD[2], WOOD[0], '#ecd1a6'] },
+      { raw: (q) => {
+        q.beginPath(); ell(q, -1, 3, 21, 18, 0); q.lineWidth = S.lw * 2; q.strokeStyle = INK; q.stroke(); q.fillStyle = PRINT; q.fill();
+        q.lineWidth = S.cut; q.strokeStyle = rgba(CUT, 0.7); q.beginPath(); q.arc(-1, 3, 15, Math.PI * 0.15, Math.PI * 0.6); q.stroke();
+        for (const ex of [-9, 6]) { q.beginPath(); ell(q, ex, -3, 5.5, 6.5, 0); q.fillStyle = CUT; q.fill(); q.beginPath(); circle(q, ex + 1.6, -2, 2.8); q.fillStyle = PRINT; q.fill(); }
+      } },
+      { path: W((q) => { q.moveTo(43, 0); q.lineTo(25, -12); q.lineTo(29, 0); q.lineTo(25, 12); q.closePath(); }), col: STEEL },
+      { path: W((q) => { q.moveTo(-24, 0); q.lineTo(-31, -9); q.lineTo(-39, -9); q.lineTo(-32, 0); q.lineTo(-39, 9); q.lineTo(-31, 9); q.closePath(); }), col: WHITE },
+    ], S);
+  }
+
+  /** Dawn: the sun coming up out of the sea (you made it through the night). */
+  function iconDawn(g, S) {
+    const hy = 10;
+    figure(g, [
+      { raw: (q) => {
+        for (let i = 0; i < 7; i++) {
+          const a = -Math.PI + (Math.PI * (i + 0.5)) / 7, c = Math.cos(a), s = Math.sin(a);
+          q.beginPath(); q.moveTo(c * 45, hy + s * 45); q.lineTo(c * 32 - s * 5, hy + s * 32 + c * 5); q.lineTo(c * 32 + s * 5, hy + s * 32 - c * 5); q.closePath();
+          q.fillStyle = SUN[0]; q.fill(); q.lineWidth = S.il * 1.2; q.strokeStyle = INK; q.stroke();
+        }
+      } },
+      { path: (q) => { q.moveTo(-27, hy); q.arc(0, hy, 27, Math.PI, 0, false); q.closePath(); }, col: SUN, light: (q) => { q.fillStyle = 'rgba(255,255,236,0.6)'; q.beginPath(); ell(q, 9, hy - 15, 8, 5, -0.4); q.fill(); } },
+      { path: (q) => { q.moveTo(-44, hy); q.lineTo(44, hy); q.lineTo(41, hy + 25); q.quadraticCurveTo(0, hy + 31, -41, hy + 25); q.closePath(); }, col: C.sea,
+        detail: (q) => {
+          q.save(); q.strokeStyle = SUN[0]; q.lineWidth = 3; q.beginPath(); q.moveTo(-14, hy + 7); q.lineTo(14, hy + 7); q.moveTo(-8, hy + 14); q.lineTo(8, hy + 14); q.moveTo(-3, hy + 20); q.lineTo(3, hy + 20); q.stroke(); q.restore();
+          q.beginPath(); q.moveTo(-36, hy + 9); q.quadraticCurveTo(-30, hy + 6, -24, hy + 9); q.moveTo(24, hy + 12); q.quadraticCurveTo(30, hy + 9, 36, hy + 12); q.stroke();
+        } },
+    ], S);
+  }
+
+  // The jobs' signs, for the page (end line, the save, My Stats): what each one carries, not its face,
+  // because a character's own look is chosen and the job's face would be someone else's.
+
+  /** A soft light under a sign, drawn before the ink so the outlines stay dark. */
+  function underGlow(g, x, y, r, a) {
+    const gl = g.createRadialGradient(x, y, r * 0.1, x, y, r);
+    gl.addColorStop(0, 'rgba(255,232,160,' + a + ')'); gl.addColorStop(1, 'rgba(255,220,130,0)');
+    g.fillStyle = gl; g.beginPath(); circle(g, x, y, r); g.fill();
+  }
+
+  /** Pioneer's sign: the round shield with the compass on it, north up, as it carries it. */
+  function iconPioneer(g, S) {
+    const N = JOBS.pioneer.neck, x = 0.6, y = -0.6;
+    figure(g, [
+      { path: (q) => ell(q, 0, 0, 37, 40, 0), col: BRASS },
+      { path: (q) => ell(q, x, y, 28, 31, 0), col: PAPER, detail: (q) => {
+        q.beginPath(); star4(q, x, y, 25, 6.6); q.stroke();
+        q.beginPath(); q.moveTo(x, y - 26.5); q.lineTo(x + 7.4, y - 7.2); q.lineTo(x, y); q.lineTo(x - 7.4, y - 7.2); q.closePath(); q.fillStyle = N[0]; q.fill(); q.stroke();
+        q.beginPath(); q.moveTo(x, y + 26.5); q.lineTo(x + 7.4, y + 7.2); q.lineTo(x, y); q.lineTo(x - 7.4, y + 7.2); q.closePath(); q.fillStyle = INK; q.fill();
+        q.beginPath(); circle(q, x, y, 4.2); q.fillStyle = BRASS[0]; q.fill(); q.stroke();
+      } },
+    ], S);
+  }
+
+  /** Lookout's sign: the longbow at rest with an arrow laid on it, string straight (the attack shows it drawn). */
+  function iconLookout(g, S) {
+    const W = (fn) => local({ x: -4, y: 2 }, -0.3, fn);
+    figure(g, [
+      { raw: W((q) => inkLine(q, (p) => { p.moveTo(-15, -38); p.lineTo(-15, 38); }, 3.6, '#f3ead6', S)) },
+      { path: W((q) => { q.moveTo(-17, -44); q.bezierCurveTo(6, -41, 23, -21, 23, 0); q.bezierCurveTo(23, 21, 6, 41, -17, 44); q.lineTo(-13, 37); q.bezierCurveTo(1, 33, 10, 17, 10, 0); q.bezierCurveTo(10, -17, 1, -33, -13, -37); q.closePath(); }), col: WOOD },
+      { path: W((q) => q.rect(-18, -3.5, 50, 7)), col: [WOOD[2], WOOD[0], '#ecd1a6'] },
+      { path: W((q) => { q.moveTo(50, 0); q.lineTo(30, -12); q.lineTo(34, 0); q.lineTo(30, 12); q.closePath(); }), col: STEEL },
+      { path: W((q) => { q.moveTo(-4, 0); q.lineTo(-13, -10); q.lineTo(-22, -10); q.lineTo(-15, 0); q.lineTo(-22, 10); q.lineTo(-13, 10); q.closePath(); }), col: WHITE },
+    ], S);
+  }
+
+  /** Stargazer's sign: the head of its staff, the brass astrolabe with a star lit in it, the star's points out past the ring. */
+  function iconStargazer(g, S) {
+    const o = { x: -5, y: 9 }, a = 0.38, W = (fn) => local(o, a, fn), A = on(o, 0, -27, a);
+    underGlow(g, A.x, A.y, 44, 0.9);
+    figure(g, [
+      { path: W((q) => q.rect(-4.2, -8, 8.4, 46)), col: WOOD },
+      { path: W((q) => ringPath(q, 0, -27, 19.5, 13)), col: BRASS },
+      { path: (q) => star4(q, A.x, A.y, 31, 7.4), col: MARK,
+        light: (q) => { q.fillStyle = 'rgba(255,214,110,0.55)'; q.beginPath(); circle(q, A.x, A.y, 7); q.fill(); } },
+    ], S);
+  }
+
+  /** Lamplighter's sign: the lantern hanging from the brass crook on top of its long pole, lit (the attack shows its light). */
+  function iconLamplighter(g, S) {
+    const L = { x: 8, y: 6 }, hx = L.x, hy = -31;
+    underGlow(g, L.x, L.y + 2, 36, 0.8);
+    figure(g, [
+      { path: local({ x: -24, y: 8 }, 0.32, (q) => q.rect(-4, -36, 8, 80)), col: DARKWOOD },
+      { path: (q) => { q.moveTo(-19.5, -24); q.quadraticCurveTo(-14, -45, hx, -43); q.quadraticCurveTo(hx + 12, -42, hx + 10, hy + 1); q.lineTo(hx + 3, hy + 1); q.quadraticCurveTo(hx + 4, -36, hx, -36); q.quadraticCurveTo(-9, -38, -12, -22); q.closePath(); }, col: BRASS },
+      { path: (q) => ringPath(q, L.x, L.y - 25, 5, 2.4), col: BRASS },
+      { path: (q) => { q.moveTo(L.x - 15, L.y - 12); q.lineTo(L.x, L.y - 24); q.lineTo(L.x + 15, L.y - 12); q.closePath(); }, col: BRASS },
+      { path: (q) => { q.moveTo(L.x - 13, L.y - 12); q.lineTo(L.x + 13, L.y - 12); q.lineTo(L.x + 11, L.y + 22); q.lineTo(L.x - 11, L.y + 22); q.closePath(); }, col: GLASS,
+        light: (q) => {
+          const gl = q.createRadialGradient(L.x, L.y + 6, 1, L.x, L.y + 6, 16); gl.addColorStop(0, 'rgba(255,255,240,1)'); gl.addColorStop(1, 'rgba(255,240,180,0)'); q.fillStyle = gl; q.fillRect(L.x - 13, L.y - 12, 26, 34);
+          q.beginPath(); q.moveTo(L.x, L.y - 5); q.bezierCurveTo(L.x + 4.6, L.y + 1, L.x + 6.6, L.y + 5.5, L.x + 6, L.y + 9); q.arc(L.x, L.y + 9, 6, 0, Math.PI, false); q.bezierCurveTo(L.x - 6.6, L.y + 5.5, L.x - 4.6, L.y + 1, L.x, L.y - 5); q.closePath();
+          q.fillStyle = EMBER[0]; q.fill(); q.beginPath(); ell(q, L.x, L.y + 10, 2.6, 3.8, 0); q.fillStyle = '#fff6d0'; q.fill();
+        } },
+      { path: (q) => q.rect(L.x - 14, L.y + 21, 28, 7.5), col: BRASS },
+    ], S);
+  }
+
+  /** Settings: a brass cog with a dark axle hole. */
+  function iconGear(g, S) {
+    const N = 8, R = 41, r = 30, d = TAU / N, wt = d * 0.19, wr = d * 0.28;
+    const cog = (q) => {
+      q.moveTo(r * Math.cos(-wr), r * Math.sin(-wr));
+      for (let i = 0; i < N; i++) {
+        const a = i * d;
+        q.lineTo(R * Math.cos(a - wt), R * Math.sin(a - wt));
+        q.lineTo(R * Math.cos(a + wt), R * Math.sin(a + wt));
+        q.lineTo(r * Math.cos(a + wr), r * Math.sin(a + wr));
+        q.arc(0, 0, r, a + wr, a + d - wr);
+      }
+      q.closePath();
+    };
+    figure(g, [{
+      path: cog, col: BRASS,
+      light: (q) => { q.fillStyle = 'rgba(255,246,214,0.5)'; q.beginPath(); ell(q, 15, -17, 15, 8, -0.75); q.fill(); },
+      detail: (q) => { q.beginPath(); circle(q, 0, 0, 18); q.stroke(); q.beginPath(); circle(q, 0, 0, 9.5); q.fill(); },
+    }], S);
+  }
+
+  const ICON = {
+    slash: iconSlash, arrow: iconArrow, star: iconStar, lamp: iconLamp,
+    stew: iconStew, tailwind: iconTailwind, courage: iconCourage, lodestone: iconLodestone,
+    heal: iconHeal, heal30: iconHeal, vacuum: iconVacuum, bomb: iconBomb, legend: iconLegend, dawn: iconDawn,
+    'slot.power': iconPower, 'slot.area': iconArea, 'slot.speed': iconSpeed, 'slot.hp': iconHp, 'slot.move': iconMove, 'slot.pickup': iconLodestone,
+    'stat.dmg': iconPower, 'stat.arc': iconArea, 'stat.blast': iconArea, 'stat.radius': iconArea, 'stat.cd': iconTime, 'stat.heal': iconHeal,
+    'stat.pierce': iconPierce,
+    pioneer: iconPioneer, lookout: iconLookout, stargazer: iconStargazer, lamplighter: iconLamplighter, gear: iconGear,
+  };
+  // World pictures as small pictures: the part that says who it is, fitted to the square.
+  const FIT = {
+    light: { x0: -30, y0: -30, x1: 30, y1: 30 },
+  };
+
+  /** A rim of paper round everything solid on c (rpx device pixels), behind it. */
+  function addRim(c, rpx) {
+    const w = c.width, h = c.height, g = c.getContext('2d');
+    const src = g.getImageData(0, 0, w, h).data, solid = new Uint8Array(w * h);
+    for (let i = 0; i < w * h; i++) solid[i] = src[i * 4 + 3] > 96 ? 1 : 0;
+    const out = g.createImageData(w, h), o = out.data, R = Math.ceil(rpx + 1);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        let best = 1e9;
+        for (let dy = -R; dy <= R; dy++) {
+          const yy = y + dy; if (yy < 0 || yy >= h) continue;
+          for (let dx = -R; dx <= R; dx++) {
+            const xx = x + dx; if (xx < 0 || xx >= w || !solid[yy * w + xx]) continue;
+            const dd = dx * dx + dy * dy; if (dd < best) best = dd;
+          }
+        }
+        const a = clamp(rpx + 0.5 - Math.sqrt(best), 0, 1);
+        if (a > 0) { const k = (y * w + x) * 4; o[k] = RIM[0]; o[k + 1] = RIM[1]; o[k + 2] = RIM[2]; o[k + 3] = Math.round(a * 245); }
+      }
+    }
+    const t = makeCanvas(w, h); t.getContext('2d').putImageData(out, 0, 0);
+    g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'destination-over'; g.drawImage(t, 0, 0); g.restore();
+  }
+
+  /**
+   * How much to shrink a small picture so its ink and its paper rim stay inside the square: the
+   * outline is about 1.6 CSS px whatever the size, so at 14 to 28 px the parts drawn out to the
+   * edge of -44..44 would be cut. draw(q, cx, cy, f) paints it round (cx, cy) shrunk by f; it is
+   * painted once on a bigger canvas and measured, then shrunk round the middle only as far as
+   * needed (1 = as drawn).
+   */
+  function iconFit(draw, size, res, rim, ink) {
+    const px = Math.max(8, Math.round(size * res)), P = Math.round(px * 1.6), t = makeCanvas(P, P), q = t.getContext('2d');
+    draw(q, P / 2, P / 2, 1);
+    const d = q.getImageData(0, 0, P, P).data;
+    let x0 = P, y0 = P, x1 = -1, y1 = -1;
+    for (let y = 0; y < P; y++) for (let x = 0; x < P; x++) if (d[(y * P + x) * 4 + 3] > 96) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    if (x1 < 0) return 1;
+    const room = (size / 2 - rim - 0.3) * res, sides = [P / 2 - x0, x1 + 1 - P / 2, P / 2 - y0, y1 + 1 - P / 2];
+    let f = 1;
+    for (const e of sides) if (e > room) f = Math.min(f, (room - ink) / (e - ink));
+    return Math.max(0.6, f);
+  }
+
+  /** The small picture for a code, size CSS px square, at res device pixels per CSS px. */
+  /** Lines for a small picture: the outline never under 1.5 CSS px (art bible 3.5), where styleFor's
+   *  clamp would thin it below about 23 px; the picture shrinks to make room instead. */
+  function iconStyle(u) { const s = styleFor(u); s.lw = Math.max(s.lw, Math.min(18, 1.5 / u)); return s; }
+  function iconPic(code, size, res) {
+    const key = 'icon|' + code + '|' + size + '|' + res.toFixed(3);
+    let p = cache.get(key);
+    if (p) { cache.delete(key); cache.set(key, p); return p; }
+    const own = ICON[code], sp = SPEC[code];
+    if (!own && !sp) return null;
+    const px = Math.max(8, Math.round(size * res)), c = makeCanvas(px, px), g = c.getContext('2d');
+    const rim = size < 18 ? 1 : 1.25;
+    let draw, u;
+    if (own) {
+      u = size / 100;
+      draw = (q, cx, cy, f) => { const k = u * f * res; q.setTransform(k, 0, 0, k, cx, cy); own(q, iconStyle(u * f)); };
+    } else {
+      // a world picture: its telling part fitted to the square, in its resting frame
+      const b = FIT[code] || sp.box, mx = (b.x0 + b.x1) / 2, my = (b.y0 + b.y1) / 2, A = sp.anims ? sp.anims.idle : sp.loop;
+      u = (0.84 * size) / Math.max(b.x1 - b.x0, b.y1 - b.y0);
+      draw = (q, cx, cy, f) => {
+        const k = u * f * res;
+        q.setTransform(k, 0, 0, k, cx - mx * k, cy - my * k);
+        sp.paint(q, iconStyle(u * f), sp.anims ? 'idle' : null, A.still || 0, code === 'light' ? { tier: 1 } : NONE);
+      };
+    }
+    draw(g, px / 2, px / 2, iconFit(draw, size, res, rim, 1.45 * iconStyle(u).lw * u * res));
+    if (own) finish(g, paperGrain, 0.14, 0); else finish(g, sp.texture, sp.alpha || 0, 0);
+    addRim(c, Math.max(1, rim * res));
+    p = { c: c, w: size, h: size };
+    cache.set(key, p);
+    cacheBytes += px * px * 4;
+    return p;
+  }
+
+  /** Draw a code's small picture centred on (x, y), size units across, in the current transform. */
+  function icon(ctx, code, x, y, size) {
+    const s = size || 24, p = iconPic(code, s, curRes);
+    if (!p) return false;
+    ctx.drawImage(p.c, x - s / 2, y - s / 2, s, s);
+    return true;
+  }
+
+  const iconUrls = new Map();
+  /** The same small picture as an image address for the page (img src): size CSS px, res device px per CSS px. */
+  function iconURL(code, size, res) {
+    const r = res || (typeof devicePixelRatio !== 'undefined' ? Math.min(2, devicePixelRatio || 1) : 1), key = code + '|' + size + '|' + r;
+    let url = iconUrls.get(key);
+    if (url == null) {
+      const p = iconPic(code, size, r);
+      url = p ? p.c.toDataURL('image/png') : '';
+      iconUrls.set(key, url);
+    }
+    return url;
+  }
+
+  const iconQueue = [];
+  /** Make the page's small pictures ahead (in the lobby): pairs [[code, size], ...]; call again until true. */
+  function warmIcons(pairs, ms) {
+    if (pairs) { iconQueue.length = 0; for (const p of pairs) iconQueue.push(p); }
+    const end = now() + (ms == null ? 1e9 : ms);
+    while (iconQueue.length && now() < end) { const p = iconQueue.shift(); iconURL(p[0], p[1]); }
+    return iconQueue.length === 0;
+  }
+
+  // ---------------------------------------------------------------- the boss's shots
+
+  /** The boss's shot, pointing +x: a drop of its ink with an orange glow in it, two drops behind. */
+  function paintShot(g, R) {
+    const gl = g.createRadialGradient(0, 0, R * 0.3, 0, 0, R * 2.2);
+    gl.addColorStop(0, rgba(DANGER, 0.6)); gl.addColorStop(1, rgba(DANGER, 0));
+    g.fillStyle = gl; g.beginPath(); circle(g, 0, 0, R * 2.2); g.fill();
+    g.fillStyle = PRINT; g.beginPath(); circle(g, -R * 1.75, -R * 0.3, R * 0.3); circle(g, -R * 2.35, R * 0.22, R * 0.2); g.fill();
+    const drop = (q) => { q.moveTo(-R * 1.6, 0); q.bezierCurveTo(-R * 0.95, -R * 0.5, -R * 0.6, -R, 0, -R); q.arc(0, 0, R, -Math.PI / 2, Math.PI / 2, false); q.bezierCurveTo(-R * 0.6, R, -R * 0.95, R * 0.5, -R * 1.6, 0); q.closePath(); };
+    g.beginPath(); drop(g); g.fillStyle = PRINT; g.fill();
+    g.lineWidth = Math.max(1.2, R * 0.16); g.strokeStyle = rgba(CUT, 0.85); g.stroke();
+    const core = g.createRadialGradient(R * 0.12, -R * 0.08, 0, R * 0.12, -R * 0.08, R * 0.78);
+    core.addColorStop(0, '#fff3c8'); core.addColorStop(0.45, '#ffbe5c'); core.addColorStop(1, rgba(DANGER, 0));
+    g.fillStyle = core; g.beginPath(); circle(g, R * 0.12, -R * 0.08, R * 0.78); g.fill();
+  }
+  fx.shot = function (ctx, x, y, angle, r) {
+    const R = r || 9, box = { x0: -R * 2.6, y0: -R * 2.3, x1: R * 2.3, y1: R * 2.3 };
+    const p = picture('shot|' + R + '|' + curRes.toFixed(3), box, 1, curRes, (g) => paintShot(g, R));
+    ctx.save(); ctx.translate(x, y); ctx.rotate(angle || 0);
+    ctx.drawImage(p.c, p.x0, p.y0, p.w, p.h);
+    ctx.restore();
+  };
+
+  // ---------------------------------------------------------------- the plaza's floor
+
+  // The quay you land on: old planks running across, nailed at the joints, dark with the night.
+  // A tile of six planks repeats; the joints step along so no seam lines up with the one above.
+  const QW = 680, QP = 34, QH = QP * 6;
+  function paintQuay(q) {
+    const tones = ['#5a4836', '#534231', '#604c38', '#4e3e2f', '#5c4733'];
+    for (let row = 0; row < 6; row++) {
+      const y = row * QP, j0 = (row * 97) % 170;
+      for (let k = -1; k < 5; k++) {
+        // a row holds four planks per tile: planks k and k + 4 are the same plank, so the tile's edges meet
+        const r = rng(611 + row * 17 + (((k % 4) + 4) % 4) * 5), x = j0 + k * 170, wseg = 170;
+        q.fillStyle = tones[Math.floor(r() * tones.length)]; q.fillRect(x, y, wseg, QP);
+        // light from the top: a paler upper edge, a darker lower edge
+        q.fillStyle = 'rgba(255,236,200,0.07)'; q.fillRect(x, y + 1.5, wseg, QP * 0.35);
+        q.fillStyle = 'rgba(16,10,6,0.18)'; q.fillRect(x, y + QP * 0.72, wseg, QP * 0.28);
+        // grain
+        q.strokeStyle = 'rgba(28,18,10,0.32)'; q.lineWidth = 0.9;
+        for (let n = 0; n < 3; n++) {
+          const gy = y + 6 + r() * (QP - 12), ph = r() * TAU;
+          q.beginPath(); q.moveTo(x + 6, gy);
+          for (let s = 6; s <= wseg - 6; s += 8) q.lineTo(x + s, gy + Math.sin(s * 0.06 + ph) * 1.6);
+          q.stroke();
+        }
+        if (r() < 0.45) {
+          const kx = x + 30 + r() * (wseg - 60), ky = y + 10 + r() * (QP - 20);
+          q.beginPath(); ell(q, kx, ky, 5, 2.6, 0); q.strokeStyle = 'rgba(28,18,10,0.5)'; q.lineWidth = 1; q.stroke();
+          q.beginPath(); ell(q, kx, ky, 1.8, 1, 0); q.fillStyle = 'rgba(28,18,10,0.55)'; q.fill();
+        }
+        // nails either side of the joint
+        q.fillStyle = 'rgba(22,15,10,0.8)';
+        for (const nx of [x + 6, x + wseg - 6]) for (const ny of [y + 8, y + QP - 8]) { q.beginPath(); circle(q, nx, ny, 1.6); q.fill(); }
+        q.fillStyle = 'rgba(255,240,210,0.25)';
+        for (const nx of [x + 6, x + wseg - 6]) for (const ny of [y + 8, y + QP - 8]) { q.beginPath(); circle(q, nx + 0.5, ny - 0.5, 0.6); q.fill(); }
+        // the joint
+        q.strokeStyle = 'rgba(20,13,8,0.9)'; q.lineWidth = 2; q.beginPath(); q.moveTo(x, y); q.lineTo(x, y + QP); q.stroke();
+      }
+      // the gap between planks
+      q.strokeStyle = 'rgba(18,12,8,0.92)'; q.lineWidth = 2.4; q.beginPath(); q.moveTo(0, y); q.lineTo(QW, y); q.stroke();
+      q.strokeStyle = 'rgba(255,236,200,0.08)'; q.lineWidth = 1; q.beginPath(); q.moveTo(0, y + 1.8); q.lineTo(QW, y + 1.8); q.stroke();
+    }
+  }
+  const quayTiles = new Map();
+  /** The quay's planks over the world rectangle (x0, y0, w, h), at the current resolution. */
+  function quay(ctx, x0, y0, w, h) {
+    const rk = curRes.toFixed(3);
+    let tile = quayTiles.get(rk);
+    if (!tile) {
+      // not square: a tile canvas QW wide and QH tall
+      const pw = Math.max(32, Math.min(2048, Math.round(QW * curRes))), ph = Math.max(32, Math.min(2048, Math.round(QH * curRes)));
+      tile = makeCanvas(pw, ph);
+      const q = tile.getContext('2d');
+      q.setTransform(pw / QW, 0, 0, ph / QH, 0, 0);
+      paintQuay(q);
+      q.setTransform(1, 0, 0, 1, 0, 0); q.globalCompositeOperation = 'source-atop'; q.globalAlpha = 0.22; q.fillStyle = paperGrain(q); q.fillRect(0, 0, pw, ph);
+      quayTiles.set(rk, tile);
+      if (quayTiles.size > 3) quayTiles.delete(quayTiles.keys().next().value);
+    }
+    const pat = ctx.createPattern(tile, 'repeat');
+    if (pat.setTransform && typeof DOMMatrix !== 'undefined') pat.setTransform(new DOMMatrix().scale(QW / tile.width, QH / tile.height));
+    ctx.fillStyle = pat;
+    ctx.fillRect(x0, y0, w, h);
+  }
+  /** The quay's edge along the water at y, from x0 to x1: a heavy beam with bolts. */
+  function quayEdge(ctx, x0, x1, y) {
+    ctx.save();
+    ctx.fillStyle = '#3e2f22'; ctx.fillRect(x0, y - 7, x1 - x0, 14);
+    ctx.fillStyle = 'rgba(255,236,200,0.12)'; ctx.fillRect(x0, y - 7, x1 - x0, 3);
+    ctx.fillStyle = 'rgba(12,8,5,0.5)'; ctx.fillRect(x0, y + 4, x1 - x0, 3);
+    ctx.strokeStyle = 'rgba(14,9,6,0.95)'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(x0, y - 7); ctx.lineTo(x1, y - 7); ctx.moveTo(x0, y + 7); ctx.lineTo(x1, y + 7); ctx.stroke();
+    for (let x = Math.ceil(x0 / 64) * 64 + 20; x < x1; x += 64) {
+      ctx.beginPath(); circle(ctx, x, y, 2.4); ctx.fillStyle = '#20160e'; ctx.fill();
+      ctx.beginPath(); circle(ctx, x + 0.6, y - 0.7, 0.9); ctx.fillStyle = 'rgba(255,240,210,0.35)'; ctx.fill();
+    }
+    ctx.restore();
+  }
+
   // ================================================================ the codes
 
   const LOOP8 = { frames: 8, fps: 8, loop: true, still: 0 };
@@ -1707,6 +2353,9 @@
       return { frames: A.frames, fps: A.fps, loop: !!A.loop, hit: A.hit };
     },
     draw: draw, ground: ground, fog: fog, beam: beam, night: night, fx: fx, setRes: setRes, reset: reset,
+    /** Small pictures: every ICON code, and the world codes fitted to a square. */
+    ICONS: Object.keys(ICON),
+    icon: icon, iconURL: iconURL, warmIcons: warmIcons, quay: quay, quayEdge: quayEdge,
     tick: tick, warm: warm,
     cacheBytes: function () { return cacheBytes; },
     /** Change the picture cache's size (MB); a review page that shows everything enlarged needs more. */
