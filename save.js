@@ -2,10 +2,10 @@
  * save.js: the player's save in this browser. Pure logic: no DOM and no storage calls;
  * game.js reads and writes the text kept under KEY.
  *
- * Format: v1-progression.md section 6 (v, mode, buzz, tickets, weapons, heroes, pets, cards,
- * cardPity, jars, receipts, rare, runs). This step uses heroes[*].sp and .skills, runs, and
- * stats, which this step adds for My Stats; every other field keeps its default until the
- * step that needs it. A save from a newer version is refused, never overwritten.
+ * Fields: v, mode, buzz, tickets, weapons, heroes, pets, cards, cardPity, jars, receipts, rare,
+ * runs, stats. This build uses heroes[*].sp and .skills (one entry per job), runs, and stats
+ * (My Stats); every other field keeps its default until something needs it. A save from a
+ * newer version is refused, never overwritten.
  *
  * Save code, also the content of the backup file:
  *   "TD1." + base64url(the save's JSON as UTF-8) + "." + first 8 hex of SHA-256(that JSON)
@@ -23,21 +23,84 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (Fair, Skills) {
   'use strict';
 
-  const KEY = 'trending-defense.save.v1';
-  const VERSION = 1;
+  const KEY = 'trending-defense.save.v1'; // the first name stays, so saves made before 12/6 still load
+  const VERSION = 2;
   const RUNS_KEPT = 50;
   const CODE_V = 1; // the save code's own format; a later format gets TD2 and is refused as newer
   const CODE_PREFIX = 'TD' + CODE_V;
-
-  // One step per old version: MIGRATIONS[n] turns a version n save into version n + 1.
-  // Version 1 is the first, so there is nothing to convert yet; step 3 adds MIGRATIONS[1].
-  const MIGRATIONS = Object.freeze({});
 
   const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
   const isObj = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
   const clone = (x) => JSON.parse(JSON.stringify(x));
   const count = (x) => (typeof x === 'number' && Number.isFinite(x) && x >= 0 ? Math.floor(x) : 0);
   const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+  // Version 1 heroes and the job each became on 12/6 (the new world). Old hero ids found
+  // anywhere else (the hero picked last time) go through this table too.
+  const RENAMED = Object.freeze({ blade: 'pioneer', rocketeer: 'stargazer', crisp: 'lamplighter' });
+
+  // Version 1's skill slots, one point a level (a fixed record of v1, not today's tree).
+  const V1_SLOTS = Object.freeze(['power', 'area', 'speed', 'hp', 'move', 'pickup']);
+
+  /** Every point a v1 hero had: the ones left plus every level learned, given back. */
+  function v1Points(h) {
+    let n = count(h.sp);
+    if (isObj(h.skills)) {
+      for (const slot of V1_SLOTS) {
+        const lv = has(h.skills, slot) ? Number(h.skills[slot]) : 0;
+        if (Number.isSafeInteger(lv) && lv > 0) n += lv;
+      }
+    }
+    return n;
+  }
+
+  /**
+   * Version 1 to 2: each old hero becomes its job. The job's tree is new, so every point the
+   * hero had, learned or not, comes back unspent: no one ends up with fewer points. Wins,
+   * kills and runs move along; a job that already had an entry adds them up.
+   */
+  function v1to2(s) {
+    const out = clone(s);
+    out.v = 2;
+    if (isObj(s.heroes)) {
+      out.heroes = {};
+      for (const id of Object.keys(s.heroes)) if (!has(RENAMED, id)) out.heroes[id] = clone(s.heroes[id]);
+      for (const id of Object.keys(RENAMED)) {
+        const h = s.heroes[id];
+        if (!isObj(h)) continue;
+        const to = RENAMED[id], prev = isObj(out.heroes[to]) ? out.heroes[to] : {};
+        out.heroes[to] = {
+          wins: count(prev.wins) + count(h.wins),
+          kills: count(prev.kills) + count(h.kills),
+          stage: Math.max(count(prev.stage), count(h.stage)),
+          legendWins: count(prev.legendWins) + count(h.legendWins),
+          challenges: (Array.isArray(prev.challenges) ? prev.challenges : []).concat(Array.isArray(h.challenges) ? h.challenges : []),
+          sp: count(prev.sp) + v1Points(h),
+          skills: isObj(prev.skills) ? prev.skills : {},
+        };
+      }
+    }
+    if (isObj(s.stats) && isObj(s.stats.heroes)) {
+      const hs = s.stats.heroes;
+      out.stats.heroes = {};
+      for (const id of Object.keys(hs)) if (!has(RENAMED, id)) out.stats.heroes[id] = clone(hs[id]);
+      for (const id of Object.keys(RENAMED)) {
+        if (!isObj(hs[id])) continue;
+        const to = RENAMED[id], prev = isObj(out.stats.heroes[to]) ? out.stats.heroes[to] : {};
+        // The tree starts empty again, so "first full" is counted afresh.
+        out.stats.heroes[to] = { runs: count(prev.runs) + count(hs[id].runs), fullAt: null, afterFull: 0 };
+      }
+    }
+    if (Array.isArray(s.runs)) {
+      out.runs = s.runs.map(function (r) {
+        return isObj(r) && has(RENAMED, r.hero) ? Object.assign(clone(r), { hero: RENAMED[r.hero] }) : clone(r);
+      });
+    }
+    return out;
+  }
+
+  // One step per old version: MIGRATIONS[n] turns a version n save into version n + 1.
+  const MIGRATIONS = Object.freeze({ 1: v1to2 });
 
   function heroIds() {
     return Object.keys(Skills.JOBS);
@@ -51,15 +114,15 @@
     return { runs: 0, fullAt: null, afterFull: 0 };
   }
 
-  // My Stats: only what steps 2's checks need (v1-progression.md sections 9 and 10), no personal data.
+  // My Stats: only what the skill checks need, no personal data.
   function freshStats() {
     const heroes = {};
     for (const id of heroIds()) heroes[id] = freshHeroStats();
     return {
       days: {},        // local date -> runs finished that day
       runs: 0,         // runs finished
-      wins: 0,         // Mothership defeated
-      quits: 0,        // ended early with 🏳
+      wins: 0,         // made it to dawn (the Island Fish beaten)
+      quits: 0,        // back to port early
       spGot: 0,        // skill points received
       learn: 0,        // levels added one at a time
       auto: 0,         // Auto-assign presses that added something
@@ -67,7 +130,7 @@
       reset: 0,        // Reset all presses that took something back
       restoreOk: 0,    // backups restored
       restoreBad: 0,   // restores refused (bad code or file)
-      heroes: heroes,  // per hero: runs, the run its first tier filled up, runs after that
+      heroes: heroes,  // per job: runs, the run its first tier filled up, runs after that
     };
   }
 
@@ -154,7 +217,7 @@
   }
 
   /**
-   * A clean version 1 save from any version 1 object: every field present with the right type.
+   * A clean save of this version from any object of this version: every field present with the right type.
    * Fields later steps own are kept as they are when their shape is right, else the default.
    */
   function normalize(src) {
@@ -385,6 +448,7 @@
     KEY: KEY,
     VERSION: VERSION,
     RUNS_KEPT: RUNS_KEPT,
+    RENAMED: RENAMED,
     CODE_PREFIX: CODE_PREFIX,
     MIGRATIONS: MIGRATIONS,
     fresh: fresh,

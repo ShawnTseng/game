@@ -2,12 +2,16 @@
  * game-core.js: pure game state and update logic. No DOM, no display text.
  * Ids and numbers only; game.js draws it and i18n.js names it.
  *
+ * One run is one night on the beach outside Fog Harbor (world-full.md): the job's own attack
+ * fires by itself, monsters come from every side, a Sea Serpent every 60 s drops a driftwood
+ * crate, and the Island Fish comes at 4:30. Defeat it and you made it to dawn.
+ *
  * Browser: plain <script> after fair.js and skills.js; sets globalThis.GameCore.
  * Node: require or import it; it requires ./fair.js and ./skills.js itself.
  *
  * Randomness:
- *   - level-up cards and supply crates use Fair (seeded, verifiable, logged);
- *   - everything else (spawn spots, enemy mix, small drops) uses a separate
+ *   - level-up cards and driftwood crates use Fair (seeded, verifiable, logged);
+ *   - everything else (spawn spots, monster mix, small drops) uses a separate
  *     mulberry32 PRNG. That part is NOT covered by the fairness check.
  */
 (function (root, factory) {
@@ -25,13 +29,13 @@
   const TICKS_PER_SEC = 60;
   const DT = 1 / TICKS_PER_SEC;
   const BOSS_TIME = 270;          // 4:30
-  const ELITE_EVERY = 60;         // a Big Saucer every 60 s
+  const ELITE_EVERY = 60;         // a Sea Serpent every 60 s
   const RING_FIRST = 40;
   const RING_EVERY = 45;
   const MAX_ALIVE = 520;
   const CELL = 64;
   const GRID = 64;                // 64 x 64 cells of 64 px around the player
-  const SMALL_MAX_R = 20;         // enemies bigger than this live in st.bigs, not in the grid
+  const SMALL_MAX_R = 20;         // monsters bigger than this live in st.bigs, not in the grid
   const MAX_LEVEL = 5;
   const INVULN = 0.6;             // seconds of invulnerability after a hit
   const PLAYER_R = 16;
@@ -40,123 +44,143 @@
   const PICKUP_R = 80;
   const GEM_CAP = 500;
   const BOMB_DMG = 900;
-  const KNIFE_R = 18;
-  const ROCKET_R = 8;
   const SHOT_R = 9;
   const HEAL_CHEST = 0.5;
   const HEAL_FALLBACK = 0.3;
   const MAX_EVENTS = 900;
 
+  // The four first jobs (jobs.md). Each starts its run with its own attack.
   const HEROES = Object.freeze([
-    Object.freeze({ id: 'blade', weapon: 'knife' }),
-    Object.freeze({ id: 'rocketeer', weapon: 'rocket' }),
-    Object.freeze({ id: 'crisp', weapon: 'sonic' }),
+    Object.freeze({ id: 'pioneer', weapon: 'slash' }),
+    Object.freeze({ id: 'lookout', weapon: 'arrow' }),
+    Object.freeze({ id: 'stargazer', weapon: 'star' }),
+    Object.freeze({ id: 'lamplighter', weapon: 'lamp' }),
   ]);
 
-  const WEAPON_IDS = Object.freeze(['knife', 'rocket', 'sonic', 'chain']);
-  const PASSIVE_IDS = Object.freeze(['fans', 'speed', 'heat', 'magnet']);
+  const WEAPON_IDS = Object.freeze(['slash', 'arrow', 'star', 'lamp']);
+  const PASSIVE_IDS = Object.freeze(['stew', 'tailwind', 'courage', 'lodestone']);
 
-  // Each weapon: the stats shown on cards, and one row per level (Lv1 to Lv5).
+  // Each attack: the stats shown on cards, and one row per level (Lv1 to Lv5).
+  // Tuned 12/6 with the test autopilot against the three heroes before them (git 430459c).
   const WEAPONS = {
-    knife: {
-      stats: ['count', 'dmg', 'radius'],
-      spin: 4.0,       // rad/s
-      hitCd: 0.4,      // a knife hits the same enemy at most once per 0.4 s
+    // Pioneer: about once a second, an arc toward the nearest monster over the half circle in
+    // front, pushing them away. Levels: a wider arc, one more cut (each cut aims at the nearest
+    // monster again, so the back stays open: the pioneer fears what comes from afar).
+    slash: {
+      stats: ['count', 'dmg', 'arc'],
+      reach: 120,      // how far the arc reaches
+      gap: 0.15,       // seconds between the cuts of one swing
+      push: 30,
       levels: [
-        { count: 2, dmg: 12, radius: 80 },
-        { count: 3, dmg: 14, radius: 92 },
-        { count: 3, dmg: 18, radius: 104 },
-        { count: 4, dmg: 22, radius: 116 },
-        { count: 5, dmg: 27, radius: 130 },
+        { count: 1, dmg: 16, arc: 180, cd: 1.0 },
+        { count: 1, dmg: 20, arc: 200, cd: 1.0 },
+        { count: 2, dmg: 23, arc: 200, cd: 1.0 },
+        { count: 2, dmg: 28, arc: 225, cd: 1.0 },
+        { count: 3, dmg: 33, arc: 250, cd: 1.0 },
       ],
     },
-    rocket: {
-      stats: ['count', 'dmg', 'blast', 'turn', 'cd'],
-      speed: 330,
-      life: 2.6,
+    // Lookout: shoots the nearest monster again and again; an arrow goes through one and on.
+    // Levels: one more arrow, through one more.
+    arrow: {
+      stats: ['count', 'pierce', 'dmg', 'cd'],
+      speed: 760,
+      range: 460,      // aims this far, and an arrow flies this far
+      r: 7,
+      push: 30,
       levels: [
-        { count: 1, dmg: 26, blast: 52, turn: 2.6, cd: 1.5 },
-        { count: 2, dmg: 28, blast: 56, turn: 3.0, cd: 1.5 },
-        { count: 2, dmg: 34, blast: 64, turn: 3.4, cd: 1.4 },
-        { count: 3, dmg: 38, blast: 72, turn: 3.8, cd: 1.3 },
-        { count: 4, dmg: 46, blast: 84, turn: 4.4, cd: 1.2 },
+        { count: 1, pierce: 1, dmg: 11, cd: 0.6 },
+        { count: 1, pierce: 2, dmg: 13, cd: 0.6 },
+        { count: 2, pierce: 2, dmg: 11, cd: 0.7 },
+        { count: 2, pierce: 3, dmg: 12, cd: 0.7 },
+        { count: 3, pierce: 3, dmg: 13, cd: 0.7 },
       ],
     },
-    sonic: {
-      stats: ['dmg', 'radius', 'cd', 'push'],
+    // Stargazer: a circle lights up where the monsters crowd most; half a second later a star
+    // falls there and bursts. Levels: one more star, a bigger burst.
+    star: {
+      stats: ['count', 'dmg', 'blast', 'cd'],
+      range: 480,      // looks for the crowd this close
+      fall: 0.5,       // seconds from the circle to the burst
+      push: 140,
+      levels: [
+        { count: 1, dmg: 30, blast: 64, cd: 1.6 },
+        { count: 1, dmg: 34, blast: 74, cd: 1.5 },
+        { count: 2, dmg: 40, blast: 78, cd: 1.5 },
+        { count: 2, dmg: 46, blast: 88, cd: 1.4 },
+        { count: 3, dmg: 54, blast: 100, cd: 1.3 },
+      ],
+    },
+    // Lamplighter: about every 2 seconds light rings out from you: it hits and pushes monsters
+    // away, and you heal in it. Levels: a bigger ring, more healing.
+    lamp: {
+      stats: ['radius', 'heal', 'dmg', 'cd'],
       expand: 0.35,    // seconds for the ring to reach full size
       levels: [
-        { dmg: 14, radius: 120, cd: 2.2, push: 300 },
-        { dmg: 18, radius: 135, cd: 2.0, push: 320 },
-        { dmg: 23, radius: 150, cd: 1.8, push: 340 },
-        { dmg: 28, radius: 170, cd: 1.6, push: 360 },
-        { dmg: 35, radius: 200, cd: 1.35, push: 400 },
-      ],
-    },
-    chain: {
-      stats: ['dmg', 'bounces', 'cd'],
-      range: 360,      // first target must be this close to the player
-      hop: 150,        // each bounce must be this close to the last target
-      levels: [
-        { dmg: 18, bounces: 2, cd: 1.5 },
-        { dmg: 22, bounces: 3, cd: 1.4 },
-        { dmg: 27, bounces: 4, cd: 1.3 },
-        { dmg: 32, bounces: 5, cd: 1.2 },
-        { dmg: 40, bounces: 7, cd: 1.1 },
+        { dmg: 14, radius: 120, cd: 2.0, push: 300, heal: 0.3 },
+        { dmg: 18, radius: 135, cd: 1.9, push: 320, heal: 0.4 },
+        { dmg: 23, radius: 150, cd: 1.75, push: 340, heal: 0.5 },
+        { dmg: 28, radius: 170, cd: 1.6, push: 360, heal: 0.6 },
+        { dmg: 35, radius: 200, cd: 1.4, push: 400, heal: 0.8 },
       ],
     },
   };
+
+  // The stat each attack's "range" skill changes (jobs.md: 攻擊範圍).
+  const AREA_STAT = Object.freeze({ slash: 'reach', arrow: 'range', star: 'blast', lamp: 'radius' });
 
   // Per level.
   const PASSIVES = {
-    fans: { hp: 20 },      // +20 max HP and heal 20
-    speed: { pct: 10 },    // +10% move speed
-    heat: { pct: 10 },     // +10% damage
-    magnet: { pct: 30 },   // +30% pickup radius
+    stew: { hp: 20 },         // +20 max HP and heal 20
+    tailwind: { pct: 10 },    // +10% move speed
+    courage: { pct: 10 },     // +10% damage
+    lodestone: { pct: 30 },   // +30% pickup radius
   };
 
-  // Tuned 12/5 with the test autopilot over 48 runs: the first numbers (boss HP 7000;
-  // damage swarm 6, normal 8, fast 7, mecha 14, elite 16) won 25% of runs. These win
-  // about 60%, so a first-time player can usually reach the end.
+  // The first night: the beach outside Fog Harbor (world-full.md). Same numbers as the monsters
+  // before them: the 12/5 tuning won about 60% of autopilot runs.
   const ENEMY_TYPES = {
-    swarm: { hp: 9, speed: 70, dmg: 5, r: 12, xp: 1 },
-    normal: { hp: 22, speed: 85, dmg: 7, r: 14, xp: 1 },
-    fast: { hp: 12, speed: 160, dmg: 6, r: 13, xp: 1 },
-    mecha: { hp: 80, speed: 55, dmg: 12, r: 18, xp: 3 },
-    elite: { hp: 450, speed: 64, dmg: 14, r: 32, xp: 10 },
-    boss: { hp: 5600, speed: 40, dmg: 22, r: 72, xp: 0 },
+    snakelet: { hp: 9, speed: 70, dmg: 5, r: 12, xp: 1 },       // small sea snakes: come in crowds
+    lacedragon: { hp: 22, speed: 85, dmg: 7, r: 14, xp: 1 },    // little lace dragons: the plain ones
+    flyfish: { hp: 12, speed: 160, dmg: 6, r: 13, xp: 1 },      // flying fish: fast
+    crab: { hp: 80, speed: 55, dmg: 12, r: 18, xp: 3 },         // castle crabs: hard
+    serpent: { hp: 450, speed: 64, dmg: 14, r: 32, xp: 10 },    // the Sea Serpent: every 60 s, drops a crate
+    islandfish: { hp: 5600, speed: 40, dmg: 22, r: 72, xp: 0 }, // the Island Fish: at 4:30, before dawn
   };
+  const ELITE = 'serpent';
+  const BOSS_TYPE = 'islandfish';
 
   const BOSS = { shotEvery: 2.6, shotCount: 12, shotSpeed: 130, shotDmg: 12, shotLife: 9, minionEvery: 7, minions: 6 };
 
-  // This week's event (chosen by "last week's vote"): likes drop +50%.
-  const EVENT = Object.freeze({ id: 'hijack', likeBonus: 0.5 });
-
-  const VOTE_CANDIDATES = Object.freeze(['congee', 'ronaldough', 'messy']);
+  // This week's notice on the guild board: glimmers +50%.
+  const EVENT = Object.freeze({ id: 'glimmers', bonus: 0.5 });
 
   // ---------------------------------------------------------------- skills
 
-  // The stats a skill may change in this step, and how: '%' stats multiply the v0 value
-  // where it is read (next to the passives), player.hp adds to the starting max HP.
-  // No skill reaches a draw: levelUpPool, Fair's tables and verifyRun never see them.
+  // The stats a skill may change, and how: '%' stats multiply the run's value where it is read
+  // (next to the passives), player.hp adds to the starting max HP. Each job's three own slots
+  // change its own attack only (jobs.md). No skill reaches a draw: levelUpPool, Fair's tables
+  // and verifyRun never see them.
   const SKILL_STATS = Object.freeze([
-    'knife.dmg', 'knife.radius', 'knife.spin',
-    'rocket.dmg', 'rocket.blast', 'rocket.cd',
-    'sonic.dmg', 'sonic.radius', 'sonic.cd',
+    'slash.dmg', 'slash.reach', 'slash.cd',
+    'arrow.dmg', 'arrow.range', 'arrow.cd',
+    'star.dmg', 'star.blast', 'star.cd',
+    'lamp.dmg', 'lamp.radius', 'lamp.cd',
     'player.hp', 'player.speed', 'player.pickup',
   ]);
 
   /** Multipliers for one run, from the stat totals of its skills. No skills: every one is exactly 1. */
   function skillMods(tot) {
     const pct = function (k) { return 1 + (tot[k] || 0) / 100; };
-    return Object.freeze({
-      knife: Object.freeze({ dmg: pct('knife.dmg'), radius: pct('knife.radius'), spin: pct('knife.spin') }),
-      rocket: Object.freeze({ dmg: pct('rocket.dmg'), blast: pct('rocket.blast'), cd: pct('rocket.cd') }),
-      sonic: Object.freeze({ dmg: pct('sonic.dmg'), radius: pct('sonic.radius'), cd: pct('sonic.cd') }),
-      hp: tot['player.hp'] || 0,
-      speed: pct('player.speed'),
-      pickup: pct('player.pickup'),
-    });
+    const mods = {};
+    for (const id of WEAPON_IDS) {
+      const m = { dmg: pct(id + '.dmg'), cd: pct(id + '.cd') };
+      m[AREA_STAT[id]] = pct(id + '.' + AREA_STAT[id]);
+      mods[id] = Object.freeze(m);
+    }
+    mods.hp = tot['player.hp'] || 0;
+    mods.speed = pct('player.speed');
+    mods.pickup = pct('player.pickup');
+    return Object.freeze(mods);
   }
   const NO_MODS = skillMods({});
 
@@ -177,7 +201,7 @@
   }
 
   function spawnRate(t) {
-    return 2 + 0.05 * t + 0.00015 * t * t; // enemies per second
+    return 2 + 0.05 * t + 0.00015 * t * t; // monsters per second
   }
 
   function hpScale(t) {
@@ -188,10 +212,16 @@
     if (st.events.length < MAX_EVENTS || ev.t !== 'dmg') st.events.push(ev);
   }
 
+  function wrapAngle(a) {
+    while (a > Math.PI) a -= Math.PI * 2;
+    while (a < -Math.PI) a += Math.PI * 2;
+    return a;
+  }
+
   // ---------------------------------------------------------------- create
 
   /**
-   * opts: { heroId, serverSeed (32 bytes), playerSeed (string), gameplaySeed (uint32),
+   * opts: { heroId (a job id), serverSeed (32 bytes), playerSeed (string), gameplaySeed (uint32),
    *         commitment (hex shown before the run; optional), viewW, viewH,
    *         skills ({ slot: level }, optional), god (test only), noSpawn (test only) }
    * The run keeps the commitment that was shown before it started, so the end-of-run
@@ -210,6 +240,9 @@
     if (opts.commitment != null && String(opts.commitment).toLowerCase() !== C) {
       throw new Error('the commitment shown before the run does not match the server seed');
     }
+    const weapons = {}, passives = {};
+    for (const id of WEAPON_IDS) weapons[id] = 0;
+    for (const id of PASSIVE_IDS) passives[id] = 0;
     const st = {
       hero: hero,
       tick: 0,
@@ -224,18 +257,19 @@
       player: {
         x: 0, y: 0, r: PLAYER_R, hp: PLAYER_HP + mods.hp, maxHp: PLAYER_HP + mods.hp, inv: 0,
         level: 1, xp: 0, xpNext: xpNeed(1),
-        weapons: { knife: 0, rocket: 0, sonic: 0, chain: 0 },
-        passives: { fans: 0, speed: 0, heat: 0, magnet: 0 },
+        weapons: weapons,
+        passives: passives,
         faceX: 1, faceY: 0, moving: false,
       },
       enemies: [],
       bigs: [],
       gems: [],
       chests: [],
-      rockets: [],
+      arrows: [],
+      stars: [],
       pulses: [],
       shots: [],
-      ws: { knifeAngle: 0, rocketCd: 0.5, sonicCd: 0.3, chainCd: 0.7 },
+      ws: { slashCd: 0.5, cuts: [], arrowCd: 0.4, starCd: 0.6, lampCd: 0.3 },
       grid: { head: new Int32Array(GRID * GRID), next: new Int32Array(1024), ox: 0, oy: 0 },
       qa: [], qb: [], qc: [],
       spawnAcc: 0,
@@ -260,7 +294,7 @@
         nextDraw: 0,
         log: [],
       },
-      stats: { spawned: 0, levelUps: 0, chests: 0, elites: 0, hits: 0, damageTaken: 0, maxAlive: 0 },
+      stats: { spawned: 0, levelUps: 0, chests: 0, elites: 0, hits: 0, damageTaken: 0, maxAlive: 0, healed: 0 },
       events: [],
       endReason: null, // boss | hp | surrender
       endTime: null,
@@ -291,7 +325,7 @@
     }
   }
 
-  /** Living enemies whose body overlaps the circle (x, y, r). Fills `out`, returns the count. */
+  /** Living monsters whose body overlaps the circle (x, y, r). Fills `out`, returns the count. */
   function queryCircle(st, x, y, r, out) {
     const g = st.grid, es = st.enemies, head = g.head, next = g.next;
     let n = 0;
@@ -367,15 +401,15 @@
 
   function spawnEnemy(st, type, x, y, hpMul) {
     const T = ENEMY_TYPES[type];
-    if (!T) throw new Error('unknown enemy type ' + type);
+    if (!T) throw new Error('unknown monster type ' + type);
     const mul = hpMul || hpScale(st.time);
     const hp = Math.round(T.hp * mul);
     const e = {
       id: st.nextId++, type: type, x: x, y: y, vx: 0, vy: 0,
       hp: hp, maxHp: hp, r: T.r, dmg: T.dmg,
       speed: T.speed * (0.92 + 0.16 * st.rng()),
-      flash: 0, kh: [-9, -9, -9, -9, -9, -9], pulseMark: 0,
-      dead: false, big: T.r > SMALL_MAX_R, elite: type === 'elite', boss: type === 'boss',
+      flash: 0, pulseMark: 0,
+      dead: false, big: T.r > SMALL_MAX_R, elite: type === ELITE, boss: type === BOSS_TYPE,
       cx: 0, cy: 0, cdShot: 0, cdSpawn: 0,
     };
     st.enemies.push(e);
@@ -385,17 +419,18 @@
   }
 
   function pickEnemyType(st, t) {
-    const wSwarm = 10;
-    const wNormal = t < 15 ? 0 : Math.min(9, (t - 15) / 12);
-    const wFast = t < 50 ? 0 : Math.min(6, (t - 50) / 20);
-    const wMecha = t < 110 ? 0 : Math.min(5, (t - 110) / 30);
-    let u = st.rng() * (wSwarm + wNormal + wFast + wMecha);
-    if ((u -= wSwarm) < 0) return 'swarm';
-    if ((u -= wNormal) < 0) return 'normal';
-    if ((u -= wFast) < 0) return 'fast';
-    return 'mecha';
+    const wSnake = 10;
+    const wLace = t < 15 ? 0 : Math.min(9, (t - 15) / 12);
+    const wFly = t < 50 ? 0 : Math.min(6, (t - 50) / 20);
+    const wCrab = t < 110 ? 0 : Math.min(5, (t - 110) / 30);
+    let u = st.rng() * (wSnake + wLace + wFly + wCrab);
+    if ((u -= wSnake) < 0) return 'snakelet';
+    if ((u -= wLace) < 0) return 'lacedragon';
+    if ((u -= wFly) < 0) return 'flyfish';
+    return 'crab';
   }
 
+  /** Small sea snakes close in from every side at once. */
   function spawnRing(st) {
     const p = st.player;
     const count = Math.min(40, 18 + Math.floor(st.time / 12));
@@ -403,7 +438,7 @@
     for (let i = 0; i < count; i++) {
       if (st.enemies.length >= MAX_ALIVE) break;
       const a = (Math.PI * 2 * i) / count;
-      spawnEnemy(st, 'swarm', p.x + Math.cos(a) * radius, p.y + Math.sin(a) * radius);
+      spawnEnemy(st, 'snakelet', p.x + Math.cos(a) * radius, p.y + Math.sin(a) * radius);
     }
     pushEvent(st, { t: 'ring' });
   }
@@ -413,7 +448,7 @@
     const t = st.time;
     if (!st.boss && t >= BOSS_TIME) {
       const pos = spawnPoint(st, 140);
-      const b = spawnEnemy(st, 'boss', pos.x, pos.y, 1);
+      const b = spawnEnemy(st, BOSS_TYPE, pos.x, pos.y, 1);
       b.cdShot = 2.0;
       b.cdSpawn = 4.0;
       st.boss = b;
@@ -423,7 +458,7 @@
     if (t >= st.nextEliteAt) {
       st.nextEliteAt += ELITE_EVERY;
       const pos = spawnPoint(st, 80);
-      spawnEnemy(st, 'elite', pos.x, pos.y);
+      spawnEnemy(st, ELITE, pos.x, pos.y);
       st.stats.elites++;
       pushEvent(st, { t: 'elite' });
     }
@@ -454,7 +489,7 @@
     } else {
       p.moving = false;
     }
-    const sp = PLAYER_SPEED * st.mods.speed * (1 + (PASSIVES.speed.pct / 100) * p.passives.speed);
+    const sp = PLAYER_SPEED * st.mods.speed * (1 + (PASSIVES.tailwind.pct / 100) * p.passives.tailwind);
     p.x += dx * sp * DT;
     p.y += dy * sp * DT;
     if (p.inv > 0) p.inv = Math.max(0, p.inv - DT);
@@ -485,7 +520,7 @@
     }
   }
 
-  /** Soft push so small enemies do not stack into one point. */
+  /** Soft push so small monsters do not stack into one point. */
   function separate(st) {
     const g = st.grid, es = st.enemies, head = g.head, next = g.next;
     for (let i = 0; i < es.length; i++) {
@@ -548,9 +583,10 @@
     if (e.hp <= 0) killEnemy(st, e);
   }
 
+  /** A glimmer of light on the sand: what a monster leaves when it breaks up. */
   function dropGem(st, x, y, v) {
     if (st.gems.length >= GEM_CAP) {
-      // Too many on the ground: add the value to an existing like instead.
+      // Too many on the ground: add the value to an existing glimmer instead.
       st.gemMerge = (st.gemMerge + 1) % st.gems.length;
       st.gems[st.gemMerge].v += v;
       return;
@@ -565,8 +601,8 @@
     pushEvent(st, { t: 'kill', x: e.x, y: e.y, type: e.type });
     if (e.boss) return;
     let v = ENEMY_TYPES[e.type].xp;
-    if (e.type === 'normal' && st.rng() < 0.15) v = 3;
-    if (e.type === 'mecha' && st.rng() < 0.15) v = 10;
+    if (e.type === 'lacedragon' && st.rng() < 0.15) v = 3;
+    if (e.type === 'crab' && st.rng() < 0.15) v = 10;
     if (e.elite) {
       dropGem(st, e.x - 14, e.y, 10);
       dropGem(st, e.x + 14, e.y, 10);
@@ -575,8 +611,8 @@
     } else {
       dropGem(st, e.x, e.y, v);
     }
-    // This week's event: every kill adds likeBonus; each whole 1 drops one more like.
-    st.bonusAcc += EVENT.likeBonus;
+    // This week's notice: every monster adds the bonus; each whole 1 drops one more glimmer.
+    st.bonusAcc += EVENT.bonus;
     if (st.bonusAcc >= 1) {
       st.bonusAcc -= 1;
       dropGem(st, e.x + 10 - 20 * st.rng(), e.y + 10 - 20 * st.rng(), v);
@@ -592,106 +628,189 @@
     if (worst > 0) hurtPlayer(st, worst);
   }
 
-  // ---------------------------------------------------------------- weapons
+  // ---------------------------------------------------------------- attacks
 
   function dmgMul(st) {
-    return 1 + (PASSIVES.heat.pct / 100) * st.player.passives.heat;
+    return 1 + (PASSIVES.courage.pct / 100) * st.player.passives.courage;
   }
 
-  function knifeLayout(st) {
-    const lv = st.player.weapons.knife;
+  /** How far an owned attack reaches now, skills included (slash reach, arrow range, star burst, light ring). */
+  function reachOf(st, id) {
+    const lv = st.player.weapons[id];
     if (!lv) return null;
-    const L = WEAPONS.knife.levels[lv - 1];
-    return { count: L.count, radius: L.radius * st.mods.knife.radius, angle: st.ws.knifeAngle };
+    const W = WEAPONS[id], L = W.levels[lv - 1], stat = AREA_STAT[id];
+    const base = L[stat] != null ? L[stat] : W[stat];
+    return base * st.mods[id][stat];
   }
 
-  function knifeStep(st, mul) {
-    const p = st.player, ws = st.ws, W = WEAPONS.knife, m = st.mods.knife;
-    const L = W.levels[p.weapons.knife - 1];
-    ws.knifeAngle = (ws.knifeAngle + W.spin * m.spin * DT) % (Math.PI * 2);
-    const dmg = L.dmg * mul * m.dmg;
-    const radius = L.radius * m.radius;
-    for (let k = 0; k < L.count; k++) {
-      const a = ws.knifeAngle + (Math.PI * 2 * k) / L.count;
-      const kx = p.x + Math.cos(a) * radius, ky = p.y + Math.sin(a) * radius;
-      const n = queryCircle(st, kx, ky, KNIFE_R, st.qa);
-      for (let q = 0; q < n; q++) {
-        const e = st.qa[q];
-        if (st.time - e.kh[k] < W.hitCd) continue;
-        e.kh[k] = st.time;
-        damageEnemy(st, e, dmg, p.x, p.y, 40);
-      }
-    }
-  }
-
-  function explode(st, x, y, radius, dmg) {
+  function explode(st, x, y, radius, dmg, knock) {
     const n = queryCircle(st, x, y, radius, st.qb);
-    for (let k = 0; k < n; k++) damageEnemy(st, st.qb[k], dmg, x, y, 140);
+    for (let k = 0; k < n; k++) damageEnemy(st, st.qb[k], dmg, x, y, knock);
     pushEvent(st, { t: 'boom', x: x, y: y, r: radius });
   }
 
-  function rocketStep(st, mul) {
-    const p = st.player, ws = st.ws, W = WEAPONS.rocket, m = st.mods.rocket;
-    const L = W.levels[p.weapons.rocket - 1];
-    ws.rocketCd -= DT;
-    if (ws.rocketCd <= 0) {
-      const targets = nearestK(st, p.x, p.y, 650, L.count);
-      if (targets.length > 0) {
-        ws.rocketCd = L.cd * m.cd;
-        for (let i = 0; i < L.count; i++) {
-          const tgt = targets[i % targets.length];
-          const base = Math.atan2(tgt.y - p.y, tgt.x - p.x);
-          const spread = (i - (L.count - 1) / 2) * 0.35;
-          st.rockets.push({
-            x: p.x, y: p.y, ang: base + spread, life: W.life, target: tgt,
-            dmg: L.dmg * mul * m.dmg, blast: L.blast * m.blast, turn: L.turn,
-          });
+  // Pioneer -----------------------------------------------------------------
+
+  function slashStep(st, mul) {
+    const p = st.player, ws = st.ws, W = WEAPONS.slash, m = st.mods.slash;
+    const L = W.levels[p.weapons.slash - 1];
+    ws.slashCd -= DT;
+    if (ws.slashCd > 0) return;
+    const reach = W.reach * m.reach;
+    const tgt = nearestEnemy(st, p.x, p.y, reach * 1.25, null);
+    if (!tgt) { ws.slashCd = 0.1; return; }
+    ws.slashCd = L.cd * m.cd;
+    for (let k = 0; k < L.count; k++) {
+      ws.cuts.push({ t: k * W.gap, a: 0, arc: (L.arc * Math.PI) / 180, reach: reach, dmg: L.dmg * mul * m.dmg });
+    }
+  }
+
+  function cutsStep(st) {
+    const p = st.player, cs = st.ws.cuts;
+    for (let i = 0; i < cs.length;) {
+      const c = cs[i];
+      c.t -= DT;
+      if (c.t > 0) { i++; continue; }
+      cs.splice(i, 1);
+      const tgt = nearestEnemy(st, p.x, p.y, c.reach * 1.25, null);
+      if (!tgt) continue; // nothing left in reach: the cut is not swung
+      c.a = Math.atan2(tgt.y - p.y, tgt.x - p.x);
+      const n = queryCircle(st, p.x, p.y, c.reach, st.qa);
+      const half = c.arc / 2;
+      for (let k = 0; k < n; k++) {
+        const e = st.qa[k];
+        const dx = e.x - p.x, dy = e.y - p.y, d = Math.sqrt(dx * dx + dy * dy);
+        if (d > e.r) {
+          const side = Math.asin(Math.min(1, e.r / d)); // a body half inside the arc counts
+          if (Math.abs(wrapAngle(Math.atan2(dy, dx) - c.a)) > half + side) continue;
         }
-      } else {
-        ws.rocketCd = 0.2;
+        damageEnemy(st, e, c.dmg, p.x, p.y, WEAPONS.slash.push);
+      }
+      pushEvent(st, { t: 'slash', a: c.a, arc: c.arc, r: c.reach });
+    }
+  }
+
+  // Lookout -----------------------------------------------------------------
+
+  function arrowStep(st, mul) {
+    const p = st.player, ws = st.ws, W = WEAPONS.arrow, m = st.mods.arrow;
+    const L = W.levels[p.weapons.arrow - 1];
+    ws.arrowCd -= DT;
+    if (ws.arrowCd > 0) return;
+    const range = W.range * m.range;
+    const targets = nearestK(st, p.x, p.y, range, L.count);
+    if (!targets.length) { ws.arrowCd = 0.1; return; }
+    ws.arrowCd = L.cd * m.cd;
+    for (let i = 0; i < L.count; i++) {
+      const tgt = targets[i % targets.length];
+      const extra = Math.floor(i / targets.length); // more arrows than targets: fan them out
+      const a = Math.atan2(tgt.y - p.y, tgt.x - p.x) + (extra % 2 ? 1 : -1) * 0.14 * Math.ceil(extra / 2);
+      st.arrows.push({
+        x: p.x, y: p.y, sx: p.x, sy: p.y, vx: Math.cos(a) * W.speed, vy: Math.sin(a) * W.speed,
+        life: range / W.speed, dmg: L.dmg * mul * m.dmg, left: L.pierce + 1, hits: [],
+      });
+    }
+  }
+
+  function arrowsStep(st) {
+    const as = st.arrows, W = WEAPONS.arrow;
+    for (let i = as.length - 1; i >= 0; i--) {
+      const ar = as[i];
+      ar.x += ar.vx * DT;
+      ar.y += ar.vy * DT;
+      ar.life -= DT;
+      let gone = ar.life <= 0;
+      if (!gone) {
+        const n = queryCircle(st, ar.x, ar.y, W.r, st.qa);
+        for (let k = 0; k < n && ar.left > 0; k++) {
+          const e = st.qa[k];
+          if (ar.hits.indexOf(e.id) !== -1) continue;
+          ar.hits.push(e.id);
+          ar.left--;
+          damageEnemy(st, e, ar.dmg, e.x - ar.vx, e.y - ar.vy, W.push); // pushed along the flight
+        }
+        gone = ar.left <= 0;
+      }
+      if (gone) {
+        pushEvent(st, { t: 'trail', x0: ar.sx, y0: ar.sy, x1: ar.x, y1: ar.y });
+        as[i] = as[as.length - 1];
+        as.pop();
       }
     }
   }
 
-  function updateRockets(st) {
-    const rs = st.rockets, W = WEAPONS.rocket;
-    for (let i = rs.length - 1; i >= 0; i--) {
-      const r = rs[i];
-      r.life -= DT;
-      if (!r.target || r.target.dead) r.target = nearestEnemy(st, r.x, r.y, 500, null);
-      if (r.target) {
-        const want = Math.atan2(r.target.y - r.y, r.target.x - r.x);
-        let diff = want - r.ang;
-        while (diff > Math.PI) diff -= Math.PI * 2;
-        while (diff < -Math.PI) diff += Math.PI * 2;
-        const maxTurn = r.turn * DT;
-        r.ang += diff > maxTurn ? maxTurn : diff < -maxTurn ? -maxTurn : diff;
-      }
-      r.x += Math.cos(r.ang) * W.speed * DT;
-      r.y += Math.sin(r.ang) * W.speed * DT;
-      let boom = r.life <= 0;
-      if (!boom) boom = queryCircle(st, r.x, r.y, ROCKET_R, st.qa) > 0;
-      if (boom) {
-        explode(st, r.x, r.y, r.blast, r.dmg);
-        rs[i] = rs[rs.length - 1];
-        rs.pop();
-      }
+  // Stargazer ---------------------------------------------------------------
+
+  /** Up to k spots where a burst would catch the most, about a burst apart. Monsters only, no randomness. */
+  function crowdSpots(st, range, blast, k) {
+    const p = st.player;
+    const n = queryCircle(st, p.x, p.y, range, st.qc);
+    if (!n) return [];
+    const stride = Math.max(1, Math.ceil(n / 40));
+    const cand = [];
+    for (let i = 0; i < n; i += stride) cand.push({ x: st.qc[i].x, y: st.qc[i].y, s: 0 });
+    for (const c of cand) {
+      const m = queryCircle(st, c.x, c.y, blast, st.qb);
+      for (let q = 0; q < m; q++) c.s += st.qb[q].boss ? 4 : st.qb[q].elite ? 2 : 1;
+    }
+    cand.sort(function (a, b) { return b.s - a.s; });
+    const picked = [];
+    const apart = blast * blast;
+    for (const c of cand) {
+      if (picked.length >= k) break;
+      if (picked.every(function (s) { const dx = s.x - c.x, dy = s.y - c.y; return dx * dx + dy * dy >= apart; })) picked.push(c);
+    }
+    for (const c of cand) {
+      if (picked.length >= k) break;
+      if (picked.indexOf(c) === -1) picked.push(c);
+    }
+    return picked;
+  }
+
+  function starStep(st, mul) {
+    const p = st.player, ws = st.ws, W = WEAPONS.star, m = st.mods.star;
+    const L = W.levels[p.weapons.star - 1];
+    ws.starCd -= DT;
+    if (ws.starCd > 0) return;
+    const blast = L.blast * m.blast;
+    const spots = crowdSpots(st, W.range, blast, L.count);
+    if (!spots.length) { ws.starCd = 0.15; return; }
+    ws.starCd = L.cd * m.cd;
+    for (const s of spots) st.stars.push({ x: s.x, y: s.y, t: W.fall, r: blast, dmg: L.dmg * mul * m.dmg });
+  }
+
+  function starsStep(st) {
+    const ss = st.stars;
+    for (let i = ss.length - 1; i >= 0; i--) {
+      const s = ss[i];
+      s.t -= DT;
+      if (s.t > 0) continue;
+      explode(st, s.x, s.y, s.r, s.dmg, WEAPONS.star.push);
+      ss[i] = ss[ss.length - 1];
+      ss.pop();
     }
   }
 
-  function sonicStep(st, mul) {
-    const p = st.player, ws = st.ws, W = WEAPONS.sonic, m = st.mods.sonic;
-    const L = W.levels[p.weapons.sonic - 1];
-    ws.sonicCd -= DT;
-    if (ws.sonicCd <= 0) {
-      ws.sonicCd = L.cd * m.cd;
-      st.pulses.push({ id: ++st.pulseSeq, age: 0, r: 0, maxR: L.radius * m.radius, dmg: L.dmg * mul * m.dmg, push: L.push });
-      pushEvent(st, { t: 'pulse' });
+  // Lamplighter -------------------------------------------------------------
+
+  function lampStep(st, mul) {
+    const p = st.player, ws = st.ws, W = WEAPONS.lamp, m = st.mods.lamp;
+    const L = W.levels[p.weapons.lamp - 1];
+    ws.lampCd -= DT;
+    if (ws.lampCd > 0) return;
+    ws.lampCd = L.cd * m.cd;
+    st.pulses.push({ id: ++st.pulseSeq, age: 0, r: 0, maxR: L.radius * m.radius, dmg: L.dmg * mul * m.dmg, push: L.push });
+    pushEvent(st, { t: 'pulse' });
+    const before = p.hp;
+    p.hp = Math.min(p.maxHp, p.hp + L.heal);
+    if (p.hp > before) {
+      st.stats.healed += p.hp - before;
+      pushEvent(st, { t: 'heal', v: p.hp - before });
     }
   }
 
-  function updatePulses(st) {
-    const p = st.player, W = WEAPONS.sonic, ps = st.pulses;
+  function pulsesStep(st) {
+    const p = st.player, W = WEAPONS.lamp, ps = st.pulses;
     for (let i = ps.length - 1; i >= 0; i--) {
       const pu = ps[i];
       pu.age += DT;
@@ -700,7 +819,7 @@
         const n = queryCircle(st, p.x, p.y, pu.r, st.qa);
         for (let k = 0; k < n; k++) {
           const e = st.qa[k];
-          if (e.pulseMark === pu.id) continue; // at most once per pulse
+          if (e.pulseMark === pu.id) continue; // at most once per ring
           e.pulseMark = pu.id;
           damageEnemy(st, e, pu.dmg, p.x, p.y, pu.push);
         }
@@ -712,36 +831,16 @@
     }
   }
 
-  function chainStep(st, mul) {
-    const p = st.player, ws = st.ws, W = WEAPONS.chain;
-    const L = W.levels[p.weapons.chain - 1];
-    ws.chainCd -= DT;
-    if (ws.chainCd > 0) return;
-    const first = nearestEnemy(st, p.x, p.y, W.range, null);
-    if (!first) { ws.chainCd = 0.15; return; }
-    ws.chainCd = L.cd;
-    const hit = [first];
-    const pts = [p.x, p.y, first.x, first.y];
-    let cur = first;
-    for (let b = 0; b < L.bounces; b++) {
-      const nx = nearestEnemy(st, cur.x, cur.y, W.hop, hit);
-      if (!nx) break;
-      hit.push(nx);
-      pts.push(nx.x, nx.y);
-      cur = nx;
-    }
-    for (let k = 0; k < hit.length; k++) damageEnemy(st, hit[k], L.dmg * mul, p.x, p.y, 0);
-    pushEvent(st, { t: 'chain', pts: pts });
-  }
-
   function weaponsStep(st) {
     const w = st.player.weapons, mul = dmgMul(st);
-    if (w.knife) knifeStep(st, mul);
-    if (w.rocket) rocketStep(st, mul);
-    if (w.sonic) sonicStep(st, mul);
-    if (w.chain) chainStep(st, mul);
-    updateRockets(st);
-    updatePulses(st);
+    if (w.slash) slashStep(st, mul);
+    if (w.arrow) arrowStep(st, mul);
+    if (w.star) starStep(st, mul);
+    if (w.lamp) lampStep(st, mul);
+    cutsStep(st);
+    arrowsStep(st);
+    starsStep(st);
+    pulsesStep(st);
   }
 
   // ---------------------------------------------------------------- boss
@@ -769,7 +868,7 @@
       for (let i = 0; i < BOSS.minions; i++) {
         if (st.enemies.length >= MAX_ALIVE) break;
         const a = (Math.PI * 2 * i) / BOSS.minions;
-        spawnEnemy(st, i % 2 ? 'normal' : 'swarm', b.x + Math.cos(a) * (b.r + 24), b.y + Math.sin(a) * (b.r + 24));
+        spawnEnemy(st, i % 2 ? 'lacedragon' : 'snakelet', b.x + Math.cos(a) * (b.r + 24), b.y + Math.sin(a) * (b.r + 24));
       }
     }
   }
@@ -797,7 +896,7 @@
   // ---------------------------------------------------------------- pickups
 
   function pickupRadius(st) {
-    return PICKUP_R * st.mods.pickup * (1 + (PASSIVES.magnet.pct / 100) * st.player.passives.magnet);
+    return PICKUP_R * st.mods.pickup * (1 + (PASSIVES.lodestone.pct / 100) * st.player.passives.lodestone);
   }
 
   function gainXp(st, v) {
@@ -930,9 +1029,9 @@
       p.weapons[card.target] = Math.min(MAX_LEVEL, p.weapons[card.target] + 1);
     } else {
       p.passives[card.target] = Math.min(MAX_LEVEL, p.passives[card.target] + 1);
-      if (card.target === 'fans') {
-        p.maxHp += PASSIVES.fans.hp;
-        p.hp = Math.min(p.maxHp, p.hp + PASSIVES.fans.hp);
+      if (card.target === 'stew') {
+        p.maxHp += PASSIVES.stew.hp;
+        p.hp = Math.min(p.maxHp, p.hp + PASSIVES.stew.hp);
       }
     }
   }
@@ -991,6 +1090,7 @@
         pushEvent(st, { t: 'vacuum' });
         break;
       case 'bomb': {
+        // The lighthouse flash: everything on screen takes a heavy hit and every shot is gone.
         const hw = st.view.w / 2 + 40, hh = st.view.h / 2 + 40;
         const es = st.enemies;
         for (let i = 0; i < es.length; i++) {
@@ -1041,14 +1141,14 @@
 
   /**
    * verifyRun(proof): the full check behind "Recompute & verify".
-   * proof: { commitment, serverSeed (hex or bytes), playerSeed, heroId, draws, log }
+   * proof: { commitment, serverSeed (hex or bytes), playerSeed, heroId (the job), draws, log }
    *   1. Fair.verify: the seed matches the commitment shown before the run, every pick
    *      recomputes, every weight is public, draw numbers have no gaps and the log holds
    *      exactly `draws` draws.
-   *   2. A replay of the build: start from the hero's first weapon, apply each chosen
-   *      card and each Legendary crate in log order, and require every level-up pool
-   *      to equal the pool the game offers at that point (same items, labels, weights
-   *      and order), and every chosen card to be one of the cards drawn.
+   *   2. A replay of the build: start from the job's own attack, apply each chosen card and
+   *      each "all attacks +1" crate in log order, and require every level-up pool to equal
+   *      the pool the game offers at that point (same items, labels, weights and order), and
+   *      every chosen card to be one of the cards drawn.
    * Returns the same shape as Fair.verify.
    */
   function verifyRun(proof) {
@@ -1130,10 +1230,12 @@
     WEAPON_IDS: WEAPON_IDS,
     PASSIVE_IDS: PASSIVE_IDS,
     WEAPONS: WEAPONS,
+    AREA_STAT: AREA_STAT,
     PASSIVES: PASSIVES,
     ENEMY_TYPES: ENEMY_TYPES,
+    ELITE: ELITE,
+    BOSS_TYPE: BOSS_TYPE,
     EVENT: EVENT,
-    VOTE_CANDIDATES: VOTE_CANDIDATES,
     HEAL_CHEST: HEAL_CHEST,
     HEAL_FALLBACK: HEAL_FALLBACK,
     PLAYER_HP: PLAYER_HP,
@@ -1146,7 +1248,7 @@
     surrender: surrender,
     verifyRun: verifyRun,
     levelUpPool: levelUpPool,
-    knifeLayout: knifeLayout,
+    reachOf: reachOf,
     pickupRadius: pickupRadius,
     spawnEnemy: spawnEnemy,
     xpNeed: xpNeed,

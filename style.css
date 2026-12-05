@@ -49,14 +49,9 @@ kbd.key { display: inline-block; font-family: var(--mono); font-size: 12px; font
 .lang-switch button.active { background: #2f56c8; border-color: #8fb3ff; font-weight: 700; }
 .lang-switch button.active::before { content: "◆ "; }
 
-/* Small panels: the seal and the vote */
+/* Small panels: back up and restore, My Stats */
 .panel.small-panel { max-width: 460px; }
 .small-panel h2 { font-size: 20px; }
-.vote-list { display: grid; gap: 8px; }
-.vote-row { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 10px; }
-.vote-name { font-weight: 700; }
-.vote-count { color: var(--muted); font-variant-numeric: tabular-nums; min-width: 4em; text-align: right; }
-.vote-btn { padding: 4px 12px; }
 
 /* HUD */
 .hud { position: fixed; inset: 0; pointer-events: none; z-index: 5; }
@@ -84,7 +79,7 @@ kbd.key { display: inline-block; font-family: var(--mono); font-size: 12px; font
 
 /* Overlays */
 .overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(8, 10, 22, .74); z-index: 10; padding: 20px; }
-#fairOv, #voteOv, #skillsOv { z-index: 12; }
+#skillsOv { z-index: 12; }
 #saveOv, #statsOv { z-index: 14; } /* opened on top of the skill tree */
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 22px 26px; width: 100%; max-width: 1120px; max-height: calc(100vh - 40px); overflow: auto; box-shadow: 0 20px 60px rgba(0,0,0,.45); }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 10px 0; }

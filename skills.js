@@ -1,13 +1,13 @@
 /*
- * skills.js: the skill tree. Data and pure logic: no DOM, no storage, no words.
+ * skills.js: the skill tree. Data and pure logic: no DOM, no storage, no words, no looks.
  *
- * Slots, points and the save use ids only. Names and effects live in i18n.js
- * (skill.* and skillfx.*), icons and the number each slot changes live in the tables
- * below, so a new hero or job only adds rows here and strings there.
+ * Slots, points and the save use ids only. Names and effects live in i18n.js (skill.* and
+ * skillfx.*), icons in game.js's one drawing table, and the number each slot changes in the
+ * tables below, so a new job only adds rows here and strings there.
  *
- * The numbers come from TABLES.skills in v1-progression-sim.mjs (the design's script);
- * test-skills.mjs checks they still equal the tables that script prints.
- * Skills never touch a draw: no odds table, no level-up options, no crate.
+ * The numbers are jobs.md's first-job table (6 slots, the same numbers as before the jobs);
+ * test-skills.mjs checks they still equal it. Skills never touch a draw: no odds table, no
+ * level-up options, no crate.
  *
  * Browser: plain <script> before game-core.js; sets globalThis.Skills.  Node: require or import it.
  */
@@ -23,8 +23,8 @@
   // save is neither read nor written (whatever is stored stays as it is).
   const ON = true;
 
-  // Points for the hero of the run: survive 2:00 +1, defeat the Mothership +2 more.
-  // A run ended early with 🏳 gives nothing.
+  // Points for the job of the run: survive 2:00 +1, defeat the Island Fish +2 more.
+  // A run that goes back to port early gives nothing.
   const POINTS = Object.freeze({ surviveSec: 120, survive: 1, boss: 2 });
 
   // Once every open tier is full, at most this many points wait for the next tier.
@@ -48,30 +48,27 @@
 
   // What a slot changes. stat: the number game-core.js changes; per: how much one level adds;
   // unit '%': a percent of the run's own value (multiplied); unit '': added as it is.
-  // Shared slots are the same for every job.
+  // Shared slots are the same for every job (jobs.md: Heavy Cloak, Travel Light, Cast Net).
   const SHARED = Object.freeze({
-    hp: Object.freeze({ icon: '💗', stat: 'player.hp', per: 8, unit: '' }),
-    move: Object.freeze({ icon: '👟', stat: 'player.speed', per: 3, unit: '%' }),
-    pickup: Object.freeze({ icon: '🧲', stat: 'player.pickup', per: 8, unit: '%' }),
+    hp: Object.freeze({ stat: 'player.hp', per: 8, unit: '' }),
+    move: Object.freeze({ stat: 'player.speed', per: 3, unit: '%' }),
+    pickup: Object.freeze({ stat: 'player.pickup', per: 8, unit: '%' }),
   });
 
-  // The other slots, per job. For now each hero is its own job (the design's examples).
+  // Each job's own three slots change its own attack only: damage +4%, range +5%, time
+  // between attacks -4% a level (jobs.md).
+  function ownSlots(attack, area) {
+    return Object.freeze({
+      power: Object.freeze({ stat: attack + '.dmg', per: 4, unit: '%' }),
+      area: Object.freeze({ stat: attack + '.' + area, per: 5, unit: '%' }),
+      speed: Object.freeze({ stat: attack + '.cd', per: -4, unit: '%' }),
+    });
+  }
   const JOBS = Object.freeze({
-    blade: Object.freeze({
-      power: Object.freeze({ icon: '🗡️', stat: 'knife.dmg', per: 4, unit: '%' }),
-      area: Object.freeze({ icon: '⭕', stat: 'knife.radius', per: 5, unit: '%' }),
-      speed: Object.freeze({ icon: '⏩', stat: 'knife.spin', per: 5, unit: '%' }),
-    }),
-    rocketeer: Object.freeze({
-      power: Object.freeze({ icon: '🗡️', stat: 'rocket.dmg', per: 4, unit: '%' }),
-      area: Object.freeze({ icon: '⭕', stat: 'rocket.blast', per: 5, unit: '%' }),
-      speed: Object.freeze({ icon: '⏩', stat: 'rocket.cd', per: -4, unit: '%' }),
-    }),
-    crisp: Object.freeze({
-      power: Object.freeze({ icon: '🗡️', stat: 'sonic.dmg', per: 4, unit: '%' }),
-      area: Object.freeze({ icon: '⭕', stat: 'sonic.radius', per: 5, unit: '%' }),
-      speed: Object.freeze({ icon: '⏩', stat: 'sonic.cd', per: -4, unit: '%' }),
-    }),
+    pioneer: ownSlots('slash', 'reach'),
+    lookout: ownSlots('arrow', 'range'),
+    stargazer: ownSlots('star', 'blast'),
+    lamplighter: ownSlots('lamp', 'radius'),
   });
 
   const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
@@ -84,7 +81,7 @@
       const d = s.shared ? SHARED[s.slot] : JOBS[job][s.slot];
       return {
         slot: s.slot, tier: s.tier, max: s.max, rec: s.rec, need: s.need, shared: !!s.shared,
-        icon: d.icon, stat: d.stat, per: d.per, unit: d.unit,
+        stat: d.stat, per: d.per, unit: d.unit,
       };
     });
   }
@@ -93,14 +90,13 @@
     return tree(job).find(function (n) { return n.slot === slot; }) || null;
   }
 
-  /** i18n keys: the slot's name and its effect template ("{v}" is the amount). */
+  /** i18n keys: the slot's name (each job names its own three) and its effect ("{v}" is the amount, the same words for every job). */
   function nameKey(job, slot) {
     const s = SLOTS.find(function (x) { return x.slot === slot; });
     return s && s.shared ? 'skill.' + slot : 'skill.' + job + '.' + slot;
   }
   function effectKey(job, slot) {
-    const s = SLOTS.find(function (x) { return x.slot === slot; });
-    return s && s.shared ? 'skillfx.' + slot : 'skillfx.' + job + '.' + slot;
+    return 'skillfx.' + slot;
   }
 
   const lvOf = (levels, slot) => (levels && has(levels, slot) ? levels[slot] : 0);
@@ -139,7 +135,7 @@
     return ka.length === kb.length && ka.every(function (k, i) { return k === kb[i] && a[k] === b[k]; });
   }
 
-  // h below is one hero's entry in the save: { sp, skills }. The functions that change it
+  // h below is one job's entry in the save: { sp, skills }. The functions that change it
   // say so; everything else only reads.
 
   /** Why one more level of slot cannot be learned now: null (it can), or max | need | cap | points | unknown. */

@@ -1,12 +1,12 @@
 /*
- * lobby.js: the plaza you land in before a run. Pure logic: no DOM, no display text.
+ * lobby.js: the plaza (Fog Harbor) you land in before a run. Pure logic: no DOM, no display text.
  * Every position is in world units, the same units a run uses (a hero walks 200 a second).
  *
  * The plaza fills the screen. plaza(viewW, viewH) zooms so the layout below fits under the
  * corner buttons (bigger screens zoom in), makes the floor exactly as big as the screen (no
  * frame, nothing outside it), spreads the spots a little into spare room, and lets my avatar
- * walk right up to the screen's edges. A plaza shared by many players (mmo-layer.md 3.1) will
- * need one fixed size; this one has a single player, so it follows the screen.
+ * walk right up to the screen's edges. A plaza shared by many players would need one fixed
+ * size; this one has a single player, so it follows the screen.
  *
  * Browser: plain <script> before game.js; sets globalThis.Lobby.
  * Node: require or import it.
@@ -34,18 +34,19 @@
   const SPREAD = Object.freeze({ x: 1.45, y: 1.35 });
   const SPAWN = Object.freeze({ x: 0, y: 68 });
 
-  // What stands in the plaza, at spread 1: things of the world, never your own menus (skills
+  // What stands in Fog Harbor, at spread 1: things of the world, never your own menus (skills
   // open from a button and a key, wherever you stand). Walking in (avatar centre within r)
   // acts once; walk out and back in to act again. Tapping within `tap` acts too.
-  //   gate:  starts a run        hero:  switches to that hero
-  //   booth: opens the vote      sign:  shows this week's event, nothing to do
+  //   ship:  sets sail (starts a run)      hero:  switches to that job
+  //   board: the guild notice (this week's bonus), lighthouse: scenery; nothing to do at either
   const SPOTS = Object.freeze([
-    { id: 'gate', kind: 'gate', x: 0, y: -198, r: 46, tap: 70 },
-    { id: 'sign', kind: 'sign', x: -205, y: -62, r: 0, tap: 0 },
-    { id: 'booth', kind: 'booth', x: 205, y: -62, r: 44, tap: 54 },
-    { id: 'hero:blade', kind: 'hero', hero: 'blade', x: -175, y: 208, r: 34, tap: 44 },
-    { id: 'hero:rocketeer', kind: 'hero', hero: 'rocketeer', x: 0, y: 243, r: 34, tap: 44 },
-    { id: 'hero:crisp', kind: 'hero', hero: 'crisp', x: 175, y: 208, r: 34, tap: 44 },
+    { id: 'ship', kind: 'ship', x: 0, y: -198, r: 46, tap: 70 },
+    { id: 'board', kind: 'board', x: -205, y: -62, r: 0, tap: 0 },
+    { id: 'lighthouse', kind: 'lighthouse', x: 205, y: -62, r: 0, tap: 0 },
+    { id: 'hero:pioneer', kind: 'hero', hero: 'pioneer', x: -240, y: 205, r: 34, tap: 44 },
+    { id: 'hero:lookout', kind: 'hero', hero: 'lookout', x: -80, y: 243, r: 34, tap: 44 },
+    { id: 'hero:stargazer', kind: 'hero', hero: 'stargazer', x: 80, y: 243, r: 34, tap: 44 },
+    { id: 'hero:lamplighter', kind: 'hero', hero: 'lamplighter', x: 240, y: 205, r: 34, tap: 44 },
   ].map(function (s) { return Object.freeze(s); }));
 
   function clamp(v, a, b) {

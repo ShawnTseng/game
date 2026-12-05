@@ -22,9 +22,9 @@
 
   // ------------------------------------------------------------ storage and language
 
+  // The keys keep the game's first name, so choices made before 12/6 still load.
   const LANG_KEY = 'trending-defense.lang.v0';
-  const VOTE_KEY = 'trending-defense.votes.v0';
-  const HERO_KEY = 'trending-defense.hero.v1';  // the hero you picked last
+  const HERO_KEY = 'trending-defense.hero.v1';  // the job you picked last
   const SEEN_KEY = 'trending-defense.seen.v1';  // set once you have moved: no more controls hint
 
   function storageGet(k) {
@@ -51,7 +51,7 @@
   function probText(w, W) {
     return W > 0 && w > 0 ? t('prob', { w: w, W: W, pct: pctOf(w, W) }) : t('prob.unknown');
   }
-  /** label keys from the log: "rocket#2" (level-up item) or "bomb" (crate prize). */
+  /** label keys from the log: "star#2" (level-up item) or "bomb" (crate prize). */
   function itemName(label) {
     if (label === 'heal30') return t('item.heal30', { pct: Math.round(Core.HEAL_FALLBACK * 100) });
     const m = /^([a-z]+)#(\d+)$/.exec(label || '');
@@ -91,7 +91,6 @@
       b.classList.toggle('active', on);
       b.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
-    if (visible('voteOv')) renderVotes();
     if (SKILLS_ON) {
       if (visible('skillsOv')) renderSkills();
       if (visible('statsOv')) renderStats();
@@ -101,22 +100,38 @@
     hudCache = {};
   }
 
-  // ------------------------------------------------------------ looks
-
-  const ICON = {
-    blade: '🧥', rocketeer: '🚀', crisp: '🎤',
-    knife: '🔪', rocket: '🚀', sonic: '🔊', chain: '🔁',
-    fans: '💗', speed: '👟', heat: '🔥', magnet: '🧲',
-    heal: '🩹', vacuum: '🌀', bomb: '💣', legend: '🌟', heal30: '🩹',
+  // ------------------------------------------------------------ art
+  // Every picture comes from this one table, by a fixed code: jobs, attacks, boosts, crate
+  // prizes, monsters, pickups, the plaza and the skill slots. For now most are emoji; new art
+  // replaces an entry here and nothing else. size: drawn size in world units.
+  const ART = {
+    pioneer: { emoji: '🛡️' }, lookout: { emoji: '🏹' }, stargazer: { emoji: '🔭' }, lamplighter: { emoji: '🏮' },
+    slash: { emoji: '🗡️' }, arrow: { emoji: '🎯' }, star: { emoji: '🌠' }, lamp: { emoji: '🔆' },
+    stew: { emoji: '🍲' }, tailwind: { emoji: '💨' }, courage: { emoji: '💪' }, lodestone: { emoji: '🧲' },
+    heal: { emoji: '🩹' }, vacuum: { emoji: '✨' }, bomb: { emoji: '💥' }, legend: { emoji: '🌟' }, heal30: { emoji: '🩹' },
+    snakelet: { emoji: '🐍', size: 28 }, lacedragon: { emoji: '🦎', size: 32 }, flyfish: { emoji: '🐟', size: 30 },
+    crab: { emoji: '🦀', size: 40 }, serpent: { emoji: '🐉', size: 78 }, islandfish: { emoji: '🐋', size: 184 },
+    light: { glyph: '✦', draw: drawLight }, crate: { emoji: '📦', size: 34 },
+    ship: { emoji: '⛵', size: 96 }, board: { draw: drawBoardPost }, lighthouse: { draw: drawLighthouse },
+    'slot.power': { emoji: '⚔️' }, 'slot.area': { emoji: '⭕' }, 'slot.speed': { emoji: '⏩' },
+    'slot.hp': { emoji: '🧥' }, 'slot.move': { emoji: '👟' }, 'slot.pickup': { emoji: '🕸️' },
   };
-  const LOOK = {
-    swarm: { emoji: '👾', size: 28 },
-    normal: { emoji: '👽', size: 32 },
-    fast: { emoji: '🛸', size: 30 },
-    mecha: { emoji: '🤖', size: 40 },
-    elite: { emoji: '🛸', size: 78 },
-    boss: { emoji: '🛸', size: 184 },
-  };
+  /** The text form of a code's picture, for buttons, tables and the HUD. */
+  function icon(code) {
+    const a = ART[code];
+    return (a && (a.emoji || a.glyph)) || '';
+  }
+  /** A skill slot's picture: the job's own one when it has one, else the shared one. */
+  function slotIcon(job, slot) {
+    return icon('slot.' + job + '.' + slot) || icon('slot.' + slot);
+  }
+  /** Draw a code's picture centred at (x, y) in the current transform. */
+  function drawArt(code, x, y, size, flash, extra) {
+    const a = ART[code];
+    if (!a) return;
+    if (a.draw) a.draw(x, y, size || a.size, extra);
+    else drawSprite(sprite(a.emoji, size || a.size || 32, flash), x, y);
+  }
   const UI_FONT = getComputedStyle(document.documentElement).getPropertyValue('--font') || 'sans-serif';
   const EMOJI_FONT = '"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
 
@@ -137,7 +152,7 @@
   let dpr = 1, VW = 0, VH = 0;
   let sprRes = 1;          // device pixels per world unit for the sprites drawn now (the plaza zooms)
   const spriteCache = new Map();
-  let feedCards = [];
+  let sandTiles = [];
 
   function resize() {
     dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -149,7 +164,7 @@
     canvas.style.height = VH + 'px';
     sprRes = dpr;
     spriteCache.clear();
-    feedCards = makeFeedCards();
+    sandTiles = makeSandTiles();
     if (state) { state.view.w = VW; state.view.h = VH; }
     if (lobby) Lobby.refit(lobby, VW, VH);
   }
@@ -202,58 +217,139 @@
     g.closePath();
   }
 
-  /** Faint "post cards" laid out in world space: the feed you are defending. */
-  function makeFeedCards() {
+  /** Night sand: a few tiles of pebbles and foam, drawn once per screen size. */
+  function makeSandTiles() {
     const out = [];
     for (let v = 0; v < 4; v++) {
-      const w = 300, h = 150 + v * 16;
+      const T = TILE;
       const c = document.createElement('canvas');
-      c.width = Math.ceil(w * dpr);
-      c.height = Math.ceil(h * dpr);
+      c.width = Math.ceil(T * dpr);
+      c.height = Math.ceil(T * dpr);
       const g = c.getContext('2d');
       g.scale(dpr, dpr);
-      roundRect(g, 1, 1, w - 2, h - 2, 14);
-      g.fillStyle = 'rgba(255,255,255,0.035)';
-      g.fill();
-      g.strokeStyle = 'rgba(255,255,255,0.07)';
-      g.lineWidth = 1.5;
-      g.stroke();
-      g.fillStyle = 'rgba(255,255,255,0.07)';
-      g.beginPath();
-      g.arc(28, 28, 12, 0, Math.PI * 2);
-      g.fill();
-      g.fillRect(48, 20, 80 + v * 18, 7);
-      g.fillRect(48, 32, 54, 5);
-      const lines = 3 + (v % 2);
-      for (let i = 0; i < lines; i++) g.fillRect(18, 56 + i * 16, w - 36 - ((i * 37 + v * 23) % 90), 7);
-      g.fillStyle = 'rgba(255,255,255,0.05)';
-      g.fillRect(18, h - 28, 44, 10);
-      g.fillRect(74, h - 28, 44, 10);
-      g.fillRect(130, h - 28, 44, 10);
-      c.dw = w;
-      c.dh = h;
+      let h = 0x9e3779b9 ^ (v * 0x85ebca6b);
+      const rnd = () => {
+        h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d);
+        h = Math.imul(h ^ (h >>> 12), 0x297a2d39);
+        return ((h ^= h >>> 15) >>> 0) / 4294967296;
+      };
+      for (let i = 0; i < 26; i++) {
+        g.beginPath();
+        g.ellipse(rnd() * T, rnd() * T, 1.5 + rnd() * 3, 1 + rnd() * 2, rnd() * 3, 0, Math.PI * 2);
+        g.fillStyle = 'rgba(214,196,160,' + (0.05 + rnd() * 0.06).toFixed(3) + ')';
+        g.fill();
+      }
+      if (v % 2 === 0) {
+        const y = 60 + rnd() * (T - 120), x0 = 30 + rnd() * 60, w = 120 + rnd() * 100;
+        g.beginPath();
+        g.moveTo(x0, y);
+        g.bezierCurveTo(x0 + w * 0.3, y - 14, x0 + w * 0.7, y + 14, x0 + w, y);
+        g.strokeStyle = 'rgba(200,225,255,0.07)';
+        g.lineWidth = 3;
+        g.stroke();
+      }
       out.push(c);
     }
     return out;
   }
 
-  const TILE_W = 380, TILE_H = 250;
+  const TILE = 280;
   function hash2(i, j) {
     let h = Math.imul(i, 374761393) ^ Math.imul(j, 668265263);
     h = Math.imul(h ^ (h >>> 13), 1274126177);
     return (h ^ (h >>> 16)) >>> 0;
   }
-  /** The feed behind everything, for the world rectangle (camX, camY, w, h). */
-  function drawFeed(camX, camY, w, h) {
-    const i0 = Math.floor(camX / TILE_W) - 1, i1 = Math.floor((camX + w) / TILE_W) + 1;
-    const j0 = Math.floor(camY / TILE_H) - 1, j1 = Math.floor((camY + h) / TILE_H) + 1;
+  /** The beach behind everything, for the world rectangle (camX, camY, w, h). */
+  function drawBeach(camX, camY, w, h) {
+    ctx.fillStyle = '#1a1c2c';
+    ctx.fillRect(camX, camY, w, h);
+    const i0 = Math.floor(camX / TILE), i1 = Math.floor((camX + w) / TILE);
+    const j0 = Math.floor(camY / TILE), j1 = Math.floor((camY + h) / TILE);
     for (let j = j0; j <= j1; j++) {
-      for (let i = i0; i <= i1; i++) {
-        const hh = hash2(i, j);
-        const card = feedCards[hh & 3];
-        ctx.drawImage(card, i * TILE_W + ((hh >>> 8) % 60), j * TILE_H + ((hh >>> 16) % 40), card.dw, card.dh);
-      }
+      for (let i = i0; i <= i1; i++) ctx.drawImage(sandTiles[hash2(i, j) & 3], i * TILE, j * TILE, TILE, TILE);
     }
+  }
+
+  // Pictures drawn in code rather than from an emoji (their ART entries point here).
+
+  /** A glimmer: a soft dot of light, bigger for bigger values (size: 0, 1 or 2). */
+  function drawLight(x, y, size) {
+    const tier = size || 0, r = tier === 2 ? 11 : tier === 1 ? 8 : 6;
+    const glow = ctx.createRadialGradient(x, y, 0, x, y, r * 2.2);
+    glow.addColorStop(0, 'rgba(255,248,220,0.95)');
+    glow.addColorStop(0.35, 'rgba(255,214,120,0.75)');
+    glow.addColorStop(1, 'rgba(255,214,120,0)');
+    ctx.beginPath();
+    ctx.arc(x, y, r * 2.2, 0, Math.PI * 2);
+    ctx.fillStyle = glow;
+    ctx.fill();
+  }
+
+  /** The guild notice board: a plank on two posts (the notice itself is a label). */
+  function drawBoardPost(x, y) {
+    ctx.fillStyle = '#5a4630';
+    ctx.fillRect(x - 40, y + 8, 7, 56);
+    ctx.fillRect(x + 33, y + 8, 7, 56);
+    roundRect(ctx, x - 52, y - 30, 104, 48, 4);
+    ctx.fillStyle = '#6b5236';
+    ctx.fill();
+    ctx.strokeStyle = '#3d2e1e';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.ellipse(x, y + 64, 50, 6, 0, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(0,0,0,0.35)';
+    ctx.fill();
+  }
+
+  /** The lighthouse: a striped tower whose beam sweeps slowly (tm: seconds, 0 when motion is reduced). */
+  function drawLighthouse(x, y, size, tm) {
+    const top = y - 92;
+    const beam = (tm || 0) * 0.8;
+    ctx.save();
+    ctx.translate(x, top);
+    ctx.rotate(Math.sin(beam) * 0.9);
+    const g = ctx.createLinearGradient(0, 0, 220, 0);
+    g.addColorStop(0, 'rgba(255,236,170,0.32)');
+    g.addColorStop(1, 'rgba(255,236,170,0)');
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(220, -34);
+    ctx.lineTo(220, 34);
+    ctx.closePath();
+    ctx.fillStyle = g;
+    ctx.fill();
+    ctx.restore();
+    ctx.beginPath();
+    ctx.moveTo(x - 24, y + 40);
+    ctx.lineTo(x - 14, top + 10);
+    ctx.lineTo(x + 14, top + 10);
+    ctx.lineTo(x + 24, y + 40);
+    ctx.closePath();
+    ctx.fillStyle = '#d9d4c8';
+    ctx.fill();
+    ctx.save();
+    ctx.clip();
+    ctx.fillStyle = '#3b4a6b';
+    for (let k = 0; k < 3; k++) ctx.fillRect(x - 30, top + 30 + k * 36, 60, 16);
+    ctx.restore();
+    roundRect(ctx, x - 18, top - 12, 36, 24, 5);
+    ctx.fillStyle = '#ffe9a8';
+    ctx.fill();
+    ctx.strokeStyle = '#3b4a6b';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(x - 22, top - 12);
+    ctx.lineTo(x, top - 30);
+    ctx.lineTo(x + 22, top - 12);
+    ctx.closePath();
+    ctx.fillStyle = '#3b4a6b';
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(x, y + 42, 34, 8, 0, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(0,0,0,0.35)';
+    ctx.fill();
   }
 
   // ------------------------------------------------------------ state
@@ -266,7 +362,8 @@
   let shownSeq = -1;       // offer currently on screen (level-up or crate)
   let endShown = false;
   const savedHero = storageGet(HERO_KEY);
-  let selectedHero = Core.HEROES.some((h) => h.id === savedHero) ? savedHero : Core.HEROES[0].id;
+  const heroNow = Save && Save.RENAMED[savedHero] ? Save.RENAMED[savedHero] : savedHero; // a hero id from before 12/6
+  let selectedHero = Core.HEROES.some((h) => h.id === heroNow) ? heroNow : Core.HEROES[0].id;
   const keys = new Set();
   // Touch and mouse: hold anywhere and drag to move, like a floating stick.
   const STICK_R = 56;
@@ -283,18 +380,18 @@
   let lastBadCode = '';
 
   // UI-only effects. These use Math.random: looks only, never game results.
-  let dmgNums = [], booms = [], chains = [];
-  let shakeT = 0, hurtT = 0, bombT = 0, bannerT = 0;
+  let dmgNums = [], booms = [], slashes = [], trails = [], heals = [];
+  let shakeT = 0, hurtT = 0, bombT = 0, bannerT = 0, healT = 0;
 
   // ------------------------------------------------------------ the plaza (lobby)
 
   const media = (q) => !!(window.matchMedia && window.matchMedia(q).matches);
   const reduceMotion = media('(prefers-reduced-motion: reduce)');
   const touchFirst = media('(hover: none) and (pointer: coarse)');
-  const PANELS = ['voteOv', 'skillsOv', 'saveOv', 'statsOv'];
+  const PANELS = ['skillsOv', 'saveOv', 'statsOv'];
   const OVER = ['saveOv', 'statsOv'];  // open on top of the skill tree; closing one goes back to it
   let hintOn = !storageGet(SEEN_KEY); // the controls hint shows until you first move
-  let lobbyFx = [];                    // hero-switch bursts: looks only
+  let lobbyFx = [];                    // job-switch bursts: looks only
   let labelHits = [];                  // screen boxes of the plaza labels, so a tap on a label counts
   let drawnBoxes = [];                 // every label drawn on the plaza last frame (the test page checks overlaps)
   let hoverId = null;
@@ -333,40 +430,11 @@
     else OVER.forEach(hide);
     keys.clear();
     stick = null;
-    if (id === 'voteOv') renderVotes();
     if (id === 'skillsOv') {
       openSkills();
       renderSkills();
     }
     show(id);
-  }
-
-  function loadVotes() {
-    try {
-      const v = JSON.parse(storageGet(VOTE_KEY) || '{}');
-      return v && typeof v === 'object' ? v : {};
-    } catch (e) {
-      return {};
-    }
-  }
-
-  function renderVotes() {
-    const votes = loadVotes();
-    const box = $('voteList');
-    box.textContent = '';
-    for (const id of Core.VOTE_CANDIDATES) {
-      const row = el('div', 'vote-row');
-      const b = el('button', 'vote-btn', t('vote.button'));
-      b.type = 'button';
-      b.addEventListener('click', () => {
-        const v = loadVotes();
-        v[id] = (v[id] | 0) + 1;
-        storageSet(VOTE_KEY, JSON.stringify(v));
-        renderVotes();
-      });
-      row.append(el('span', 'vote-name', t('vote.' + id)), el('span', 'vote-count', t('vote.count', { n: fmtNum(votes[id] | 0) })), b);
-      box.append(row);
-    }
   }
 
   function showLobby() {
@@ -399,15 +467,14 @@
   }
 
   function actionable(s) {
-    return !!s && s.kind !== 'sign' && !(s.kind === 'hero' && s.hero === selectedHero);
+    return !!s && (s.kind === 'ship' || (s.kind === 'hero' && s.hero !== selectedHero));
   }
 
   /** Walking into a spot or tapping it. */
   function actOn(s) {
     if (state || !actionable(s)) return;
-    if (s.kind === 'gate') startRun();
+    if (s.kind === 'ship') startRun();
     else if (s.kind === 'hero') selectHero(s.hero);
-    else if (s.kind === 'booth') openPanel('voteOv');
   }
 
   /** Camera: the plaza fills the screen, so it stays put (lobby.js picks the zoom). */
@@ -443,13 +510,13 @@
     const spots = lobby.plaza.spots;
     ctx.setTransform(dpr * s, 0, 0, dpr * s, dpr * (VW / 2 - v.cx * s), dpr * (VH / 2 - v.cy * s));
     sprRes = dpr * s;
-    drawPlaza(lobby.plaza);
+    drawPlaza(lobby.plaza, tm);
     for (const sp of spots) {
-      if (sp.kind === 'gate') drawGate(sp, tm);
-      else if (sp.kind === 'booth') drawBooth(sp);
-      else if (sp.kind === 'sign') drawSignPost(sp);
+      if (sp.kind === 'ship') drawDock(sp, tm);
+      else if (sp.kind === 'lighthouse') drawArt('lighthouse', sp.x, sp.y, 0, false, tm);
+      else if (sp.kind === 'board') drawArt('board', sp.x, sp.y);
     }
-    // Heroes and me back to front, so whoever is lower on screen stands in front.
+    // Jobs and me back to front, so whoever is lower on screen stands in front.
     const figures = spots.filter((sp) => sp.kind === 'hero').map((sp) => ({ y: sp.y, spot: sp }));
     figures.push({ y: lobby.me.y, spot: null });
     figures.sort((a, b) => a.y - b.y);
@@ -467,102 +534,68 @@
     if (stick) drawStick();
   }
 
-  /** The floor: the whole screen, tiled, a little lighter in the middle. No frame. */
-  function drawPlaza(pl) {
-    ctx.fillStyle = '#121734';
-    ctx.fillRect(pl.x0, pl.y0, pl.w, pl.h);
-    const R = Math.max(pl.w, pl.h) * 0.6;
-    const glow = ctx.createRadialGradient(0, 0, 0, 0, 0, R);
-    glow.addColorStop(0, 'rgba(143,179,255,0.07)');
-    glow.addColorStop(1, 'rgba(143,179,255,0)');
-    ctx.fillStyle = glow;
-    ctx.fillRect(pl.x0, pl.y0, pl.w, pl.h);
-    ctx.strokeStyle = 'rgba(255,255,255,0.035)';
+  /** Fog Harbor fills the screen: sea along the top, the quay's planks below, fog at the edges. No frame. */
+  function drawPlaza(pl, tm) {
+    const ship = pl.spots.find((sp) => sp.kind === 'ship');
+    const shore = ship ? ship.y + 34 : pl.y0 + pl.h * 0.2;
+    ctx.fillStyle = '#232233';
+    ctx.fillRect(pl.x0, shore, pl.w, pl.y1 - shore);
+    ctx.strokeStyle = 'rgba(0,0,0,0.28)';
     ctx.lineWidth = 2;
-    const T = 68;
-    for (let x = Math.ceil(pl.x0 / T) * T; x < pl.x1; x += T) { ctx.beginPath(); ctx.moveTo(x, pl.y0); ctx.lineTo(x, pl.y1); ctx.stroke(); }
-    for (let y = Math.ceil(pl.y0 / T) * T; y < pl.y1; y += T) { ctx.beginPath(); ctx.moveTo(pl.x0, y); ctx.lineTo(pl.x1, y); ctx.stroke(); }
-  }
-
-  function drawGate(g, tm) {
-    const x = g.x, y = g.y;
-    const glow = ctx.createRadialGradient(x, y + 4, 6, x, y + 4, 52);
-    glow.addColorStop(0, 'rgba(200,222,255,0.95)');
-    glow.addColorStop(0.5, 'rgba(70,115,230,0.85)');
-    glow.addColorStop(1, 'rgba(47,86,200,0.2)');
-    ctx.beginPath();
-    ctx.ellipse(x, y + 4, 38, 48, 0, 0, Math.PI * 2);
-    ctx.fillStyle = glow;
-    ctx.fill();
-    ctx.save();
-    ctx.translate(x, y + 4);
-    ctx.rotate(tm * 1.5);
-    ctx.beginPath();
-    ctx.arc(0, 0, 26, 0, Math.PI * 2);
-    ctx.setLineDash([9, 7]);
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = 'rgba(255,255,255,0.6)';
-    ctx.stroke();
-    ctx.restore();
-    ctx.fillStyle = '#26305e';
-    ctx.strokeStyle = '#8fb3ff';
+    const P = 34;
+    for (let y = shore + P, row = 0; y < pl.y1; y += P, row++) {
+      ctx.beginPath(); ctx.moveTo(pl.x0, y); ctx.lineTo(pl.x1, y); ctx.stroke();
+      for (let x = pl.x0 + ((row * 97) % 170); x < pl.x1; x += 170) {
+        ctx.beginPath(); ctx.moveTo(x, y - P); ctx.lineTo(x, y); ctx.stroke();
+      }
+    }
+    ctx.fillStyle = '#10203d';
+    ctx.fillRect(pl.x0, pl.y0, pl.w, shore - pl.y0);
+    ctx.strokeStyle = 'rgba(170,205,255,0.12)';
     ctx.lineWidth = 2;
-    for (const dx of [-56, 56]) {
-      roundRect(ctx, x + dx - 10, y - 36, 20, 90, 5);
-      ctx.fill();
+    for (let y = shore - 26, k = 0; y > pl.y0; y -= 30, k++) {
+      const off = ((tm * 14 + k * 53) % 120) - 120;
+      ctx.beginPath();
+      for (let x = pl.x0 + off; x < pl.x1 + 60; x += 60) {
+        ctx.moveTo(x, y);
+        ctx.quadraticCurveTo(x + 15, y - 5, x + 30, y);
+      }
       ctx.stroke();
     }
-    ctx.beginPath();
-    ctx.arc(x, y - 36, 56, Math.PI, 0);
-    ctx.lineWidth = 20;
-    ctx.strokeStyle = '#26305e';
-    ctx.stroke();
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = '#8fb3ff';
-    ctx.beginPath();
-    ctx.arc(x, y - 36, 66, Math.PI, 0);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(x, y - 36, 46, Math.PI, 0);
-    ctx.stroke();
+    ctx.fillStyle = '#4a3a28';
+    ctx.fillRect(pl.x0, shore - 4, pl.w, 8);
+    const fog = ctx.createRadialGradient(0, shore * 0.3, Math.min(pl.w, pl.h) * 0.35, 0, shore * 0.3, Math.max(pl.w, pl.h) * 0.75);
+    fog.addColorStop(0, 'rgba(200,210,230,0)');
+    fog.addColorStop(1, 'rgba(200,210,230,0.12)');
+    ctx.fillStyle = fog;
+    ctx.fillRect(pl.x0, pl.y0, pl.w, pl.h);
   }
 
-  function drawBooth(b) {
-    const x = b.x, y = b.y;
-    roundRect(ctx, x - 40, y - 26, 80, 56, 10);
-    ctx.fillStyle = '#2a2350';
+  /** The ship at the quay: walk aboard to set sail. */
+  function drawDock(sp, tm) {
+    const x = sp.x, y = sp.y;
+    ctx.beginPath();
+    ctx.ellipse(x, y + 18, 58, 16, 0, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(120,170,255,0.18)';
     ctx.fill();
+    ctx.setLineDash([8, 6]);
     ctx.lineWidth = 2;
-    ctx.strokeStyle = '#c9a6ff';
+    ctx.strokeStyle = 'rgba(200,222,255,0.6)';
     ctx.stroke();
-    const sw = 92 / 6;
-    for (let i = 0; i < 6; i++) {
-      ctx.fillStyle = i % 2 ? '#c9a6ff' : '#5b4a9a';
-      ctx.fillRect(x - 46 + i * sw, y - 40, sw, 14);
-    }
-    ctx.strokeRect(x - 46, y - 40, 92, 14);
-    drawSprite(sprite('🗳️', 32), x, y + 4);
+    ctx.setLineDash([]);
+    drawArt('ship', x, y - 18 + Math.sin(tm * 1.6) * 3);
   }
 
-  function drawSignPost(s) {
-    ctx.fillStyle = '#4a4330';
-    ctx.fillRect(s.x - 4, s.y + 12, 8, 52);
-    ctx.beginPath();
-    ctx.ellipse(s.x, s.y + 64, 16, 5, 0, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(0,0,0,0.35)';
-    ctx.fill();
-  }
-
-  /** A hero with its starting weapon circling it. */
+  /** A job with its starting attack circling it. */
   function drawFigure(heroId, x, y, tm, phase) {
-    drawSprite(sprite(ICON[heroId], 44), x, y);
+    drawArt(heroId, x, y, 44);
     const hero = Core.HEROES.find((h) => h.id === heroId);
     const a = tm * 1.8 + phase;
-    drawSprite(sprite(ICON[hero.weapon], 18), x + Math.cos(a) * 30, y + 6 + Math.sin(a) * 12);
+    drawArt(hero.weapon, x + Math.cos(a) * 30, y + 6 + Math.sin(a) * 12, 18);
   }
 
   function drawPedestal(sp, tm) {
-    const mine = sp.hero === selectedHero; // you are this hero, so its stand is empty
+    const mine = sp.hero === selectedHero; // you are this job, so its stand is empty
     ctx.beginPath();
     ctx.ellipse(sp.x, sp.y + 20, 34, 11, 0, 0, Math.PI * 2);
     ctx.fillStyle = mine ? 'rgba(255,255,255,0.03)' : 'rgba(143,179,255,0.16)';
@@ -624,9 +657,9 @@
   function drawSpotLabel(v, sp, ui) {
     const hot = hoverId === sp.id || (sp.r > 0 && nearMe(sp));
     let p, box = null;
-    if (sp.kind === 'gate') {
+    if (sp.kind === 'ship') {
       p = toScreen(v, sp.x, sp.y - 102);
-      box = pill(t('lobby.gate'), p.x, p.y, {
+      box = pill(t('lobby.ship'), p.x, p.y, {
         size: 18 * ui, bold: true, padX: 18 * ui, padY: 8 * ui, fill: '#2f56c8',
         stroke: hot ? '#ffffff' : '#8fb3ff', lineWidth: hot ? 3 : 2, color: '#ffffff',
       });
@@ -634,17 +667,11 @@
         const k = toScreen(v, sp.x, sp.y + 74);
         note(pill(t('key.enter'), k.x, k.y, {
           size: 12 * ui, padX: 8 * ui, padY: 3 * ui, radius: 6, fill: 'rgba(10,12,28,0.85)', stroke: 'rgba(255,255,255,0.4)', color: '#aab2d8',
-        }), 'gate-key');
+        }), 'ship-key');
       }
-    } else if (sp.kind === 'booth') {
-      p = toScreen(v, sp.x, sp.y + 52);
-      box = pill(t('lobby.vote'), p.x, p.y, {
-        size: 15 * ui, bold: true, padX: 12 * ui, padY: 6 * ui, fill: 'rgba(20,16,44,0.92)',
-        stroke: hot ? '#ffffff' : '#c9a6ff', lineWidth: hot ? 3 : 2, color: '#eef1ff',
-      });
-    } else if (sp.kind === 'sign') {
+    } else if (sp.kind === 'board') {
       p = toScreen(v, sp.x, sp.y - 6);
-      note(drawBoard(t('event.name'), t('event.effect'), p.x, p.y, ui), sp.id);
+      note(drawNotice(t('board.effect'), p.x, p.y, ui), sp.id);
     } else if (sp.kind === 'hero') {
       if (sp.hero === selectedHero) return;
       p = toScreen(v, sp.x, sp.y + 50);
@@ -657,28 +684,24 @@
     if (box && sp.tap) labelHits.push({ spot: sp, box: box });
   }
 
-  /** This week's event as a two-line sign. Returns its box. */
-  function drawBoard(top, main, x, y, ui) {
-    const f1 = Math.round(12 * ui), f2 = Math.round(16 * ui);
+  /** This week's guild notice, pinned to the board. Returns its box. */
+  function drawNotice(text, x, y, ui) {
+    const f = Math.round(16 * ui);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.font = '700 ' + f1 + 'px ' + UI_FONT;
-    const w1 = ctx.measureText(top).width;
-    ctx.font = '800 ' + f2 + 'px ' + UI_FONT;
-    const w2 = ctx.measureText(main).width;
-    const w = Math.ceil(Math.max(w1, w2) + 26 * ui), h = Math.round(50 * ui);
-    roundRect(ctx, x - w / 2, y - h / 2, w, h, 10);
-    ctx.fillStyle = 'rgba(40,33,12,0.95)';
-    ctx.fill();
+    ctx.font = '800 ' + f + 'px ' + UI_FONT;
+    const w = Math.ceil(ctx.measureText(text).width + 24 * ui), h = Math.round(34 * ui);
+    ctx.fillStyle = '#efe3c4';
+    ctx.fillRect(x - w / 2, y - h / 2, w, h);
     ctx.lineWidth = 2;
-    ctx.strokeStyle = '#ffd166';
-    ctx.stroke();
-    ctx.font = '700 ' + f1 + 'px ' + UI_FONT;
-    ctx.fillStyle = '#ffd166';
-    ctx.fillText(top, x, y - 10 * ui);
-    ctx.font = '800 ' + f2 + 'px ' + UI_FONT;
-    ctx.fillStyle = '#ffffff';
-    ctx.fillText(main, x, y + 11 * ui);
+    ctx.strokeStyle = '#8a6d3b';
+    ctx.strokeRect(x - w / 2, y - h / 2, w, h);
+    ctx.beginPath();
+    ctx.arc(x, y - h / 2 + 4 * ui, 3 * ui, 0, Math.PI * 2);
+    ctx.fillStyle = '#8a6d3b';
+    ctx.fill();
+    ctx.fillStyle = '#2b2112';
+    ctx.fillText(text, x, y + 1);
     return { x0: x - w / 2, y0: y - h / 2, x1: x + w / 2, y1: y + h / 2 };
   }
 
@@ -712,8 +735,8 @@
     acc = 0;
     shownSeq = -1;
     endShown = false;
-    dmgNums = []; booms = []; chains = [];
-    shakeT = hurtT = bombT = bannerT = 0;
+    dmgNums = []; booms = []; slashes = []; trails = []; heals = [];
+    shakeT = hurtT = bombT = bannerT = healT = 0;
     slotSig = '';
     hudCache = {};
     keys.clear();
@@ -799,21 +822,6 @@
 
   // ------------------------------------------------------------ effects
 
-  function jagged(pts) {
-    const out = [pts[0], pts[1]];
-    for (let i = 2; i < pts.length; i += 2) {
-      const x0 = pts[i - 2], y0 = pts[i - 1], x1 = pts[i], y1 = pts[i + 1];
-      const dx = x1 - x0, dy = y1 - y0, len = Math.hypot(dx, dy) || 1;
-      const nx = -dy / len, ny = dx / len;
-      for (let s = 1; s < 4; s++) {
-        const f = s / 4, off = (Math.random() * 2 - 1) * Math.min(14, len * 0.18);
-        out.push(x0 + dx * f + nx * off, y0 + dy * f + ny * off);
-      }
-      out.push(x1, y1);
-    }
-    return out;
-  }
-
   function showBanner(text) {
     const b = $('banner');
     b.textContent = text;
@@ -831,10 +839,15 @@
           break;
         case 'hurt': shakeT = 0.28; hurtT = 0.3; break;
         case 'boom': booms.push({ x: e.x, y: e.y, r: e.r, age: 0 }); break;
-        case 'chain': chains.push({ pts: jagged(e.pts), age: 0 }); break;
+        case 'slash': slashes.push({ a: e.a, arc: e.arc, r: e.r, age: 0 }); break;
+        case 'trail': if (trails.length < 80) trails.push({ x0: e.x0, y0: e.y0, x1: e.x1, y1: e.y1, age: 0 }); break;
+        case 'heal':
+          healT = 0.5;
+          if (heals.length < 12) heals.push({ dx: (Math.random() - 0.5) * 34, age: 0 });
+          break;
         case 'bomb': bombT = 0.45; shakeT = 0.35; break;
-        case 'elite': showBanner(t('banner.elite')); break;
-        case 'boss': showBanner(t('banner.boss')); break;
+        case 'elite': showBanner(icon(Core.ELITE) + ' ' + t('banner.elite')); break;
+        case 'boss': showBanner(icon(Core.BOSS_TYPE) + ' ' + t('banner.boss')); break;
         case 'ring': showBanner(t('banner.ring')); break;
         default: break;
       }
@@ -854,7 +867,10 @@
     };
     age(dmgNums, 0.6);
     age(booms, 0.35);
-    age(chains, 0.2);
+    age(slashes, 0.18);
+    age(trails, 0.25);
+    age(heals, 0.7);
+    healT = Math.max(0, healT - dt);
     shakeT = Math.max(0, shakeT - dt);
     hurtT = Math.max(0, hurtT - dt);
     bombT = Math.max(0, bombT - dt);
@@ -883,18 +899,21 @@
     }
     const camX = p.x - VW / 2 + sx, camY = p.y - VH / 2 + sy;
     ctx.translate(-camX, -camY);
-    drawFeed(camX, camY, VW, VH);
+    drawBeach(camX, camY, VW, VH);
     const v = { x0: camX - 140, y0: camY - 140, x1: camX + VW + 140, y1: camY + VH + 140 };
     drawGems(v);
     drawChests(nowSec);
+    drawStarMarks();
     drawPulses();
     drawEnemies(v);
     drawShots(v);
-    drawRockets();
+    drawTrails();
+    drawArrows();
     drawPlayer(nowSec);
-    drawKnives();
-    drawChains();
+    drawSlashes();
+    drawFallingStars();
     drawBooms();
+    drawHeals();
     drawDamageNumbers();
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -936,13 +955,7 @@
       const g = gems[i];
       if (g.x < v.x0 || g.x > v.x1 || g.y < v.y0 || g.y > v.y1) continue;
       const tier = g.v >= 10 ? 2 : g.v >= 3 ? 1 : 0;
-      if (tier > 0) {
-        ctx.beginPath();
-        ctx.arc(g.x, g.y, tier === 2 ? 17 : 13, 0, Math.PI * 2);
-        ctx.fillStyle = tier === 2 ? 'rgba(255,200,80,0.28)' : 'rgba(110,170,255,0.25)';
-        ctx.fill();
-      }
-      drawSprite(sprite('👍', tier === 2 ? 26 : tier === 1 ? 21 : 16), g.x, g.y);
+      drawArt('light', g.x, g.y, tier);
       if (tier > 0) {
         ctx.lineWidth = 3;
         ctx.strokeStyle = 'rgba(0,0,0,0.75)';
@@ -963,21 +976,27 @@
       ctx.setLineDash([6, 5]);
       ctx.stroke();
       ctx.setLineDash([]);
-      drawSprite(sprite('🎁', 34), c.x, c.y + bob);
+      drawArt('crate', c.x, c.y + bob);
     }
   }
 
+  /** The lantern's light: a warm ring going out from you, lighting the sand inside it. */
   function drawPulses() {
     const p = state.player;
-    const life = Core.WEAPONS.sonic.expand + 0.25;
+    const life = Core.WEAPONS.lamp.expand + 0.25;
     for (const pu of state.pulses) {
-      const a = Math.max(0, 1 - pu.age / life);
+      const a = Math.max(0, 1 - pu.age / life), r = Math.max(1, pu.r);
+      const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, r);
+      g.addColorStop(0, 'rgba(255,214,120,0)');
+      g.addColorStop(1, 'rgba(255,214,120,' + (a * 0.18).toFixed(3) + ')');
       ctx.beginPath();
-      ctx.arc(p.x, p.y, Math.max(1, pu.r), 0, Math.PI * 2);
-      ctx.strokeStyle = 'rgba(190,150,255,' + (a * 0.85).toFixed(3) + ')';
+      ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+      ctx.fillStyle = g;
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255,200,90,' + (a * 0.85).toFixed(3) + ')';
       ctx.lineWidth = 7;
       ctx.stroke();
-      ctx.strokeStyle = 'rgba(140,220,255,' + (a * 0.6).toFixed(3) + ')';
+      ctx.strokeStyle = 'rgba(255,246,210,' + (a * 0.7).toFixed(3) + ')';
       ctx.lineWidth = 2;
       ctx.stroke();
     }
@@ -988,13 +1007,13 @@
     for (let i = 0; i < es.length; i++) {
       const e = es[i];
       if (e.dead || e.x < v.x0 || e.x > v.x1 || e.y < v.y0 || e.y > v.y1) continue;
-      const look = LOOK[e.type];
-      if (e.big) drawBigDecor(e, look);
-      drawSprite(sprite(look.emoji, look.size, e.flash > 0), e.x, e.y);
+      const size = ART[e.type].size;
+      if (e.big) drawBigDecor(e, size);
+      drawArt(e.type, e.x, e.y, size, e.flash > 0);
     }
   }
 
-  function drawBigDecor(e, look) {
+  function drawBigDecor(e, size) {
     ctx.beginPath();
     ctx.arc(e.x, e.y, e.r + 8, 0, Math.PI * 2);
     ctx.strokeStyle = e.boss ? 'rgba(200,150,255,0.8)' : 'rgba(255,209,102,0.8)';
@@ -1002,8 +1021,8 @@
     ctx.setLineDash(e.boss ? [14, 8] : [8, 6]);
     ctx.stroke();
     ctx.setLineDash([]);
-    const name = t(e.boss ? 'enemy.boss' : 'enemy.elite');
-    const top = e.y - look.size / 2 - 18;
+    const name = t('enemy.' + e.type);
+    const top = e.y - size / 2 - 18;
     ctx.font = 'bold 14px ' + UI_FONT;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -1034,9 +1053,66 @@
     }
   }
 
-  function drawRockets() {
-    const spr = sprite('🚀', 22);
-    for (const r of state.rockets) drawSprite(spr, r.x, r.y, r.ang + Math.PI / 4);
+  /** Arrows in flight: a shaft with a head, pointing where it flies. */
+  function drawArrows() {
+    ctx.lineCap = 'round';
+    for (const ar of state.arrows) {
+      const sp = Math.hypot(ar.vx, ar.vy) || 1, ux = ar.vx / sp, uy = ar.vy / sp;
+      ctx.beginPath();
+      ctx.moveTo(ar.x - ux * 22, ar.y - uy * 22);
+      ctx.lineTo(ar.x, ar.y);
+      ctx.strokeStyle = '#e9dcc0';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(ar.x + ux * 6, ar.y + uy * 6);
+      ctx.lineTo(ar.x - ux * 4 - uy * 5, ar.y - uy * 4 + ux * 5);
+      ctx.lineTo(ar.x - ux * 4 + uy * 5, ar.y - uy * 4 - ux * 5);
+      ctx.closePath();
+      ctx.fillStyle = '#ffffff';
+      ctx.fill();
+    }
+    ctx.lineCap = 'butt';
+  }
+
+  /** The dashed line an arrow leaves behind, fading fast. */
+  function drawTrails() {
+    ctx.setLineDash([10, 8]);
+    ctx.lineWidth = 2;
+    for (const tr of trails) {
+      ctx.beginPath();
+      ctx.moveTo(tr.x0, tr.y0);
+      ctx.lineTo(tr.x1, tr.y1);
+      ctx.strokeStyle = 'rgba(233,220,192,' + (0.55 * (1 - tr.age / 0.25)).toFixed(3) + ')';
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+  }
+
+  /** Where a star will fall: a circle that fills in until it lands. */
+  function drawStarMarks() {
+    const fall = Core.WEAPONS.star.fall;
+    for (const s of state.stars) {
+      const k = 1 - Math.max(0, s.t) / fall;
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(160,190,255,' + (0.08 + 0.17 * k).toFixed(3) + ')';
+      ctx.fill();
+      ctx.setLineDash([8, 6]);
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = 'rgba(200,220,255,0.75)';
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+  }
+
+  /** The stars themselves, dropping onto their circles. */
+  function drawFallingStars() {
+    const fall = Core.WEAPONS.star.fall;
+    for (const s of state.stars) {
+      const k = Math.max(0, s.t) / fall;
+      drawArt('star', s.x + k * 60, s.y - k * 170, 30);
+    }
   }
 
   function drawPlayer(nowSec) {
@@ -1053,41 +1129,50 @@
     ctx.ellipse(p.x, p.y + 18, 18, 7, 0, 0, Math.PI * 2);
     ctx.fillStyle = 'rgba(0,0,0,0.35)';
     ctx.fill();
+    if (healT > 0) {
+      const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, 46);
+      g.addColorStop(0, 'rgba(255,240,190,' + (healT * 0.9).toFixed(3) + ')');
+      g.addColorStop(1, 'rgba(255,240,190,0)');
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 46, 0, Math.PI * 2);
+      ctx.fillStyle = g;
+      ctx.fill();
+    }
     const blink = p.inv > 0 && Math.floor(nowSec * 14) % 2 === 0;
     ctx.globalAlpha = blink ? 0.35 : 1;
-    drawSprite(sprite(ICON[state.hero.id], 44), p.x, p.y);
+    drawArt(state.hero.id, p.x, p.y, 44);
     ctx.globalAlpha = 1;
   }
 
-  function drawKnives() {
-    const k = Core.knifeLayout(state);
-    if (!k) return;
+  /** The broadsword's arcs, around you toward where each cut went. */
+  function drawSlashes() {
     const p = state.player;
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, k.radius, 0, Math.PI * 2);
-    ctx.strokeStyle = 'rgba(200,220,255,0.08)';
-    ctx.lineWidth = 2;
-    ctx.stroke();
-    const spr = sprite('🔪', 26);
-    for (let i = 0; i < k.count; i++) {
-      const a = k.angle + (Math.PI * 2 * i) / k.count;
-      drawSprite(spr, p.x + Math.cos(a) * k.radius, p.y + Math.sin(a) * k.radius, a + Math.PI * 0.75);
+    for (const sl of slashes) {
+      const f = sl.age / 0.18;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, sl.r * (0.7 + 0.3 * f), sl.a - sl.arc / 2, sl.a + sl.arc / 2);
+      ctx.strokeStyle = 'rgba(235,240,255,' + (0.85 * (1 - f)).toFixed(3) + ')';
+      ctx.lineWidth = 10 * (1 - f) + 2;
+      ctx.stroke();
     }
   }
 
-  function drawChains() {
-    for (const c of chains) {
-      const a = Math.max(0, 1 - c.age / 0.2);
-      ctx.beginPath();
-      ctx.moveTo(c.pts[0], c.pts[1]);
-      for (let i = 2; i < c.pts.length; i += 2) ctx.lineTo(c.pts[i], c.pts[i + 1]);
-      ctx.strokeStyle = 'rgba(150,230,255,' + a.toFixed(3) + ')';
-      ctx.lineWidth = 4;
-      ctx.stroke();
-      ctx.strokeStyle = 'rgba(255,255,255,' + a.toFixed(3) + ')';
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
+  /** Healing in the light: plus signs rising from you. */
+  function drawHeals() {
+    const p = state.player;
+    ctx.font = '800 18px ' + UI_FONT;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineWidth = 3;
+    for (const h of heals) {
+      const f = h.age / 0.7;
+      ctx.globalAlpha = Math.max(0, 1 - f);
+      ctx.strokeStyle = 'rgba(0,0,0,0.7)';
+      ctx.strokeText('+', p.x + h.dx, p.y - 26 - 30 * f);
+      ctx.fillStyle = '#fff2c4';
+      ctx.fillText('+', p.x + h.dx, p.y - 26 - 30 * f);
     }
+    ctx.globalAlpha = 1;
   }
 
   function drawBooms() {
@@ -1145,7 +1230,7 @@
     $('hpBar').classList.toggle('low', low);
     setText('hpText', t(low ? 'hud.hpLow' : 'hud.hp', { hp: Math.ceil(p.hp), max: p.maxHp }));
     setWidth('hpFill', p.hp / p.maxHp);
-    setText('xpText', t('hud.xp', { lv: p.level, xp: Math.floor(p.xp), next: p.xpNext }));
+    setText('xpText', t('hud.xp', { lv: p.level, icon: icon('light'), xp: Math.floor(p.xp), next: p.xpNext }));
     setWidth('xpFill', p.xp / p.xpNext);
     setText('timer', fmtTime(st.time));
     setText('kills', t('hud.kills', { n: fmtNum(st.kills) }));
@@ -1153,7 +1238,7 @@
     const b = st.boss;
     if (b && !b.dead) {
       show('bossBar');
-      setText('bossText', t('hud.boss', { name: t('enemy.boss'), hp: fmtNum(Math.max(0, Math.ceil(b.hp))), max: fmtNum(b.maxHp) }));
+      setText('bossText', t('hud.boss', { name: t('enemy.' + b.type), hp: fmtNum(Math.max(0, Math.ceil(b.hp))), max: fmtNum(b.maxHp) }));
       setWidth('bossFill', b.hp / b.maxHp);
     } else {
       hide('bossBar');
@@ -1172,7 +1257,7 @@
     const add = (id, lv, kind) => {
       const s = el('span', 'slot ' + kind);
       s.title = t('name.' + id);
-      s.append(el('span', 'slot-icon', ICON[id]), el('span', 'slot-lv', t('hud.slotLv', { lv: lv })));
+      s.append(el('span', 'slot-icon', icon(id)), el('span', 'slot-lv', t('hud.slotLv', { lv: lv })));
       box.append(s);
     };
     for (const id of Core.WEAPON_IDS) if (p.weapons[id]) add(id, p.weapons[id], 'weapon');
@@ -1195,7 +1280,7 @@
     b.type = 'button';
     const top = el('div', 'card-top');
     top.append(el('span', 'card-key', String(i + 1)), el('span', 'card-tag tag-' + card.category, t('cat.' + card.category)));
-    b.append(top, el('div', 'card-icon', ICON[card.target] || '?'));
+    b.append(top, el('div', 'card-icon', icon(card.target) || '?'));
     b.append(el('div', 'card-name', itemName(card.label)));
     const ul = el('ul', 'card-desc');
     for (const line of cardLines(card)) ul.append(el('li', null, line));
@@ -1212,7 +1297,7 @@
 
   function iconOf(itemId) {
     const parts = String(itemId).split(':');
-    return ICON[parts[parts.length - 1]] || '';
+    return icon(parts[parts.length - 1]);
   }
 
   function showLevelUp(offer) {
@@ -1257,7 +1342,7 @@
     body.textContent = '';
     const W = Fair.CHEST_TABLE.reduce((s, it) => s + it.w, 0);
     for (const it of Fair.CHEST_TABLE) {
-      const name = ICON[it.id] + ' ' + t('chest.' + it.id);
+      const name = icon(it.id) + ' ' + t('chest.' + it.id);
       const tr = tableRow(compact ? ['', name] : ['', name, String(it.w), probText(it.w, W)]);
       tr.dataset.id = it.id;
       body.append(tr);
@@ -1348,7 +1433,7 @@
     const outcome = outcomeOf(st);
     return [
       t('share.head.' + outcome, { game: t('game.name') }),
-      t('share.hero', { emoji: ICON[st.hero.id], hero: t('hero.' + st.hero.id + '.name') }),
+      t('share.hero', { emoji: icon(st.hero.id), hero: t('hero.' + st.hero.id + '.name') }),
       t('share.stats', { time: fmtTime(st.endTime), kills: fmtNum(st.kills), lv: st.player.level }),
     ].join('\n');
   }
@@ -1363,7 +1448,7 @@
     title.textContent = t('end.' + outcome);
     title.className = 'end-title ' + outcome;
     $('endStats').textContent = t('end.stats', {
-      hero: ICON[st.hero.id] + ' ' + t('hero.' + st.hero.id + '.name'),
+      hero: icon(st.hero.id) + ' ' + t('hero.' + st.hero.id + '.name'),
       time: fmtTime(st.endTime), kills: fmtNum(st.kills), lv: st.player.level,
     });
     shareText = buildShareText(st);
@@ -1536,7 +1621,7 @@
     return Save.hero(save, selectedHero);
   }
 
-  /** The levels the next run starts with (each hero is its own job for now). */
+  /** The levels the next run starts with. */
   function runSkills() {
     loadSave();
     return Object.assign({}, myHero().skills);
@@ -1591,7 +1676,7 @@
     b.dataset.slot = nd.slot;
     b.setAttribute('aria-label', t('skills.nodeAria', { name: name, lv: lv, max: nd.max }));
     const top = el('span', 'n-top');
-    top.append(el('span', 'n-icon', nd.icon), el('span', 'n-name', name), el('span', 'n-mark', st === 'can' ? '＋' : st === 'max' ? '◆' : ''));
+    top.append(el('span', 'n-icon', slotIcon(id, nd.slot)), el('span', 'n-name', name), el('span', 'n-mark', st === 'can' ? '＋' : st === 'max' ? '◆' : ''));
     b.append(top);
     if (st === 'lock') {
       const need = nd.need.find((q) => (h.skills[q[0]] || 0) < q[1]);
@@ -1614,7 +1699,7 @@
   function renderSkills() {
     if (!SKILLS_ON || !save) return;
     const id = selectedHero, h = myHero(), tier = Skills.TIERS[0];
-    $('skillsHero').textContent = ICON[id] + ' ' + t('hero.' + id + '.name');
+    $('skillsHero').textContent = icon(id) + ' ' + t('hero.' + id + '.name');
     $('skillsPoints').textContent = t('skills.points', { n: h.sp });
     $('btnAuto').disabled = saveLocked || Skills.autoPreview(id, h) === 0;
     $('btnResetAll').disabled = saveLocked || Skills.used(id, h.skills, tier.tier) === 0;
@@ -1652,7 +1737,7 @@
     selSlot = nd.slot;
     const lv = h.skills[nd.slot] || 0, max = lv >= nd.max;
     const cur = Skills.amountText(nd, lv);
-    $('sdIcon').textContent = nd.icon;
+    $('sdIcon').textContent = slotIcon(id, nd.slot);
     $('sdFx').textContent = t(Skills.effectKey(id, nd.slot), {
       v: max ? cur : t('skills.change', { a: cur, b: Skills.amountText(nd, lv + 1) }),
     });
@@ -1749,7 +1834,7 @@
     const sum = Save.summary(sv);
     return t('save.preview', {
       n: sum.runs,
-      heroes: sum.heroes.map((h) => t('save.previewHero', { icon: ICON[h.id] || '', n: h.levels })).join(t('save.previewSep')),
+      heroes: sum.heroes.map((h) => t('save.previewHero', { icon: icon(h.id), n: h.levels })).join(t('save.previewSep')),
     });
   }
 
@@ -1797,7 +1882,7 @@
       const url = URL.createObjectURL(new Blob([code + '\n'], { type: 'text/plain' }));
       const a = document.createElement('a');
       a.href = url;
-      a.download = 'trending-defense-save-' + localDay() + '.txt';
+      a.download = 'save-' + localDay() + '.txt';
       document.body.append(a);
       a.click();
       a.remove();
@@ -1827,8 +1912,8 @@
       if (r.key === 'stats.hero') {
         let v = t('stats.heroVal', { used: r.used, cap: r.cap, n: r.runs });
         if (r.fullAt != null) v += t('stats.heroFull', { at: r.fullAt, after: r.afterFull });
-        if (r.levels.length) v += t('stats.heroLv', { list: r.levels.map((x) => Skills.node(r.hero, x.slot).icon + x.lv).join(' ') });
-        return { label: (ICON[r.hero] || '') + ' ' + t('hero.' + r.hero + '.name'), value: v };
+        if (r.levels.length) v += t('stats.heroLv', { list: r.levels.map((x) => slotIcon(r.hero, x.slot) + x.lv).join(' ') });
+        return { label: icon(r.hero) + ' ' + t('hero.' + r.hero + '.name'), value: v };
       }
       if (r.key === 'stats.days') {
         return { label: t('stats.days'), value: r.days.length ? r.days.map((d) => t('stats.day', { d: d.day, n: d.runs })).join(sep) : t('stats.none') };
@@ -1861,7 +1946,7 @@
 
   // ------------------------------------------------------------ the end line: skill points from this run
 
-  /** Add this run's points to its hero and record the run, once per run. */
+  /** Add this run's points to its job and record the run, once per run. */
   function awardRun(st, outcome) {
     loadSave();
     if (saveLocked) return null;
@@ -2024,7 +2109,6 @@
     if (OVER.indexOf(id) !== -1) hide(id);
     else closePanels();
   }));
-  $('btnVoteClose').addEventListener('click', closePanels);
   $('btnClaim').addEventListener('click', claimChest);
   $('btnResume').addEventListener('click', () => setPaused(false));
   $('btnPause').addEventListener('click', () => setPaused(true));
