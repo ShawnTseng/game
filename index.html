@@ -6,7 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>地圖外（暫名）</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=8df7871">
 </head>
 <body>
 <canvas id="game"></canvas>
@@ -36,10 +36,10 @@
       <div id="makeHairColor" class="pick-row" role="radiogroup"></div>
       <div id="makeSkin" class="pick-row" role="radiogroup"></div>
       <div class="actions create-go">
-        <button type="button" id="btnMakeBack" class="icon-btn" data-i18n="panel.close" data-i18n-label="panel.closeLabel"></button>
         <button type="button" id="btnMake" class="primary big" data-i18n="create.icon" data-i18n-label="create.go"></button>
       </div>
     </div>
+    <button type="button" id="btnMakeBack" class="icon-btn panel-x" data-i18n="panel.close" data-i18n-label="panel.closeLabel"></button>
   </div>
 </section>
 
@@ -251,9 +251,7 @@
       <input type="file" id="fileIn" accept=".txt,text/plain" hidden>
     </div>
     <p id="restoreMsg" class="restore-msg"></p>
-    <div class="actions">
-      <button type="button" id="btnSaveClose" class="icon-btn" data-i18n="panel.close" data-i18n-label="panel.closeLabel"></button>
-    </div>
+    <button type="button" id="btnSaveClose" class="icon-btn panel-x" data-i18n="panel.close" data-i18n-label="panel.closeLabel"></button>
   </div>
 </section>
 
@@ -262,9 +260,7 @@
   <div class="panel small-panel">
     <h2 data-i18n="stats.title"></h2>
     <div id="statsBody" class="stats-body"></div>
-    <div class="actions">
-      <button type="button" id="btnStatsClose" class="icon-btn" data-i18n="panel.close" data-i18n-label="panel.closeLabel"></button>
-    </div>
+    <button type="button" id="btnStatsClose" class="icon-btn panel-x" data-i18n="panel.close" data-i18n-label="panel.closeLabel"></button>
   </div>
 </section>
 
@@ -274,9 +270,7 @@
   <div class="panel small-panel keys-panel">
     <h2 data-i18n="gear.keys"></h2>
     <table class="keys-table"><tbody id="keysBody"></tbody></table>
-    <div class="actions">
-      <button type="button" id="btnKeysClose" class="icon-btn" data-i18n="panel.close" data-i18n-label="panel.closeLabel"></button>
-    </div>
+    <button type="button" id="btnKeysClose" class="icon-btn panel-x" data-i18n="panel.close" data-i18n-label="panel.closeLabel"></button>
   </div>
 </section>
 
@@ -292,13 +286,13 @@
   </div>
 </section>
 
-<script src="fair.js"></script>
-<script src="i18n.js"></script>
-<script src="skills.js"></script>
-<script src="game-core.js"></script>
-<script src="lobby.js"></script>
-<script src="save.js"></script>
-<script src="world-art.js"></script>
-<script src="game.js"></script>
+<script src="fair.js?v=8df7871"></script>
+<script src="i18n.js?v=8df7871"></script>
+<script src="skills.js?v=8df7871"></script>
+<script src="game-core.js?v=8df7871"></script>
+<script src="lobby.js?v=8df7871"></script>
+<script src="save.js?v=8df7871"></script>
+<script src="world-art.js?v=8df7871"></script>
+<script src="game.js?v=8df7871"></script>
 </body>
 </html>

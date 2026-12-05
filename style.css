@@ -129,6 +129,10 @@ kbd.key { display: inline-block; min-width: 30px; text-align: center; font-famil
 /* Small panels from ⚙️: the save file, the record, the keys */
 .panel.small-panel { max-width: 460px; }
 .small-panel h2 { font-size: 20px; }
+/* ✕ closes from the top right corner of a small window and of the maker (Shawn 12/6). It stays last in
+   the page, so Tab and Enter reach the window's own buttons first. */
+.small-panel, .create-box { position: relative; }
+.panel-x { position: absolute; top: 12px; right: 12px; }
 
 /* HUD */
 .hud { position: fixed; inset: 0; pointer-events: none; z-index: 5; }
