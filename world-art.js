@@ -615,7 +615,7 @@
         detail: Hd((q) => { q.globalAlpha = 0.4; q.beginPath(); for (const x of [-8, -1, 6, 12]) { q.moveTo(x, -16 + Math.abs(x) * 0.1); q.quadraticCurveTo(x + 1.6, -24, x + 0.6, -29 + Math.abs(x - 2) * 0.14); } q.stroke(); q.globalAlpha = 1; }) });
       list.push({ path: Hd((q) => { q.moveTo(-15.6, -16.4); q.quadraticCurveTo(1, -13.4, 17.1, -18.8); q.lineTo(16.7, -22.4); q.quadraticCurveTo(1, -17.2, -15.2, -20.2); q.closePath(); }), col: SEA_BLUE });
     } else if (kind === 'fincrest') {
-      // three fins along the top, the Sea Serpent's own, and the band that holds them
+      // three fins along the top, the Backeye's own, and the band that holds them
       for (const f of [[-12.6, -20.6, 9], [-3.6, -23.6, 12], [6.4, -22.4, 10]]) {
         list.push({ path: Hd((q) => { q.moveTo(f[0] - 4.4, f[1] + 3); q.quadraticCurveTo(f[0] - 4.8, f[1] - f[2] * 0.7, f[0] + 1.8, f[1] - f[2]); q.quadraticCurveTo(f[0] + 1.4, f[1] - f[2] * 0.45, f[0] + 4.6, f[1] + 2); q.closePath(); }), col: FIN,
           detail: Hd((q) => { q.globalAlpha = 0.5; q.beginPath(); q.moveTo(f[0] - 1.6, f[1] + 1.6); q.lineTo(f[0] - 0.4, f[1] - f[2] * 0.62); q.moveTo(f[0] + 1.4, f[1] + 1.6); q.lineTo(f[0] + 1.6, f[1] - f[2] * 0.4); q.stroke(); q.globalAlpha = 1; }) });
@@ -623,7 +623,7 @@
       list.push({ path: Hd((q) => { q.moveTo(-19.6, -3.6); q.quadraticCurveTo(-1, -17.6, 19.8, -8.6); q.lineTo(19.6, -4); q.quadraticCurveTo(-1, -12.6, -19.8, 1); q.closePath(); }), col: ['#3f8f9a', '#28626b', '#7cc4cc'],
         detail: Hd((q) => { q.beginPath(); circle(q, 14.6, -8.6, 1.6); q.fillStyle = '#f6f2e8'; q.fill(); q.stroke(); }) });
     } else if (kind === 'treehat') {
-      // a mossy stone cap with a sapling sprouting on it, like the Island Fish's back; kept low,
+      // a mossy stone cap with a sapling sprouting on it; kept low,
       // as the pictures on cards and maps leave little room above the hair
       list.push({ path: Hd((q) => { q.moveTo(9, -27.8); q.quadraticCurveTo(11.4, -29.4, 13, -32); q.lineTo(14.4, -31.2); q.quadraticCurveTo(12.8, -28.4, 10.6, -26.4); q.closePath(); }), col: WOOD });
       list.push({ path: Hd((q) => { ell(q, 11, -32.4, 3.4, 1.7, -0.5); ell(q, 16.6, -31.8, 3.6, 1.8, 0.35); }), col: LEAF,
@@ -3092,7 +3092,7 @@
     g.fillStyle = gl; g.beginPath(); circle(g, x, y, r); g.fill();
   }
 
-  /** Pioneer's sign: the round shield with the compass on it, north up, as it carries it. */
+  /** The Swordsman's sign: the round shield with the compass on it, north up, as it carries it. */
   function iconSwordsman(g, S) {
     const N = JOBS.swordsman.neck, x = 0.6, y = -0.6;
     figure(g, [
@@ -3164,7 +3164,7 @@
   }
 
   /**
-   * A sack (items.md 4b): what the Sea Serpent and the Island Fish leave, cloth gathered and tied
+   * A sack (items.md 4b): what Backeye and Floodmoan leave, cloth gathered and tied
    * at the neck, the cord's end hanging. One picture for every rarity: its frame, its stars and its
    * glow say how rare it is.
    */

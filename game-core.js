@@ -76,7 +76,7 @@
   // Each attack: the stats shown on cards, and one row per level (Lv1 to Lv5).
   // Tuned 12/6 with the test autopilot against the three heroes before them (git 430459c).
   const WEAPONS = {
-    // Pioneer: about once a second, an arc toward the nearest monster over the half circle in
+    // Swordsman: about once a second, an arc toward the nearest monster over the half circle in
     // front, pushing them away. Levels: a wider arc, one more cut (each cut aims at the nearest
     // monster again, so the back stays open: the swordsman fears what comes from afar).
     slash: {
@@ -1169,7 +1169,7 @@
     pushEvent(st, { t: 'boom', x: x, y: y, r: radius });
   }
 
-  // Pioneer -----------------------------------------------------------------
+  // Swordsman ---------------------------------------------------------------
 
   function slashStep(st, mul) {
     const p = st.player, ws = st.ws, W = WEAPONS.slash, m = st.mods.slash;

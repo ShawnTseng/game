@@ -898,7 +898,8 @@
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     // a leading interface emoji is drawn as its picture, as on the page (art-bible 0.9)
-    const m = World ? /^(\S+)\s+/.exec(text) : null, hud = m && HUD_PIC[m[1].replace('\uFE0F', '')];
+    const m = World ? /^(\S+)\s+/.exec(text) : null, k = m && m[1].replace('\uFE0F', '');
+    const hud = k && Object.hasOwn(HUD_PIC, k) && HUD_PIC[k]; // own keys only: a name starting "toString " is a name
     const ic = hud ? Math.round(o.size * 1.4) : 0, gap = hud ? o.size * 0.3 : 0;
     if (hud) text = text.slice(m[0].length);
     const w = Math.ceil(ctx.measureText(text).width + ic + gap) + 2 * o.padX, h = Math.max(o.size, ic) + 2 * o.padY;
@@ -1680,7 +1681,7 @@
   function render(nowSec) {
     if (World) World.tick(6); // at most 6 ms a frame on pictures not drawn yet
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    if (!state || !World) { // a run's beckon covers the whole screen by itself
+    if (!state || !World) { // a run's ground covers the whole screen by itself
       ctx.fillStyle = '#0c0f1d';
       ctx.fillRect(0, 0, VW, VH);
     }

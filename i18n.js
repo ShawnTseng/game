@@ -147,7 +147,7 @@
     'intro.arrow': '遠射，穿過 1 隻',
     'intro.star': '星星砸向怪群',
     'intro.lamp': '光圈推開怪，回血',
-    'intro.wave': '砍掉飛來的籽',
+    'intro.wave': '砍掉飛來物',
     'intro.slam': '地裂，怪停一下',
     'intro.cry': '把怪吼來，舉盾',
     'intro.dagger': '近身刺，推開',
