@@ -1,14 +1,16 @@
 /*
- * items.js: gear (items.md). Elites and the boss leave a sack; it is opened when the run ends,
- * and what it holds is a piece of gear a character can put on. Pure logic: no DOM and no display
+ * items.js: gear (items.md). Elites and the boss leave a sack, drawn the moment it falls
+ * (game-core.js dropSack, from the tables lootRules names), so it shows its rarity at once; it
+ * is turned over when the run ends, and what it holds is a piece of gear a character can put on. Pure logic: no DOM and no display
  * text; game.js draws, i18n.js names (eq.<base>, rare.<n>).
  *
  * Browser: plain <script> after fair.js and game-core.js; sets globalThis.Items.
  * Node: require it; it requires ./fair.js and ./game-core.js itself.
  *
  * A piece (made once; only plus and holes change later):
- *   id     32 hex: SHA-256('item|' + the run's seal + '|' + its draw number), so anyone with the
- *          run's seal can work it out again
+ *   id     32 hex: SHA-256('item|' + the run's seal + '|' + its draw), so anyone with the run's
+ *          seal can work it out again (draw: 'sack.k', the sacks' own line, Fair.drawSack; a
+ *          number for the pieces of 12/6, drawn after the run)
  *   v      the record's format (ITEM_V)
  *   base   what it is: a key of BASES (its slot, its job for a weapon, its look)
  *   lv     the level of the place it came from (巨骨灘 1, 果實林 2: stages.md, Core.STAGES[id].level on
@@ -23,7 +25,7 @@
  * What it reads and changes in the save (save.js keeps the shapes):
  *   items         every piece, worn or not, all characters together
  *   chars[].gear  { hand, body, head }: item ids or null
- *   chars[].pity  { '<stage>.elite': empty elite sacks in a row }; none yet = the first one is sure
+ *   chars[].pity  { '<stage>.elite': Sea Serpent draws in a row that left no sack }; none yet = the first one is sure
  *   found         { base: { r } }: r has bit k-1 set once rarity k of that piece was ever got (the
  *                 collection book, roadmap 10; 強化's stamps join the same entry, roadmap 13)
  *   stats         gearGot (pieces received), gearWorn (穿上 pressed)
@@ -48,7 +50,7 @@
   const SLOTS = Object.freeze(['hand', 'body', 'head']);
   const RARITIES = Object.freeze([1, 2, 3, 4]);
   const HOLES = Object.freeze([0, 1, 1, 2]); // by rarity: the rarer, the more (systems.md, 0 to 2)
-  const SURE_AFTER = 2; // after this many empty elite sacks in a row, the next one holds a piece
+  const SURE_AFTER = 2; // after this many elite draws in a row that left no sack, the next one leaves one
   const BAG_MAX = 200;  // pieces not worn, all characters together; past it the plainest, oldest go
 
   // What one piece adds, by its level (the highest row not above it) and rarity 1 to 4.
@@ -112,7 +114,7 @@
     return null;
   }
 
-  /** A loot result ('head.2', 'serpent.crest.3', 'none') as { base, rare }, or null for an empty sack. */
+  /** A loot result ('head.2', 'serpent.crest.3', 'none') as { base, rare }, or null for 'none' (no sack fell). */
   function resolve(resultId, stage, job) {
     if (resultId === 'none') return null;
     const dot = resultId.lastIndexOf('.');
@@ -136,41 +138,39 @@
   // ---------------------------------------------------------------- sacks
 
   /**
-   * Open a run's sacks once its seed is shown (pure: changes nothing). ctx: { serverSeed (bytes or
-   * hex: it must match the seal), playerSeed, commitment, startN (the run's own draw count), sacks
-   * (st.sacks, in the order they fell), stage, job, char, run, at, pity (the character's) }.
-   * Each sack is one draw from its public table, numbering on from startN; an elite's sack uses
-   * the table without the empty sack when the character has not had one yet, or after SURE_AFTER
-   * empty ones in a row. Returns { log: entries of kind 'loot' for the run's record, items, nextDraw, pity }.
-   * A place whose gear is not made yet (the Fruit Grove until its set) has no tables: its sacks
-   * hold nothing and draw nothing, so the end of a run there never breaks.
+   * The sack rules for a run (GameCore.createGame({ loot })): the place's tables and the
+   * character's count of Sea Serpent draws in a row that left no sack (null: none yet, so its
+   * first one is sure). null where the place has no gear yet (the Fruit Grove until its set):
+   * there no sack falls and nothing is drawn, so a run there ends as before.
+   */
+  function lootRules(stage, pity) {
+    const id = stage || 'beach', T = STAGES[id], key = id + '.elite';
+    if (!T) return null;
+    return { boss: T.boss, elite: T.elite, sure: T.sure, streak: has(pity, key) ? pity[key] : null, sureAfter: SURE_AFTER };
+  }
+
+  /**
+   * A run's pieces once it ends (pure: changes nothing). Every sack was drawn as it fell
+   * (GameCore.dropSack); here each becomes its piece. ctx: { commitment (the run's seal), sacks
+   * (st.sacks), stage, job, char, run, at, pity (the character's), streak (st.loot.streak, the
+   * count after the run; null leaves it as it was) }. Returns { items, pity }.
    */
   function openSacks(ctx) {
     const stage = ctx.stage || 'beach', T = STAGES[stage];
-    if (!T) return { log: [], items: [], nextDraw: ctx.startN, pity: Object.assign({}, ctx.pity || {}) };
-    const C = String(ctx.commitment).toLowerCase();
-    const S = typeof ctx.serverSeed === 'string' ? Fair.fromHex(ctx.serverSeed) : ctx.serverSeed;
-    if (Fair.commit(S) !== C) throw new Error('the server seed does not match the seal');
-    const key = stage + '.elite';
     const pity = Object.assign({}, ctx.pity || {});
-    const log = [], items = [];
-    let n = ctx.startN;
+    if (!T) return { items: [], pity: pity };
+    if (ctx.streak != null) pity[stage + '.elite'] = ctx.streak;
+    const C = String(ctx.commitment).toLowerCase();
+    const items = [];
     for (const sack of ctx.sacks || []) {
-      const boss = sack.kind === 'boss';
-      const table = boss ? T.boss : !has(pity, key) || pity[key] >= SURE_AFTER ? T.sure : T.elite;
-      const pool = Fair.LOOT_TABLES[table].map(function (r) { return { id: r.id, label: r.label, category: r.category, w: r.w }; });
-      const res = Fair.drawDistinct(S, ctx.playerSeed, n, pool, 1);
-      log.push({ n: n, kind: 'loot', table: table, pool: pool, pickedIds: res.pickedIds.slice(), drawNumbers: res.drawNumbers.slice() });
-      const got = resolve(res.pickedIds[0], stage, ctx.job);
-      if (!boss) pity[key] = got ? 0 : (pity[key] || 0) + 1;
-      if (got) {
-        items.push(makeItem(idFromDraw(C, n), got.base, got.rare, T.lv, {
-          how: 'drop', at: ctx.at, char: ctx.char, job: ctx.job, stage: stage, from: sack.type, run: ctx.run, seal: C, draw: n, table: table,
-        }));
-      }
-      n += 1;
+      const got = resolve(sack.id, stage, ctx.job);
+      if (!got) continue;
+      const draw = Fair.sackDraw(sack.k);
+      items.push(makeItem(idFromDraw(C, draw), got.base, got.rare, T.lv, {
+        how: 'drop', at: ctx.at, char: ctx.char, job: ctx.job, stage: stage, from: sack.type, run: ctx.run, seal: C, draw: draw, table: sack.table,
+      }));
     }
-    return { log: log, items: items, nextDraw: n, pity: pity };
+    return { items: items, pity: pity };
   }
 
   // ---------------------------------------------------------------- the save
@@ -352,6 +352,7 @@
     resolve: resolve,
     idFromDraw: idFromDraw,
     makeItem: makeItem,
+    lootRules: lootRules,
     openSacks: openSacks,
     worn: worn,
     gearTotals: gearTotals,

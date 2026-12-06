@@ -14,7 +14,8 @@
  *             townWall; the opening's quay: quay, quayEdge
  *   effects   WorldArt.fx: the four jobs' attacks and the boss's shot (drawn live)
  *   small     every attack, boost, crate prize, skill slot, card number and job, the settings cog, the bag, each
- *             piece of gear by itself and the slots' grey outlines (WorldArt.ICONS), and the
+ *             piece of gear by itself and the slots' grey outlines, the sack an elite or the boss
+ *             leaves (WorldArt.ICONS), and the
  *             world codes, as stickers 14 to 46 CSS px square: WorldArt.icon, iconURL
  *   opening   five pictures when a character is made (world-full.md): the old map in a bookshop at
  *             night, the touch, the ink drawing you, Fog Harbor and your job's master, the blank
@@ -3024,6 +3025,57 @@
     ], S);
   }
 
+  /**
+   * A sack (items.md 4b): what the Sea Serpent and the Island Fish leave, cloth gathered and tied
+   * at the neck, the cord's end hanging. One picture for every rarity: its frame, its stars and its
+   * glow say how rare it is.
+   */
+  const SACKCLOTH = ['#cfae7c', '#977649', '#ecd6a8'];
+  function iconSack(g, S) {
+    const body = (q) => {
+      q.moveTo(-12, -13);
+      q.bezierCurveTo(-33, -6, -46, 15, -41, 31);
+      q.quadraticCurveTo(-37, 44, -21, 44);
+      q.lineTo(21, 44);
+      q.quadraticCurveTo(37, 44, 41, 31);
+      q.bezierCurveTo(46, 15, 33, -6, 12, -13);
+      q.closePath();
+    };
+    const top = (q) => {
+      q.moveTo(-10, -15);
+      q.lineTo(-22, -37);
+      q.quadraticCurveTo(-14, -34, -9, -43);
+      q.quadraticCurveTo(-3, -35, 2, -45);
+      q.quadraticCurveTo(7, -36, 13, -42);
+      q.quadraticCurveTo(16, -34, 23, -36);
+      q.lineTo(10, -15);
+      q.closePath();
+    };
+    const tie = (q) => {
+      q.moveTo(-15, -21);
+      q.quadraticCurveTo(0, -15, 15, -21);
+      q.lineTo(16, -13);
+      q.quadraticCurveTo(0, -7, -16, -13);
+      q.closePath();
+    };
+    const end = (q) => {
+      q.moveTo(12, -12);
+      q.bezierCurveTo(19, -5, 15, 5, 21, 12);
+      q.lineTo(25, 10);
+      q.bezierCurveTo(20, 3, 24, -7, 16, -15);
+      q.closePath();
+    };
+    const folds = (q, lines) => { q.globalAlpha = 0.45; q.beginPath(); lines(q); q.stroke(); q.globalAlpha = 1; };
+    figure(g, [
+      { path: top, col: SACKCLOTH, detail: (q) => folds(q, (p) => { p.moveTo(-6, -18); p.lineTo(-12, -36); p.moveTo(4, -18); p.lineTo(3, -40); }) },
+      { path: body, col: SACKCLOTH,
+        light: (q) => { q.fillStyle = 'rgba(255,244,214,0.4)'; q.beginPath(); ell(q, -20, 10, 8, 16, 0.35); q.fill(); },
+        detail: (q) => folds(q, (p) => { p.moveTo(-4, -6); p.quadraticCurveTo(-10, 14, -6, 34); p.moveTo(14, -4); p.quadraticCurveTo(22, 12, 18, 30); }) },
+      { path: end, col: LEATHER },
+      { path: tie, col: LEATHER },
+    ], S);
+  }
+
   // ---------------------------------------------------------------- a piece alone (items.md 4a2)
 
   // The bag shows each piece by itself, so a hat reads as a hat: made from the same parts the
@@ -3105,7 +3157,7 @@
     'slot.power': iconPower, 'slot.area': iconArea, 'slot.speed': iconSpeed, 'slot.hp': iconHp, 'slot.move': iconMove, 'slot.pickup': iconLodestone,
     'stat.dmg': iconPower, 'stat.arc': iconArea, 'stat.blast': iconArea, 'stat.radius': iconArea, 'stat.cd': iconTime, 'stat.heal': iconHeal,
     'stat.pierce': iconPierce,
-    pioneer: iconPioneer, lookout: iconLookout, stargazer: iconStargazer, lamplighter: iconLamplighter, gear: iconGear, bag: iconBag,
+    pioneer: iconPioneer, lookout: iconLookout, stargazer: iconStargazer, lamplighter: iconLamplighter, gear: iconGear, bag: iconBag, sack: iconSack,
   };
   Object.assign(ICON, PIECE_ICONS);
   // World pictures as small pictures: the part that says who it is, fitted to the square.

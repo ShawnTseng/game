@@ -217,11 +217,46 @@ kbd.key { display: inline-block; min-width: 30px; text-align: center; font-famil
 .hud-center { position: absolute; left: 50%; top: 20px; transform: translateX(-50%); text-align: center; text-shadow: 0 1px 3px #000; }
 .timer { font-size: 32px; font-weight: 800; font-variant-numeric: tabular-nums; }
 .kills { font-size: 14px; font-weight: 700; }
-.hud-right { position: absolute; right: 16px; top: 28px; }
+.hud-right { position: absolute; right: 16px; top: 28px; display: flex; flex-direction: column; align-items: flex-end; }
 .pause-btn { pointer-events: auto; min-height: 40px; padding: 6px 14px; font-size: 18px; font-weight: 700; background: rgba(10,12,28,.75); }
 .boss-bar { position: absolute; left: 50%; top: 116px; transform: translateX(-50%); width: min(620px, 60vw); height: 26px; background: rgba(255,255,255,.08); border: 1px solid #ff9a9a; border-radius: 13px; overflow: hidden; }
 .boss-bar .fill { position: absolute; left: 0; top: 0; bottom: 0; background: linear-gradient(90deg, #a8202f, #f0505a); }
 .boss-bar .bar-text { line-height: 26px; }
+/* The run's sacks (items.md 4b), in the bag's frames and stars (never colour alone), the glow a step
+   stronger with each rarity: 普通 ★ a rounded frame, no glow | 精良 ★★ cut corners, faint | 稀有 ★★★
+   cut corners, more | 傳說 ★★★★ cut corners, a second line inside, the most. One lights up where its
+   monster fell, then flies into the row under ⏸; no words in a run. */
+.sack-row { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; max-width: 242px; margin-top: 10px; } /* four to a line, then the next line */
+.hud-sack, .sack-fly { --rc: #9a958a; --glow: 0px; --lit: .4; --light: 170px; }
+.hud-sack.r2, .sack-fly.r2 { --rc: #5b9ae6; --glow: 3px; --lit: .6; --light: 210px; }
+.hud-sack.r3, .sack-fly.r3 { --rc: #a678e8; --glow: 6px; --lit: .8; --light: 250px; }
+.hud-sack.r4, .sack-fly.r4 { --rc: #f0b347; --glow: 10px; --lit: 1; --light: 300px; }
+.hud-sack { display: block; filter: drop-shadow(0 0 var(--glow) var(--rc)); }
+.hud-sack.coming { visibility: hidden; }
+.hud-sack.landed { animation: sackLand .28s ease-out; }
+.sack-frame { --cut: 10px; position: relative; display: flex; flex-direction: column; align-items: center; gap: 1px; width: 56px; padding: 6px 3px 5px; background: var(--rc); border-radius: 9px; } /* wide and tall enough for ★★★★ inside 傳說's second line */
+.sack-frame::before { content: ""; position: absolute; inset: 2px; z-index: 0; background: rgba(16,19,34,.92); border-radius: 7px; }
+.sack-frame > * { position: relative; z-index: 1; }
+.sack-frame > img.pic { display: block; }
+.hud-sack:not(.r1) .sack-frame, .sack-fly:not(.r1) .sack-frame { border-radius: 0; clip-path: polygon(var(--cut) 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, var(--cut) 100%, 0 calc(100% - var(--cut)), 0 var(--cut)); }
+.hud-sack:not(.r1) .sack-frame::before, .sack-fly:not(.r1) .sack-frame::before { border-radius: 0; clip-path: polygon(calc(var(--cut) - 1px) 0, calc(100% - var(--cut) + 1px) 0, 100% calc(var(--cut) - 1px), 100% calc(100% - var(--cut) + 1px), calc(100% - var(--cut) + 1px) 100%, calc(var(--cut) - 1px) 100%, 0 calc(100% - var(--cut) + 1px), 0 calc(var(--cut) - 1px)); }
+.hud-sack.r4 .sack-frame::before, .sack-fly.r4 .sack-frame::before { inset: 3px; box-shadow: inset 0 0 0 1px rgba(16,19,34,.92), inset 0 0 0 2px var(--rc); }
+.sack-stars { font-size: 11px; line-height: 12px; color: var(--rc); letter-spacing: -.5px; white-space: nowrap; }
+/* Falling: it pops up where the monster fell in its light, then the whole of it flies to its place. */
+.sack-fly { position: absolute; width: 0; height: 0; z-index: 1; filter: drop-shadow(0 0 calc(var(--glow) + 4px) var(--rc)); }
+.sack-fly::before { content: ""; position: absolute; left: 0; top: 0; width: var(--light); height: var(--light); border-radius: 50%; background: radial-gradient(closest-side, var(--rc), transparent); opacity: 0; transform: translate(-50%, -50%) scale(.3); animation: sackLight .9s ease-out forwards; }
+.sack-pop { position: absolute; left: 0; top: 0; transform: translate(-50%, -50%); animation: sackPop .4s cubic-bezier(.2, 1.5, .4, 1) both; }
+.sack-fly .sack-frame { --cut: 14px; width: 74px; padding: 8px 4px 7px; }
+.sack-fly .sack-stars { font-size: 15px; line-height: 16px; }
+.sack-fly.go { transition: transform .5s cubic-bezier(.55, 0, .8, .2); transform: translate(var(--dx), var(--dy)) scale(var(--k)); }
+.sack-fly.go::before { display: none; }
+@keyframes sackPop { from { transform: translate(-50%, -50%) scale(.2); opacity: 0; } to { transform: translate(-50%, -50%) scale(1); opacity: 1; } }
+@keyframes sackLight { 30% { opacity: var(--lit); transform: translate(-50%, -50%) scale(.75); } to { opacity: 0; transform: translate(-50%, -50%) scale(1); } }
+@keyframes sackLand { 50% { transform: scale(1.18); } }
+/* Clear of the boss's bar (it leaves a fifth of the width free at each side, from 116px down): two
+   to a line up to 1140 wide, one up to 680; on phones the bar is at the bottom (below). */
+@media (max-width: 1140px) { .sack-row { max-width: 118px; } }
+@media (max-width: 680px) { .sack-row { max-width: 56px; } }
 
 /* Overlays */
 .overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(8, 10, 22, .74); z-index: 10; padding: 20px; }
@@ -310,18 +345,19 @@ table.odds tr.picked td { color: var(--gold); }
 .loot-card.r2 { --rc: #5b9ae6; }
 .loot-card.r3 { --rc: #a678e8; }
 .loot-card.r4 { --rc: #f0b347; filter: drop-shadow(0 0 10px rgba(240,179,71,.45)); }
-.loot-back, .loot-front { position: absolute; inset: 0; backface-visibility: hidden; }
-.loot-back { display: none; align-items: center; justify-content: center; border-radius: 14px; background: var(--panel2); border: 2px dashed var(--line); }
-.loot-front { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 10px 8px 10px; background: var(--rc); border-radius: 12px; }
-.loot-front::before { content: ""; position: absolute; inset: 3px; z-index: 0; background: var(--panel2); border-radius: 10px; }
-.loot-front > * { position: relative; z-index: 1; }
-.loot-card:not(.r1) .loot-front { border-radius: 0; clip-path: polygon(var(--cut) 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, var(--cut) 100%, 0 calc(100% - var(--cut)), 0 var(--cut)); }
-.loot-card:not(.r1) .loot-front::before { border-radius: 0; clip-path: polygon(calc(var(--cut) - 1px) 0, calc(100% - var(--cut) + 1px) 0, 100% calc(var(--cut) - 1px), 100% calc(100% - var(--cut) + 1px), calc(100% - var(--cut) + 1px) 100%, calc(var(--cut) - 1px) 100%, 0 calc(100% - var(--cut) + 1px), 0 calc(var(--cut) - 1px)); }
-.loot-card.r4 .loot-front::before { inset: 4px; box-shadow: inset 0 0 0 2px var(--panel2), inset 0 0 0 4px var(--rc); }
+.loot-back, .loot-front { position: absolute; inset: 0; backface-visibility: hidden; flex-direction: column; align-items: center; background: var(--rc); border-radius: 12px; }
+.loot-back { display: none; justify-content: center; gap: 10px; } /* face down: the sack as it fell, in the same frame */
+.loot-front { display: flex; gap: 3px; padding: 10px 8px 10px; }
+.loot-back::before, .loot-front::before { content: ""; position: absolute; inset: 3px; z-index: 0; background: var(--panel2); border-radius: 10px; }
+.loot-back > *, .loot-front > * { position: relative; z-index: 1; }
+.loot-card:not(.r1) .loot-back, .loot-card:not(.r1) .loot-front { border-radius: 0; clip-path: polygon(var(--cut) 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, var(--cut) 100%, 0 calc(100% - var(--cut)), 0 var(--cut)); }
+.loot-card:not(.r1) .loot-back::before, .loot-card:not(.r1) .loot-front::before { border-radius: 0; clip-path: polygon(calc(var(--cut) - 1px) 0, calc(100% - var(--cut) + 1px) 0, 100% calc(var(--cut) - 1px), 100% calc(100% - var(--cut) + 1px), calc(100% - var(--cut) + 1px) 100%, calc(var(--cut) - 1px) 100%, 0 calc(100% - var(--cut) + 1px), 0 calc(var(--cut) - 1px)); }
+.loot-card.r4 .loot-back::before, .loot-card.r4 .loot-front::before { inset: 4px; box-shadow: inset 0 0 0 2px var(--panel2), inset 0 0 0 4px var(--rc); }
 .loot-rare { display: flex; flex-direction: column; align-items: center; gap: 3px; }
-.loot-rare .stars, .pick-rare .stars, .tile-stars { color: var(--rc); letter-spacing: 1px; white-space: nowrap; }
+.loot-rare .stars, .loot-back .stars, .pick-rare .stars, .tile-stars { color: var(--rc); letter-spacing: 1px; white-space: nowrap; }
 .loot-rare .stars { font-size: 15px; line-height: 16px; }
-.loot-rare .rare-word, .pick-rare .rare-word { padding: 1px 10px; border-radius: 999px; background: var(--rc); color: #10131f; font-size: 13px; font-weight: 800; letter-spacing: .06em; }
+.loot-back .stars { font-size: 19px; line-height: 20px; }
+.loot-rare .rare-word, .loot-back .rare-word, .pick-rare .rare-word { padding: 1px 10px; border-radius: 999px; background: var(--rc); color: #10131f; font-size: 13px; font-weight: 800; letter-spacing: .06em; }
 .loot-pic { display: flex; align-items: center; justify-content: center; width: 104px; height: 100px; }
 .loot-pic > img.pic { display: block; max-width: 100%; max-height: 100%; object-fit: contain; }
 .loot-name { font-size: 15px; font-weight: 800; line-height: 1.25; min-height: 1.25em; }
@@ -637,6 +673,11 @@ table.odds tr.picked td { color: var(--gold); }
   .timer { font-size: 22px; }
   .kills { font-size: 12px; }
   .hud-right { right: 10px; top: 22px; }
+  .sack-row { gap: 4px; max-width: 196px; margin-top: 8px; } /* the boss's bar is at the bottom here: four to a line again */
+  .sack-frame { --cut: 8px; width: 46px; padding: 6px 2px 4px; }
+  .sack-stars { font-size: 9px; line-height: 10px; letter-spacing: -1px; }
+  .sack-fly .sack-frame { --cut: 12px; width: 64px; padding: 7px 3px 6px; }
+  .sack-fly .sack-stars { font-size: 13px; line-height: 14px; letter-spacing: -.5px; }
   .boss-bar { top: auto; bottom: 16px; width: 92vw; }
   .end-title { font-size: 28px; }
   .end-num { font-size: 26px; }

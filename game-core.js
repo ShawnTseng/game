@@ -13,8 +13,9 @@
  *
  * Randomness:
  *   - level-up cards and driftwood crates use Fair (seeded, verifiable, logged);
- *   - the sacks that elites and the boss leave (st.sacks) are opened when the run ends, by
- *     items.js with Fair, numbering on after the run's last draw (items.md);
+ *   - the sack an elite or the boss leaves (st.sacks) is drawn the moment it falls, with Fair on
+ *     a line of draws of its own (Fair.drawSack), from the tables opts.loot names (items.js
+ *     lootRules); the end screen turns the sacks into pieces (items.md);
  *   - everything else (spawn spots, monster mix, small drops) uses a separate
  *     mulberry32 PRNG. That part is NOT covered by the fairness check.
  */
@@ -303,6 +304,18 @@
   }
   const NO_MODS = skillMods({});
 
+  /** The run's sack rules (items.js lootRules), its tables checked against Fair.LOOT_TABLES; null without them. */
+  function cleanLoot(L) {
+    if (!L || typeof L !== 'object') return null;
+    const ok = function (k) { return typeof L[k] === 'string' && Object.prototype.hasOwnProperty.call(Fair.LOOT_TABLES, L[k]); };
+    if (!ok('boss') || !ok('elite') || !ok('sure')) return null;
+    return {
+      boss: L.boss, elite: L.elite, sure: L.sure,
+      streak: Number.isSafeInteger(L.streak) && L.streak >= 0 ? L.streak : null, // null: no Sea Serpent sack yet
+      sureAfter: Number.isSafeInteger(L.sureAfter) && L.sureAfter >= 0 ? L.sureAfter : 0,
+    };
+  }
+
   /** What gear adds (items.js gearTotals): known stat ids with finite numbers only. */
   function cleanGear(gear) {
     const out = {};
@@ -397,7 +410,9 @@
    *         stage (a STAGES id; the beach when missing or unknown),
    *         skills ({ slot: level }, optional), gear ({ statId: total }, optional: items.js
    *         gearTotals), attrs ({ str, agi, int, spi }: the points put into stats (素質), optional;
-   *         the start adds nothing), god (test only), noSpawn (test only) }
+   *         the start adds nothing), loot (items.js lootRules: the place's sack tables and the
+   *         character's empty-sack count; optional: without it no sack falls), god (test only),
+   *         noSpawn (test only) }
    * The run keeps the commitment that was shown before it started, so the end-of-run
    * check compares the revealed seed with that, not with a value recomputed later.
    * Skills are cleaned and turned into multipliers once, here; they stay the same for the
@@ -473,7 +488,8 @@
       bossSpawnTime: null,
       kills: 0,
       tally: {},  // monsters defeated by type, elites and the boss included: for drops and the bestiary
-      sacks: [],  // { kind: 'elite' | 'boss', type, t }: opened when the run ends (items.js)
+      sacks: [],  // { kind: 'elite' | 'boss', type, t, k, table, id, rare }: drawn as it fell (dropSack); pieces at the end (items.js)
+      loot: cleanLoot(opts.loot), // the sack tables and the empty-sack count as it goes, or null: no sack falls
       bonusAcc: 0,
       gemMerge: 0,
       nextId: 1,
@@ -492,6 +508,7 @@
         commitment: opts.commitment != null ? String(opts.commitment).toLowerCase() : C,
         playerSeed: String(opts.playerSeed),
         nextDraw: 0,
+        nextSack: 0, // the sacks' own line of draws (Fair.drawSack)
         log: [],
       },
       stats: { spawned: 0, levelUps: 0, chests: 0, elites: 0, hits: 0, damageTaken: 0, maxAlive: 0, healed: 0, regrown: 0 },
@@ -1004,17 +1021,37 @@
     gems.push({ x: x, y: y, v: v, mag: false, sp: 0 });
   }
 
+  /**
+   * The sack an elite or the boss leaves, drawn now (Fair.drawSack, on the sacks' own line, so the
+   * run's other draws keep their numbers) from the table st.loot names: the boss's own; a Sea
+   * Serpent's without the empty sack for a character's first one and after sureAfter empty ones
+   * in a row, else its usual one. An empty draw leaves nothing; a sack shows its rarity as it
+   * falls (the 'sack' event) and the end screen turns it over. No st.loot: nothing falls.
+   */
+  function dropSack(st, e) {
+    const L = st.loot;
+    if (!L) return null;
+    const kind = e.boss ? 'boss' : 'elite';
+    const table = kind === 'boss' ? L.boss : L.streak == null || L.streak >= L.sureAfter ? L.sure : L.elite;
+    const f = st.fair, entry = Fair.drawSack(f.serverSeed, f.playerSeed, f.nextSack, table);
+    f.nextSack += 1;
+    f.log.push(entry);
+    const id = entry.pickedIds[0];
+    if (kind === 'elite') L.streak = id === 'none' ? (L.streak || 0) + 1 : 0;
+    if (id === 'none') return null;
+    const sack = { kind: kind, type: e.type, t: st.time, k: entry.n, table: table, id: id, rare: Number(id.slice(id.lastIndexOf('.') + 1)) };
+    st.sacks.push(sack);
+    pushEvent(st, { t: 'sack', kind: kind, rare: sack.rare, x: e.x, y: e.y });
+    return sack;
+  }
+
   function killEnemy(st, e) {
     e.dead = true;
     e.hp = 0;
     st.kills++;
     st.tally[e.type] = (st.tally[e.type] || 0) + 1;
     pushEvent(st, { t: 'kill', x: e.x, y: e.y, type: e.type });
-    if (e.boss || e.elite) {
-      const kind = e.boss ? 'boss' : 'elite';
-      st.sacks.push({ kind: kind, type: e.type, t: st.time });
-      pushEvent(st, { t: 'sack', kind: kind, x: e.x, y: e.y });
-    }
+    if (e.boss || e.elite) dropSack(st, e);
     if (e.boss) return;
     const T = ENEMY_TYPES[e.type];
     let v = T.xp;
@@ -1819,15 +1856,12 @@
     for (let k = 0; k < PASSIVE_IDS.length; k++) p.passives[PASSIVE_IDS[k]] = 0;
     p.weapons[hero.weapon] = 1;
     const log = pr.log;
-    // Sacks (kind 'loot') are opened after the run: they come last and change nothing in the build.
+    // Sacks (kind 'sack') fall during the run on a line of draws of their own and change nothing in the build.
     let lastPlay = -1;
-    for (let i = 0; i < log.length; i++) if (log[i].kind !== 'loot') lastPlay = i;
+    for (let i = 0; i < log.length; i++) if (log[i].kind !== 'sack') lastPlay = i;
     for (let i = 0; i < log.length; i++) {
       const e = log[i];
-      if (e.kind === 'loot') {
-        if (i < lastPlay) return fail('entry-format', { entry: i });
-        continue;
-      }
+      if (e.kind === 'sack') continue;
       if (e.kind === 'chest') {
         if (e.pickedIds[0] === 'legend') {
           for (let k = 0; k < WEAPON_IDS.length; k++) {
@@ -1926,6 +1960,7 @@
     heroNumbers: heroNumbers,
     createGame: createGame,
     update: update,
+    dropSack: dropSack,
     chooseLevelUp: chooseLevelUp,
     rerollLevelUp: rerollLevelUp,
     banishCard: banishCard,

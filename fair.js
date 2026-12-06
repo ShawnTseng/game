@@ -276,12 +276,12 @@
   ]);
 
   /**
-   * The loot tables (items.md): what a sack holds. A sack is drawn when the run ends, with the
-   * run's seal, numbering on after the run's last draw, so the level-up and crate draws stay
-   * exactly as they were. A table is never changed in place: a new one gets a new name (the
+   * The loot tables (items.md): what a sack holds. A sack is drawn the moment its elite or boss
+   * falls, with the run's seal, on a line of draws of its own (drawSack), so the level-up and
+   * crate draws keep their numbers. A table is never changed in place: a new one gets a new name (the
    * number at the end). A result id is a piece and its rarity (1 普通 to 4 傳說): '<slot>.<rarity>'
    * is the place's own piece for that slot (a weapon is the job's own), '<base>.<rarity>' a
-   * monster's signature piece; 'none' is an empty sack. label is the same language-neutral key;
+   * monster's signature piece; 'none' means no sack falls. label is the same language-neutral key;
    * w is the public weight.
    */
   function lootRows(rows) {
@@ -312,6 +312,24 @@
     ]),
   });
 
+  /**
+   * A sack's draw (items.md 4b): the run's k-th sack (0, 1, 2, ...) uses the draw number
+   * 'sack.k', so its HMAC message is `${P}|sack.${k}|${a}` and the run's own draws (0, 1, 2, ...)
+   * stay as they were whether a sack fell or not. One pick from the LOOT_TABLES table it names.
+   * Returns the log entry: { n: k, kind: 'sack', table, pool, pickedIds, drawNumbers }.
+   */
+  const SACK_LINE = 'sack';
+  function sackDraw(k) {
+    return SACK_LINE + '.' + k;
+  }
+  function drawSack(serverSeed, playerSeed, k, table) {
+    if (!Object.prototype.hasOwnProperty.call(LOOT_TABLES, table)) throw new Error('no loot table ' + table);
+    if (!Number.isSafeInteger(k) || k < 0) throw new RangeError('a sack number is a whole number from 0');
+    const pool = LOOT_TABLES[table].map(function (r) { return { id: r.id, label: r.label, category: r.category, w: r.w }; });
+    const res = pickIndex(serverSeed, playerSeed, sackDraw(k), pool.map(function (it) { return it.w; }));
+    return { n: k, kind: 'sack', table: table, pool: pool, pickedIds: [pool[res.index].id], drawNumbers: [k] };
+  }
+
   // Reason codes for a failed check. 'hero', 'pool' and 'chosen' come from GameCore.verifyRun,
   // 'draw-total' from the draw count; i18n.js has a sentence for every one.
   const ERROR_CODES = Object.freeze([
@@ -329,14 +347,14 @@
    *   3. every logged weight equals the public weight for its category
    * It also checks that draw numbers run 0, 1, 2, ... with no gaps or reuse, that no
    * level-up pool is empty, that every crate used the public prize table exactly
-   * (ids, labels and categories, in order), that every sack (kind 'loot') used the
-   * LOOT_TABLES table it names, exactly, that the card tools are used on level-ups only,
-   * on cards of that offer and no more often than CARD_TOOLS allows, that a banished card
-   * never comes back, that a card comes first without a draw exactly while it is pinned and
-   * in the pool, and, when opts.draws is given, that the log holds exactly that many draws.
-   * The weights are always PUBLIC_WEIGHTS, never ones passed in. It cannot tell whether a
-   * level-up pool was the right one for the player's build: GameCore.verifyRun replays the
-   * build for that.
+   * (ids, labels and categories, in order), that every sack (kind 'sack') used the
+   * LOOT_TABLES table it names, exactly, numbered 0, 1, 2, ... on its own line (drawSack),
+   * that the card tools are used on level-ups only, on cards of that offer and no more often
+   * than CARD_TOOLS allows, that a banished card never comes back, that a card comes first
+   * without a draw exactly while it is pinned and in the pool, and, when opts.draws is given,
+   * that the log holds exactly that many draws besides the sacks. The weights are always
+   * PUBLIC_WEIGHTS, never ones passed in. It cannot tell whether a level-up pool was the right
+   * one for the player's build: GameCore.verifyRun replays the build for that.
    * Returns { ok, checked, firstError }. checked counts the draws recomputed.
    * firstError is { reason, ...details } with reason from ERROR_CODES, or null.
    */
@@ -365,13 +383,13 @@
 
     if (!Array.isArray(log)) return fail('log-format');
 
-    let nextN = 0;
+    let nextN = 0, nextSack = 0;
     const used = { reroll: 0, banish: 0, pin: 0 };
     const banned = [];
     let pins = [];
     for (let i = 0; i < log.length; i++) {
       const e = log[i];
-      if (!e || (e.kind !== 'levelup' && e.kind !== 'chest' && e.kind !== 'loot') || !Array.isArray(e.pool) ||
+      if (!e || (e.kind !== 'levelup' && e.kind !== 'chest' && e.kind !== 'sack') || !Array.isArray(e.pool) ||
           !Array.isArray(e.pickedIds) || !Array.isArray(e.drawNumbers) || !Number.isSafeInteger(e.n)) {
         return fail('entry-format', { entry: i });
       }
@@ -420,8 +438,8 @@
 
       // 3. Weights must match the public table, and ids must be unique. A sack names its table,
       // and its pool must be that table exactly (ids, labels, categories, weights, in order).
-      const seen = new Set();
-      if (e.kind === 'loot') {
+      const seen = new Set(), sack = e.kind === 'sack';
+      if (sack) {
         const table = typeof e.table === 'string' && Object.prototype.hasOwnProperty.call(LOOT_TABLES, e.table)
           ? LOOT_TABLES[e.table] : null;
         const same = !!table && e.pool.length === table.length && table.every(function (c, j) {
@@ -430,7 +448,7 @@
         });
         if (!same) return fail('loot-table', { entry: i, table: String(e.table) });
       }
-      for (let j = 0; e.kind !== 'loot' && j < e.pool.length; j++) {
+      for (let j = 0; !sack && j < e.pool.length; j++) {
         const it = e.pool[j];
         if (!it || typeof it.id !== 'string') return fail('entry-format', { entry: i });
         const okCategory = e.kind === 'chest' ? !LEVELUP_CATEGORIES.includes(it.category) : LEVELUP_CATEGORIES.includes(it.category);
@@ -452,9 +470,10 @@
         if (!same) return fail('chest-table', { entry: i });
       }
 
-      // Draw numbers must continue the sequence: no skipping, no reuse. Pinned cards come first
-      // and are not drawn: the rest are drawn from what is left of the pool.
-      if (e.n !== nextN) return fail('draw-number', { entry: i, expected: nextN, actual: e.n });
+      // Draw numbers must continue the sequence: no skipping, no reuse (the sacks on their own
+      // line). Pinned cards come first and are not drawn: the rest are drawn from what is left of the pool.
+      const expectN = sack ? nextSack : nextN;
+      if (e.n !== expectN) return fail('draw-number', { entry: i, expected: expectN, actual: e.n });
       const expectedCount = e.kind === 'levelup' ? Math.min(LEVELUP_PICKS - pinned.length, e.pool.length - pinned.length) : 1;
       if (e.pickedIds.length !== pinned.length + expectedCount || e.drawNumbers.length !== expectedCount) {
         return fail('count', { entry: i, expected: expectedCount, actual: e.pickedIds.length - pinned.length });
@@ -465,7 +484,7 @@
       for (let j = 0; j < expectedCount; j++) {
         const n = e.drawNumbers[j];
         if (n !== e.n + j) return fail('draw-number', { entry: i, expected: e.n + j, actual: n });
-        const res = pickIndex(S, playerSeed, n, remaining.map(function (it) { return it.w; }));
+        const res = pickIndex(S, playerSeed, sack ? sackDraw(n) : n, remaining.map(function (it) { return it.w; }));
         const want = remaining[res.index];
         const got = e.pickedIds[pinned.length + j];
         if (got !== want.id) {
@@ -478,7 +497,8 @@
         remaining.splice(res.index, 1);
         checked++;
       }
-      nextN = e.n + expectedCount;
+      if (sack) nextSack = e.n + 1;
+      else nextN = e.n + expectedCount;
     }
     if (wantDraws !== null && nextN !== wantDraws) return fail('draw-total', { expected: wantDraws, actual: nextN });
     return { ok: true, checked: checked, firstError: null };
@@ -527,6 +547,8 @@
     uniformDraw: uniformDraw,
     pickIndex: pickIndex,
     drawDistinct: drawDistinct,
+    drawSack: drawSack,
+    sackDraw: sackDraw,
     verify: verify,
     describeDraws: describeDraws,
     PUBLIC_WEIGHTS: PUBLIC_WEIGHTS,

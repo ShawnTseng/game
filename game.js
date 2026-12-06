@@ -233,6 +233,7 @@
     foe: [32, 32, 26], elite: [38, 38, 32], chief: [50, 50, 42], bit: [24, 24, 20], // the map card's monsters (bit: a small one that pops out of a bigger one)
     piece: [44, 44, 34], pieceBig: [76, 76, 54], partRow: [26, 26, 22], // the bag: a piece, the picked one, a row's slot
     pieceCard: [88, 88, 76], // a loot card's piece
+    sack: [34, 34, 26], sackFly: [48, 48, 40], // a run's sacks: in the row under ⏸, and as one falls
   };
   const NARROW = matchMedia('(max-width: 600px)'), MID = matchMedia('(max-width: 760px)');
   function picPx(where) {
@@ -465,6 +466,7 @@
   let loot = null;          // the pieces the run that just ended brought: { items, shown }, or null
   let lootTimer = null;
   let lootSounds = [];      // the card sounds still to come while the cards turn
+  let sackFlies = [];       // the sacks on their way to the row under ⏸: { e (the event), tile, el, age, go, x, y }
   let bagFigs = [];         // the bag's picture of you in what you have on
   let bagPick = null;       // the id of the piece picked in the bag
 
@@ -624,6 +626,7 @@
     stopFly();
     growSeq++;
     dropLoot();
+    clearSacks(true);
     ['hud', 'levelOv', 'chestOv', 'pauseOv', 'endOv', 'bossBar', 'lobbyUi'].forEach(hide);
     closePanels();
     closeGear();
@@ -1325,6 +1328,7 @@
       opts.attrs = Object.assign({}, c.attrs); // the points put into stats, the same way
     }
     opts.gear = Items.gearTotals(save, c); // what it has on adds to the same sums, fixed for the run
+    opts.loot = Items.lootRules(opts.stage, c.pity); // the place's sack tables and this character's empty-sack count
     state = Core.createGame(opts);
     markSeen();
     paused = false;
@@ -1346,6 +1350,7 @@
     stopFly();
     growSeq++;
     dropLoot();
+    clearSacks(true);
     ['lobbyUi', 'langBox', 'endOv', 'levelOv', 'chestOv', 'pauseOv', 'bossBar'].forEach(hide);
     closeGear();
     hideScreens();
@@ -1487,6 +1492,7 @@
       if (!state && lobby && !panelOpen() && !curChar()) showDesk(); // deleted in another tab, or a restore
       if (!state && lobby) lobbyStep(realDt);
       if (state) drainEvents();
+      stepSacks(realDt);
       if (sound) sound.frame();
       stepEffects(simDt);
       render(now / 1000);
@@ -1561,10 +1567,103 @@
         case 'burst': booms.push({ x: e.x, y: e.y, r: e.r, age: 0 }); break; // thrown fruit, or a boss coming up
         case 'dive':
         case 'surface': if (puffs.length < 60) puffs.push({ x: e.x, y: e.y, r: 90, age: 0 }); break;
+        case 'sack': sackFell(e); break;
         default: break;
       }
     }
     ev.length = 0;
+  }
+
+  // ------------------------------------------------------------ the sacks in a run (items.md 4b)
+
+  // A sack shows its rarity as it falls (what it holds is turned over at the end): it lights up where
+  // the monster fell, then flies into the row under ⏸. The bag's stars and frames (★ 普通 to ★★★★
+  // 傳說, never colour alone), its glow a step stronger with each rarity; a run shows no words, so its
+  // word is read aloud only. With reduced motion it is in the row at once.
+  //
+  // It plays while the run goes on: a window that holds the run before the sack flies (the crate the
+  // Sea Serpent drops often opens as it falls, a level-up, ⏸) puts its light out, and it lights up
+  // again once the run goes on, so nothing hides it. When the run is over they are all in the row.
+  const SACK_LIGHT = 0.7, SACK_LAND = 1.25; // seconds: the light, then the flight to its place
+
+  /** A sack: its picture and its stars in its rarity's frame. cls: 'hud-sack' in the row, 'sack-fly' as it falls. */
+  function sackTile(rare, cls) {
+    const box = el('span', cls + ' r' + rare), frame = el('span', 'sack-frame'), stars = el('span', 'sack-stars', RARE_MARK[rare]);
+    stars.setAttribute('aria-hidden', 'true');
+    const inRow = cls === 'hud-sack';
+    frame.append(stars, pic('sack', inRow ? 'sack' : 'sackFly', '')); // the stars on top, as in the bag
+    if (inRow) box.append(frame);
+    else { const pop = el('span', 'sack-pop'); pop.append(frame); box.append(pop); } // it pops up, then the whole of it flies
+    return box;
+  }
+
+  /** The 'sack' event (game-core.js dropSack): { kind, rare, x, y }, where the monster fell. */
+  function sackFell(e) {
+    const tile = sackTile(e.rare, 'hud-sack');
+    tile.setAttribute('role', 'img');
+    tile.setAttribute('aria-label', t('rare.' + e.rare));
+    $('sackRow').append(tile);
+    if (reduceMotion) return;
+    tile.classList.add('coming'); // its place in the row waits for it
+    sackFlies.push({ e: e, tile: tile, el: null, age: 0, go: false });
+  }
+
+  /** Every frame: the sacks on their way, in real time while the run goes on (dt: seconds). */
+  function stepSacks(dt) {
+    if (!sackFlies.length) return;
+    const st = state;
+    if (!st || st.phase === 'won' || st.phase === 'lost') { sackFlies.slice().forEach(landSack); return; }
+    const on = st.phase === 'play' && !paused;
+    for (const f of sackFlies.slice()) {
+      if (!on && !f.go) { // held before it flies: its light goes out, to light up again after
+        if (f.el) { f.el.remove(); f.el = null; f.age = 0; }
+        continue;
+      }
+      if (!f.el) sackLight(f);
+      f.age += dt;
+      if (!f.go && f.age >= SACK_LIGHT) sackGo(f);
+      if (f.age >= SACK_LAND) landSack(f);
+    }
+  }
+  /**
+   * It pops up in its light where its monster fell (inside the screen), never over you: a monster
+   * beaten up close (a sword's reach) leaves it a step further out, the way it fell from you.
+   */
+  function sackLight(f) {
+    const p = state.player, CLEAR = 90; // from you (the middle of the screen) to the sack's middle
+    let dx = f.e.x - p.x, dy = f.e.y - p.y;
+    const d = Math.hypot(dx, dy);
+    if (d < CLEAR) {
+      if (d < 1) { dx = 0; dy = -CLEAR; } // right on you: above
+      else { dx *= CLEAR / d; dy *= CLEAR / d; }
+    }
+    f.x = Math.max(30, Math.min(VW - 30, dx + VW / 2));
+    f.y = Math.max(30, Math.min(VH - 30, dy + VH / 2));
+    f.el = sackTile(f.e.rare, 'sack-fly');
+    f.el.style.left = f.x + 'px';
+    f.el.style.top = f.y + 'px';
+    $('hud').append(f.el);
+  }
+  /** It lit up: now the whole of it flies to its place in the row, shrinking to the row's size. */
+  function sackGo(f) {
+    const r = f.tile.getBoundingClientRect();
+    f.el.style.setProperty('--dx', (r.left + r.width / 2 - f.x).toFixed(1) + 'px');
+    f.el.style.setProperty('--dy', (r.top + r.height / 2 - f.y).toFixed(1) + 'px');
+    f.el.style.setProperty('--k', (picPx('sack') / picPx('sackFly')).toFixed(3));
+    f.el.classList.add('go');
+    f.go = true;
+  }
+  function landSack(f) {
+    if (f.el) f.el.remove();
+    f.tile.classList.remove('coming');
+    f.tile.classList.add('landed');
+    sackFlies = sackFlies.filter((x) => x !== f);
+  }
+  /** Nothing left on its way; empty: the row starts empty too (a new run, or the run is left). */
+  function clearSacks(empty) {
+    for (const f of sackFlies) if (f.el) f.el.remove();
+    sackFlies = [];
+    if (empty) $('sackRow').textContent = '';
   }
 
   function stepEffects(dt) {
@@ -2561,11 +2660,7 @@
       log: JSON.parse(JSON.stringify(f.log)),
     };
     if (SKILLS_ON) proof.skills = Object.assign({}, st.skills);
-    spGain = awardRun(st, outcome);
-    if (loot) { // the sacks were drawn after the run's last draw, with its seal
-      proof.log = proof.log.concat(JSON.parse(JSON.stringify(loot.log)));
-      proof.draws = loot.nextDraw;
-    }
+    spGain = awardRun(st, outcome); // the sacks are in the run's log already: drawn as they fell, on their own line
     stopFly();
     gainLine();
     $('proofMsg').textContent = '';
@@ -3162,9 +3257,10 @@
   // ------------------------------------------------------------ the end: what the run gave the character
 
   /**
-   * Give the run's experience (and the points of the old rule) to its character, open the sacks
-   * its elites and boss left (items.js: drawn with the run's seal, after its last draw; kept when
-   * it ended early too) and record the run, once per run. loot: what the sacks held, for the window.
+   * Give the run's experience (and the points of the old rule) to its character, turn the sacks
+   * its elites and boss left into pieces (items.js: each drawn as it fell, with the run's seal; kept
+   * when it ended early too), keep its count of Sea Serpents that left no sack (even when none fell)
+   * and record the run, once per run. loot: what the sacks held, for the window.
    */
   function awardRun(st, outcome) {
     loadSave();
@@ -3176,14 +3272,13 @@
       end: outcome, time: Math.floor(st.endTime), kills: st.kills, lv: st.player.level, exp: got ? got.exp : 0, sp: got ? got.sp : 0,
     });
     const c = Save.char(save, runChar.id);
-    if (c && st.sacks.length) {
-      const f = st.fair;
+    if (c && st.loot) {
       const opened = Items.openSacks({
-        serverSeed: f.serverSeed, playerSeed: f.playerSeed, commitment: f.commitment, startN: f.nextDraw, sacks: st.sacks,
-        stage: st.stage || 'beach', job: c.job, char: c.id, run: save.stats.runs, at: localDay(), pity: c.pity,
+        commitment: st.fair.commitment, sacks: st.sacks, stage: st.stage || 'beach', job: c.job, char: c.id,
+        run: save.stats.runs, at: localDay(), pity: c.pity, streak: st.loot.streak,
       });
       Items.receive(save, c.id, opened);
-      loot = { items: opened.items, log: opened.log, nextDraw: opened.nextDraw, shown: false };
+      if (opened.items.length) loot = { items: opened.items, shown: false };
     }
     writeSave();
     return got;
@@ -3211,11 +3306,11 @@
   }
 
   /**
-   * The run's pieces, one card each: face down, then turning over one by one (0.3 s each; at once
-   * with reduced motion). A card: its rarity as the frame's shape, its stars and its word, the piece
-   * by itself, its name, what it adds (▲ more than what it has on now, ▼ less), and 穿上. 收下, Esc or
-   * Enter closes it; every piece stays in the bag either way. A press on 再出發 or 回城 before it
-   * opened opens it first, so no run's pieces go by unseen.
+   * The run's pieces, one card each: face down (the sack as it fell: its frame, stars and word), then
+   * turning over one by one (0.3 s each; at once with reduced motion). A card: its rarity as the
+   * frame's shape, its stars and its word, the piece by itself, its name, what it adds (▲ more than
+   * what it has on now, ▼ less), and 穿上. 收下, Esc or Enter closes it; every piece stays in the bag
+   * either way. A press on 再出發 or 回城 before it opened opens it first, so no run's pieces go by unseen.
    */
   function openLoot() {
     clearTimeout(lootTimer);
@@ -3258,8 +3353,10 @@
       const b = Items.BASES[it.base], st = Items.statOf(it);
       const card = el('div', 'loot-card r' + it.rare);
       card.style.setProperty('--i', String(i));
-      const back = el('div', 'loot-back'); // face down: the monster whose sack it was
-      back.append(pic(it.src && PICS.has(it.src.from) ? it.src.from : 'crate', 'prize', ''));
+      const back = el('div', 'loot-back'); // face down: the sack as it fell, its stars and its rarity's word
+      const stars = el('span', 'stars', RARE_MARK[it.rare]);
+      stars.setAttribute('aria-hidden', 'true');
+      back.append(stars, pic('sack', 'prize', ''), el('span', 'rare-word', t('rare.' + it.rare)));
       const front = el('div', 'loot-front');
       const art = el('span', 'loot-pic');
       art.append(piecePic(it, 'pieceCard'));
