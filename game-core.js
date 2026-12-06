@@ -203,6 +203,10 @@
   // exactly as before.
   const ACTIVE_SKILLS = Object.freeze(['whirl', 'multi', 'freeze', 'pillar']);
 
+  // What can hit a monster, for st.dealt and the end's table: the four attacks, each job's own
+  // skill and the crate's blast. Counting changes nothing in a run.
+  const DEALT_BY = Object.freeze(WEAPON_IDS.concat(ACTIVE_SKILLS, ['bomb']));
+
   // ---------------------------------------------------------------- helpers
 
   function mulberry32(seed) {
@@ -324,6 +328,7 @@
         log: [],
       },
       stats: { spawned: 0, levelUps: 0, chests: 0, elites: 0, hits: 0, damageTaken: 0, maxAlive: 0, healed: 0 },
+      dealt: {}, // health each attack took off monsters this run, by what hit (DEALT_BY): the end's table
       events: [],
       endReason: null, // boss | hp | surrender
       endTime: null,
@@ -602,9 +607,11 @@
     }
   }
 
-  function damageEnemy(st, e, amount, fromX, fromY, knock) {
+  /** src: what hit it (DEALT_BY), so the end can show what each attack did. */
+  function damageEnemy(st, e, amount, fromX, fromY, knock, src) {
     if (e.dead) return;
     const dmg = Math.max(1, Math.round(amount));
+    st.dealt[src] = (st.dealt[src] || 0) + Math.min(dmg, e.hp); // only the health it really took
     e.hp -= dmg;
     e.flash = 0.1;
     pushEvent(st, { t: 'dmg', x: e.x, y: e.y - e.r, v: dmg });
@@ -684,9 +691,9 @@
     return base * st.mods[id][stat];
   }
 
-  function explode(st, x, y, radius, dmg, knock) {
+  function explode(st, x, y, radius, dmg, knock, src) {
     const n = queryCircle(st, x, y, radius, st.qb);
-    for (let k = 0; k < n; k++) damageEnemy(st, st.qb[k], dmg, x, y, knock);
+    for (let k = 0; k < n; k++) damageEnemy(st, st.qb[k], dmg, x, y, knock, src);
     pushEvent(st, { t: 'boom', x: x, y: y, r: radius });
   }
 
@@ -725,7 +732,7 @@
           const side = Math.asin(Math.min(1, e.r / d)); // a body half inside the arc counts
           if (Math.abs(wrapAngle(Math.atan2(dy, dx) - c.a)) > half + side) continue;
         }
-        damageEnemy(st, e, c.dmg, p.x, p.y, WEAPONS.slash.push);
+        damageEnemy(st, e, c.dmg, p.x, p.y, WEAPONS.slash.push, 'slash');
       }
       pushEvent(st, { t: 'slash', a: c.a, arc: c.arc, r: c.reach });
     }
@@ -746,19 +753,19 @@
       const tgt = targets[i % targets.length];
       const extra = Math.floor(i / targets.length); // more arrows than targets: fan them out
       const a = Math.atan2(tgt.y - p.y, tgt.x - p.x) + (extra % 2 ? 1 : -1) * 0.14 * Math.ceil(extra / 2);
-      st.arrows.push(newArrow(p, a, range, L.dmg * mul * m.dmg, L.pierce + 1));
+      st.arrows.push(newArrow(p, a, range, L.dmg * mul * m.dmg, L.pierce + 1, 'arrow'));
     }
     if (st.act && st.act.slot === 'multi') {
       // Multishot: more arrows fanned out on both sides of the first one, each a part of its damage
       const lv = st.act.lv, side = Skills.val('multi', 'side', lv), spread = Skills.val('multi', 'spread', lv);
       const a0 = Math.atan2(targets[0].y - p.y, targets[0].x - p.x), dmg = (L.dmg * mul * m.dmg * Skills.val('multi', 'pct', lv)) / 100;
-      for (let j = 1; j <= side; j++) st.arrows.push(newArrow(p, a0 + (j % 2 ? 1 : -1) * spread * Math.ceil(j / 2), range, dmg, L.pierce + 1));
+      for (let j = 1; j <= side; j++) st.arrows.push(newArrow(p, a0 + (j % 2 ? 1 : -1) * spread * Math.ceil(j / 2), range, dmg, L.pierce + 1, 'multi'));
     }
   }
 
-  function newArrow(p, a, range, dmg, left) {
+  function newArrow(p, a, range, dmg, left, src) {
     const W = WEAPONS.arrow;
-    return { x: p.x, y: p.y, sx: p.x, sy: p.y, vx: Math.cos(a) * W.speed, vy: Math.sin(a) * W.speed, life: range / W.speed, dmg: dmg, left: left, hits: [] };
+    return { x: p.x, y: p.y, sx: p.x, sy: p.y, vx: Math.cos(a) * W.speed, vy: Math.sin(a) * W.speed, life: range / W.speed, dmg: dmg, left: left, hits: [], src: src };
   }
 
   function arrowsStep(st) {
@@ -776,7 +783,7 @@
           if (ar.hits.indexOf(e.id) !== -1) continue;
           ar.hits.push(e.id);
           ar.left--;
-          damageEnemy(st, e, ar.dmg, e.x - ar.vx, e.y - ar.vy, W.push); // pushed along the flight
+          damageEnemy(st, e, ar.dmg, e.x - ar.vx, e.y - ar.vy, W.push, ar.src); // pushed along the flight
         }
         gone = ar.left <= 0;
       }
@@ -834,7 +841,7 @@
       const s = ss[i];
       s.t -= DT;
       if (s.t > 0) continue;
-      explode(st, s.x, s.y, s.r, s.dmg, WEAPONS.star.push);
+      explode(st, s.x, s.y, s.r, s.dmg, WEAPONS.star.push, 'star');
       ss[i] = ss[ss.length - 1];
       ss.pop();
     }
@@ -870,7 +877,7 @@
           const e = st.qa[k];
           if (e.pulseMark === pu.id) continue; // at most once per ring
           e.pulseMark = pu.id;
-          damageEnemy(st, e, pu.dmg, p.x, p.y, pu.push);
+          damageEnemy(st, e, pu.dmg, p.x, p.y, pu.push, 'lamp');
         }
       }
       if (pu.age >= W.expand + 0.25) {
@@ -902,7 +909,7 @@
       if (!nearestEnemy(st, p.x, p.y, r, null)) { a.t = 0.1; return; }
       a.t = V('cd');
       const n = queryCircle(st, p.x, p.y, r, st.qb);
-      for (let k = 0; k < n; k++) damageEnemy(st, st.qb[k], dmg, p.x, p.y, V('push'));
+      for (let k = 0; k < n; k++) damageEnemy(st, st.qb[k], dmg, p.x, p.y, V('push'), 'whirl');
       pushEvent(st, { t: 'slash', a: Math.atan2(p.faceY, p.faceX), arc: Math.PI * 2, r: r });
     } else if (a.slot === 'freeze') {
       // the monsters near you stop and touch no one for a moment; the serpent half as long, the Island Fish only slows
@@ -912,25 +919,29 @@
       const n = queryCircle(st, p.x, p.y, r, st.qb), dur = V('dur');
       for (let k = 0; k < n; k++) {
         const e = st.qb[k];
-        damageEnemy(st, e, dmg, p.x, p.y, 0);
+        damageEnemy(st, e, dmg, p.x, p.y, 0, 'freeze');
         if (e.dead) continue;
         if (e.boss) { e.slowT = Math.max(e.slowT || 0, dur); e.slow = V('bossSlow'); }
         else e.frz = Math.max(e.frz || 0, e.elite ? dur / 2 : dur);
       }
       pushEvent(st, { t: 'frost', x: p.x, y: p.y, r: r });
     } else if (a.slot === 'pillar') {
-      // light falls on the strongest one in reach: the Island Fish, a serpent, else the most health
+      // light falls on the strongest one in reach that you can see, its whole light (r) inside the
+      // screen (centred on you), so it is seen landing: the Island Fish, a serpent, else the most health
       const n = queryCircle(st, p.x, p.y, V('range'), st.qc);
+      const hw = st.view.w / 2 - V('r'), hh = st.view.h / 2 - V('r');
       let best = null, score = -1;
       for (let k = 0; k < n; k++) {
-        const e = st.qc[k], s = (e.boss ? 2e9 : e.elite ? 1e9 : 0) + e.hp;
+        const e = st.qc[k];
+        if (Math.abs(e.x - p.x) > hw || Math.abs(e.y - p.y) > hh) continue; // off screen: no one would see it
+        const s = (e.boss ? 2e9 : e.elite ? 1e9 : 0) + e.hp;
         if (s > score) { score = s; best = e; }
       }
       if (!best) { a.t = 0.1; return; }
       a.t = V('cd');
       const x = best.x, y = best.y;
       pushEvent(st, { t: 'pillar', x: x, y: y, r: V('r') });
-      explode(st, x, y, V('r'), dmg, 0);
+      explode(st, x, y, V('r'), dmg, 0, 'pillar');
     }
   }
 
@@ -1200,7 +1211,7 @@
         for (let i = 0; i < es.length; i++) {
           const e = es[i];
           if (e.dead) continue;
-          if (Math.abs(e.x - p.x) <= hw + e.r && Math.abs(e.y - p.y) <= hh + e.r) damageEnemy(st, e, BOMB_DMG, p.x, p.y, 200);
+          if (Math.abs(e.x - p.x) <= hw + e.r && Math.abs(e.y - p.y) <= hh + e.r) damageEnemy(st, e, BOMB_DMG, p.x, p.y, 200, 'bomb');
         }
         st.shots.length = 0;
         pushEvent(st, { t: 'bomb' });
@@ -1352,6 +1363,7 @@
     PLAYER_HP: PLAYER_HP,
     SKILL_STATS: SKILL_STATS,
     ACTIVE_SKILLS: ACTIVE_SKILLS,
+    DEALT_BY: DEALT_BY,
     skillMods: skillMods,
     createGame: createGame,
     update: update,

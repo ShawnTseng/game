@@ -102,8 +102,9 @@
   //   freeze  Mage: every cd s, monsters within r stop for dur s (the serpent half as long, the
   //           Island Fish only slowed by bossSlow) and touch no one while they are stopped; its
   //           small hit (pct) leaves the small ones standing in their ice, so they are seen frozen
-  //   pillar  Priest: every cd s, light falls on the strongest monster within range (the Island
-  //           Fish, then a serpent, then the most health) and hits everything within r of it
+  //   pillar  Priest: every cd s, light falls on the strongest monster within range that is on
+  //           screen with its whole light (r) inside the edges (the Island Fish, then a serpent,
+  //           then the most health) and hits everything within r of it
   const ACTIVE = Object.freeze({
     whirl: Object.freeze({ show: ['8', '7', '6', '5', '4'], cd: [8, 7, 6, 5, 4], pct: [120, 140, 160, 180, 200], reach: 1.15, push: 120 }),
     multi: Object.freeze({ show: ['1', '2', '3', '4', '5'], side: [1, 2, 3, 4, 5], pct: 25, spread: 0.21 }),

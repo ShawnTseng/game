@@ -194,7 +194,7 @@
     slot: [17, 17, 14], card: [46, 40, 40], line: [18, 18, 18], title: [44, 44, 40], bar: [20, 20, 17], boss: [40, 40, 36],
     table: [18, 18, 18], why: [17, 17, 17], hero: [24, 24, 21], prize: [56, 56, 48], outcome: [76, 76, 60],
     node: [18, 18, 18], need: [14, 14, 14], detail: [22, 22, 22], block: [15, 15, 15], msg: [17, 17, 17],
-    stat: [30, 30, 26], gear: [18, 18, 18],
+    stat: [30, 30, 26], gear: [18, 18, 18], dmg: [22, 22, 20],
   };
   const NARROW = matchMedia('(max-width: 600px)'), MID = matchMedia('(max-width: 760px)');
   function picPx(where) {
@@ -2111,8 +2111,38 @@
   const OUTCOME_PIC = { win: 'dawn', lose: 'fallen', surrender: 'retreat' };
 
   /**
+   * The end's damage table: each attack, the job's own skill and the crate's blast that hurt a
+   * monster this night (Core.DEALT_BY), biggest first: its picture, named aloud; a bar against the
+   * biggest; the health it took off. One look says which ones carried the night.
+   */
+  function renderDealt(st) {
+    const by = Core.DEALT_BY.filter((s) => st.dealt[s] > 0).sort((a, b) => st.dealt[b] - st.dealt[a]);
+    const box = $('endDmg'), job = st.hero.id;
+    box.replaceChildren();
+    box.classList.toggle('hidden', by.length === 0);
+    if (by.length) box.style.setProperty('--n', fmtNum(st.dealt[by[0]]).length + 0.5 + 'ch'); // the numbers line up
+    for (const s of by) {
+      const own = Core.ACTIVE_SKILLS.includes(s);
+      const said = t(own ? Skills.nameKey(job, s) : s === 'bomb' ? 'chest.bomb' : 'name.' + s); // read aloud only
+      const mark = el('span', 'dmg-pic');
+      mark.setAttribute('role', 'img');
+      mark.setAttribute('aria-label', said);
+      mark.append(pic(own ? slotCode(job, s) : s, 'dmg'));
+      const bar = el('span', 'dmg-bar');
+      bar.setAttribute('aria-hidden', 'true');
+      bar.append(el('i'));
+      bar.firstChild.style.width = (st.dealt[s] / st.dealt[by[0]] * 100).toFixed(1) + '%';
+      const li = el('li', 'dmg-row');
+      li.dataset.src = s;
+      li.append(mark, bar, el('span', 'dmg-n', fmtNum(st.dealt[s])));
+      box.append(li);
+    }
+  }
+
+  /**
    * The end: how the night ended in big words over its picture, how long it lasted and how many
-   * fell (two big numbers), what the character got (gainLine), and two ways on: again, or back to town.
+   * fell (two big numbers), what each attack did (renderDealt), what the character got (gainLine),
+   * and two ways on: again, or back to town.
    */
   function showEnd() {
     const st = state, f = st.fair;
@@ -2128,6 +2158,7 @@
     $('endTitle').textContent = t('end.' + outcome);
     $('endTime').textContent = t('end.time', { time: fmtTime(st.endTime) });
     $('endKills').textContent = t('hud.kills', { n: fmtNum(st.kills) });
+    renderDealt(st);
     proof = {
       commitment: f.commitment,
       serverSeed: Fair.toHex(f.serverSeed),
