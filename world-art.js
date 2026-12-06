@@ -28,6 +28,7 @@
  *     anim   jobs: 'idle' 'walk' 'attack' 'hurt'; at = seconds since attack or hurt began
  *     flash  white hit flash          tier  light: 0 small, 1, 2 big
  *     look   jobs: { face, hair, hairColor, skin } (char.js names)
+ *     gear   jobs: { hand, body, head }, the look of each piece it has on (items.js BASES), or null
  *     head   jobs: true = the head alone, bare (the character maker's look choices)
  *     elder  jobs: the job's old master instead (own hair, beard, a stoop; the pioneer's scratched shield)
  *     nod    jobs: 1 head bowed, 2 bowed with eyes shut (the master's nod)
@@ -402,6 +403,85 @@
     lamplighter: { look: { face: 'round', hair: 'short', skin: 'deep' }, hair: OLD_WHITE, tache: true },
   };
 
+  // Gear on a character (items.js BASES look). A weapon recolours the job's own weapon; clothes
+  // recolour the top (the vest gets stripes, the cape also hangs down the back); a hat sits on the
+  // hair and takes the job's own cap off. The pieces of the nearest place are everyday things.
+  const GEAR = {
+    seaglass: { blade: ['#9edbd0', '#4f9c92', '#e2fbf6'] },
+    driftwood: { bow: ['#d3d6d0', '#8f948c', '#f1f3ee'], grip: ['#3f9fb0', '#286b78', '#7fcad6'] }, // weathered silver, a sea-blue wrap and its tail
+    coral: { staff: ['#ee907f', '#b45646', '#fbc6ba'], branch: ['#ee907f', '#b45646', '#fbc6ba'] }, // two coral twigs near the top
+    shell: { pole: ['#eadfcf', '#b3a189', '#fbf4e8'], glass: ['#ffd8e2', '#e79ab0', '#fff3f7'] },
+    stripe: { top: WHITE, stripe: '#3f78b5', vest: ['#3f78b5', '#264f80', '#78a6d8'],
+      byJob: { lookout: { vest: ['#d6e6f5', '#93b2d0', '#f3f8fd'] } } }, // the lookout is striped already: a pale vest shows the change
+    seaweed: { top: ['#6fa865', '#45773f', '#a5d49a'], vest: ['#2f6a55', '#1d4536', '#5c9c84'], cape: ['#4f8f4a', '#2f5f2c', '#86c27c'] },
+    straw: { hat: 'straw' },
+    fincrest: { hat: 'fincrest' },
+    treehat: { hat: 'treehat' },
+  };
+  const STRAW = ['#ecd28c', '#b89a4f', '#faecc0'];
+  const SEA_BLUE = ['#4a7fc0', '#2c568c', '#86b0e2'];
+  const FIN = ['#6cc8c2', '#3a8f8b', '#c0f0ea'];
+  const ROCK = ['#a3a394', '#6e6e62', '#cfcfc0'];
+  const HAT_MOSS = ['#7fae5a', '#557c3a', '#b4d88e'];
+  const LEAF = ['#5fae6a', '#3c7c46', '#a6dca8'];
+  /** The looks a character has on, as GEAR entries: { hand, body, head } (each null when bare). */
+  function gearOf(o) {
+    const g = (o && o.gear) || {};
+    return { hand: GEAR[g.hand] || null, body: GEAR[g.body] || null, head: GEAR[g.head] || null };
+  }
+  function gearKey(o) {
+    const g = o && o.gear;
+    return g ? '.g' + (g.hand || '') + '.' + (g.body || '') + '.' + (g.head || '') : '';
+  }
+
+  /** A hat in the head's frame (the head a circle of 19 round 0,0, the face toward +x, the hair's top near -23). */
+  function hatParts(list, Hd, kind) {
+    if (kind === 'straw') {
+      list.push({ path: Hd((q) => ell(q, 1.4, -14.6, 29, 7.4, -0.1)), col: STRAW,
+        detail: Hd((q) => { q.globalAlpha = 0.45; q.beginPath(); ell(q, 1.4, -14.6, 22, 5.2, -0.1); q.stroke(); q.globalAlpha = 1; }) });
+      list.push({ path: Hd((q) => { q.moveTo(-15.4, -14.6); q.bezierCurveTo(-16, -30, 17, -32.6, 17.2, -17); q.quadraticCurveTo(1, -11.6, -15.4, -14.6); q.closePath(); }), col: STRAW,
+        detail: Hd((q) => { q.globalAlpha = 0.4; q.beginPath(); for (const x of [-8, -1, 6, 12]) { q.moveTo(x, -16 + Math.abs(x) * 0.1); q.quadraticCurveTo(x + 1.6, -24, x + 0.6, -29 + Math.abs(x - 2) * 0.14); } q.stroke(); q.globalAlpha = 1; }) });
+      list.push({ path: Hd((q) => { q.moveTo(-15.6, -16.4); q.quadraticCurveTo(1, -13.4, 17.1, -18.8); q.lineTo(16.7, -22.4); q.quadraticCurveTo(1, -17.2, -15.2, -20.2); q.closePath(); }), col: SEA_BLUE });
+    } else if (kind === 'fincrest') {
+      // three fins along the top, the Sea Serpent's own, and the band that holds them
+      for (const f of [[-12.6, -20.6, 9], [-3.6, -23.6, 12], [6.4, -22.4, 10]]) {
+        list.push({ path: Hd((q) => { q.moveTo(f[0] - 4.4, f[1] + 3); q.quadraticCurveTo(f[0] - 4.8, f[1] - f[2] * 0.7, f[0] + 1.8, f[1] - f[2]); q.quadraticCurveTo(f[0] + 1.4, f[1] - f[2] * 0.45, f[0] + 4.6, f[1] + 2); q.closePath(); }), col: FIN,
+          detail: Hd((q) => { q.globalAlpha = 0.5; q.beginPath(); q.moveTo(f[0] - 1.6, f[1] + 1.6); q.lineTo(f[0] - 0.4, f[1] - f[2] * 0.62); q.moveTo(f[0] + 1.4, f[1] + 1.6); q.lineTo(f[0] + 1.6, f[1] - f[2] * 0.4); q.stroke(); q.globalAlpha = 1; }) });
+      }
+      list.push({ path: Hd((q) => { q.moveTo(-19.6, -3.6); q.quadraticCurveTo(-1, -17.6, 19.8, -8.6); q.lineTo(19.6, -4); q.quadraticCurveTo(-1, -12.6, -19.8, 1); q.closePath(); }), col: ['#3f8f9a', '#28626b', '#7cc4cc'],
+        detail: Hd((q) => { q.beginPath(); circle(q, 14.6, -8.6, 1.6); q.fillStyle = '#f6f2e8'; q.fill(); q.stroke(); }) });
+    } else if (kind === 'treehat') {
+      // a mossy stone cap with a sapling sprouting on it, like the Island Fish's back; kept low,
+      // as the pictures on cards and maps leave little room above the hair
+      list.push({ path: Hd((q) => { q.moveTo(9, -27.8); q.quadraticCurveTo(11.4, -29.4, 13, -32); q.lineTo(14.4, -31.2); q.quadraticCurveTo(12.8, -28.4, 10.6, -26.4); q.closePath(); }), col: WOOD });
+      list.push({ path: Hd((q) => { ell(q, 11, -32.4, 3.4, 1.7, -0.5); ell(q, 16.6, -31.8, 3.6, 1.8, 0.35); }), col: LEAF,
+        detail: Hd((q) => { q.globalAlpha = 0.5; q.beginPath(); q.moveTo(8.2, -31); q.lineTo(13.2, -33.2); q.moveTo(19.6, -31); q.lineTo(14, -32.2); q.stroke(); q.globalAlpha = 1; }) });
+      list.push({ path: Hd((q) => { q.moveTo(-20.4, -2.6); q.bezierCurveTo(-22.6, -22, -6, -32.6, 4, -31.6); q.bezierCurveTo(16.4, -30.8, 23.2, -18.6, 20.4, -7); q.quadraticCurveTo(0, -15.6, -20.4, -2.6); q.closePath(); }), col: ROCK,
+        detail: Hd((q) => { q.globalAlpha = 0.45; q.beginPath(); q.moveTo(-8, -26); q.lineTo(-5, -21); q.moveTo(12, -24); q.lineTo(9.4, -19.6); q.stroke(); q.globalAlpha = 1; }) });
+      list.push({ path: Hd((q) => { q.moveTo(-14.6, -22.4); q.quadraticCurveTo(-6, -30.6, 4, -31); q.quadraticCurveTo(-2, -26, -6.4, -24.4); q.quadraticCurveTo(-10, -20, -14.6, -22.4); q.closePath(); ell(q, 14, -22.6, 4.4, 2.6, 0.5); }), col: HAT_MOSS, heavy: false });
+    }
+  }
+
+  /** The seaweed cape down the back, in the body frame: from the shoulders to below the hips, a ragged hem. */
+  function capePart(T, col) {
+    return { path: T((q) => {
+      q.moveTo(-9.6, -18.4); q.quadraticCurveTo(-15.6, -6, -15.4, 13.4);
+      for (const p of [[-12.4, 9.6], [-9.6, 15.6], [-6.4, 10.4], [-3, 16.2], [0.4, 10.8], [3.6, 15], [6.6, 9.4]]) q.lineTo(p[0], p[1]);
+      q.quadraticCurveTo(7.6, -6, 6.4, -18.4); q.closePath();
+    }), col: col, detail: T((q) => { q.globalAlpha = 0.45; q.beginPath(); q.moveTo(-11, -8); q.quadraticCurveTo(-12, 2, -10.4, 10.4); q.moveTo(-4.6, -9); q.quadraticCurveTo(-5.2, 3, -3.4, 12.6); q.stroke(); q.globalAlpha = 1; }) };
+  }
+
+  /** Stripes across the top (the vest of 條紋背心), clipped to the body. */
+  function stripesPart(T, hem, flare, colour) {
+    const shape = bodyPath(hem, flare);
+    return { raw: T((q) => {
+      q.save(); q.beginPath(); shape(q); q.clip(); q.fillStyle = colour;
+      for (let y = -15; y < hem; y += 4.6) { q.beginPath(); q.moveTo(-14, y); q.quadraticCurveTo(0, y + 1.4, 14, y - 0.4); q.lineTo(14, y + 1.8); q.quadraticCurveTo(0, y + 3.6, -14, y + 2.2); q.closePath(); q.fill(); }
+      q.restore();
+    }) };
+  }
+  const TOP_SHAPE = { pioneer: [4.6, 0.6], lookout: [3.2, 0.3], stargazer: [14.2, 3.4], lamplighter: [9.8, 2.4] };
+
   const JOB_ANIMS = {
     idle: { frames: 8, fps: 5, loop: true, still: 0 },
     walk: { frames: 8, fps: 10, loop: true, still: 2 },
@@ -619,14 +699,14 @@
     q.moveTo(6.6, -2.4); q.quadraticCurveTo(10.6, -4.2, 13.8, -1.2); q.quadraticCurveTo(10.4, -2.2, 6.6, -2.4); q.closePath();
   }
 
-  function headParts(list, job, J, P, Q, look, skin, hair, E) {
+  function headParts(list, job, J, P, Q, look, skin, hair, E, hat) {
     const Hd = (fn) => local(Q.head, Q.ha, fn);
     const kind = look.face, expr = P.face;
     list.push({ path: Hd((q) => circle(q, 0, 0, 19)), col: skin, detail: Hd(faceDetail(kind, expr)) });
     list.push({ path: Hd((q) => ell(q, -16.6, 4.6, 2.6, 3.6, 0)), col: skin, detail: Hd((q) => { q.beginPath(); q.arc(-16.4, 4.8, 1.4, Math.PI * 0.6, Math.PI * 1.5); q.stroke(); }) });
     list.push({ path: Hd(hairCap), col: hair, light: Hd((q) => { q.strokeStyle = rgba(hair[2], 0.9); q.lineWidth = 1.6; q.beginPath(); q.arc(2, -8, 13, -Math.PI * 0.72, -Math.PI * 0.42); q.stroke(); }),
       detail: Hd((q) => { q.beginPath(); q.moveTo(-1, -22.6); q.quadraticCurveTo(1.4, -15, 1.8, -8.4); q.stroke(); }) });
-    if (look.hair === 'short' && job !== 'lookout' && job !== 'lamplighter') {
+    if (look.hair === 'short' && job !== 'lookout' && job !== 'lamplighter' && !hat) {
       list.push({ path: Hd((q) => { q.moveTo(-1.4, -23); q.quadraticCurveTo(-0.6, -28.6, 4.6, -28.4); q.quadraticCurveTo(1.6, -26.6, 2.2, -23.2); q.closePath(); }), col: hair, heavy: true });
     }
     if (look.hair === 'bob') {
@@ -635,7 +715,9 @@
       list.push({ path: Hd((q) => { q.moveTo(-19.4, 4); q.quadraticCurveTo(-21.4, 10.6, -18.2, 15.4); q.quadraticCurveTo(-16.6, 13, -15.4, 15.6); q.quadraticCurveTo(-14.8, 9, -14.4, 3); q.closePath(); }), col: hair });
     }
     if (look.hair === 'ponytail') list.push({ path: Hd((q) => ell(q, -16.6, -12.6, 2.2, 3, -0.5)), col: ['#c85f42', '#8e3d28', '#ec9a7a'] });
-    if (job === 'lookout') {
+    if (hat) {
+      hatParts(list, Hd, hat);
+    } else if (job === 'lookout') {
       list.push({ path: Hd((q) => { q.moveTo(-20.6, 0.4); q.bezierCurveTo(-23.4, -14.6, -11.4, -27.6, 1, -27.2); q.bezierCurveTo(14.4, -27, 23, -15.4, 20.8, -3.2); q.quadraticCurveTo(0.4, -13.6, -20.6, 0.4); q.closePath(); }), col: J.cap,
         detail: Hd((q) => { q.beginPath(); for (const x of [-12, -6, 0, 6, 12]) { q.moveTo(x * 1.05, -24.6 + Math.abs(x) * 0.12); q.quadraticCurveTo(x * 1.2, -18, x * 1.25, -10.4 + Math.abs(x) * 0.2); } q.globalAlpha = 0.55; q.stroke(); q.globalAlpha = 1; }) });
       list.push({ path: Hd((q) => { q.moveTo(-21.4, 1); q.quadraticCurveTo(0.2, -12.4, 21.2, -2.4); q.lineTo(21, -7.6); q.quadraticCurveTo(0, -17.8, -21.6, -4.2); q.closePath(); }), col: [J.cap[1], '#7c5a14', J.cap[0]] });
@@ -716,7 +798,8 @@
   }
 
   /** The far arm with the weapon in its hand. */
-  function weaponParts(list, job, J, P, Q, skin, bare) {
+  function weaponParts(list, job, J, P, Q, skin, bare, G) {
+    G = G || {};
     const sleeve = job === 'pioneer' ? J.top : job === 'lookout' ? J.top : J.top;
     const fh = Q.fh, wa = P.wa * D;
     const W = (fn) => local(fh, wa, fn);
@@ -724,7 +807,7 @@
     else list.push(sleevePart(Q.Sf, Q.Ef, fh, sleeve, false, null, job === 'lookout' ? J.stripe : null));
     if (bare) { list.push({ path: (q) => circle(q, fh.x, fh.y, 2.6), col: skin }); return; }
     if (job === 'pioneer') {
-      list.push({ path: W((q) => { q.moveTo(-3.7, -4.6); q.lineTo(-4.4, -23.6); q.quadraticCurveTo(-4.2, -29.6, 1.2, -31.8); q.lineTo(4.4, -27.2); q.lineTo(3.9, -4.6); q.closePath(); }), col: STEEL,
+      list.push({ path: W((q) => { q.moveTo(-3.7, -4.6); q.lineTo(-4.4, -23.6); q.quadraticCurveTo(-4.2, -29.6, 1.2, -31.8); q.lineTo(4.4, -27.2); q.lineTo(3.9, -4.6); q.closePath(); }), col: G.blade || STEEL,
         light: W((q) => { q.strokeStyle = 'rgba(255,255,255,0.85)'; q.lineWidth = 1.2; q.beginPath(); q.moveTo(2.6, -6); q.lineTo(2.9, -26.4); q.stroke(); }),
         detail: W((q) => { q.globalAlpha = 0.5; q.beginPath(); q.moveTo(-0.4, -7); q.lineTo(-0.6, -23); q.stroke(); q.globalAlpha = 1; }) });
       list.push({ path: W((q) => q.rect(-1.3, -3.4, 2.6, 7.6)), col: LEATHER });
@@ -754,11 +837,16 @@
           q.restore();
         } });
       }
-      list.push({ path: bow, col: WOOD });
-      list.push({ path: W((q) => q.rect(0.9, -2.8, 2.8, 5.6)), col: LEATHER, heavy: false });
+      list.push({ path: bow, col: G.bow || WOOD });
+      if (G.grip) list.push({ path: W((q) => { q.moveTo(2, 2.2); q.quadraticCurveTo(4.6, 6.4, 3, 11.4); q.lineTo(5.4, 10.2); q.quadraticCurveTo(6.6, 5.8, 3.6, 1.8); q.closePath(); }), col: G.grip, heavy: false });
+      list.push({ path: W((q) => q.rect(0.9, -2.8, 2.8, 5.6)), col: G.grip || LEATHER, heavy: false });
     } else if (job === 'stargazer') {
       const A = on(fh, 0, -53, wa);
-      list.push({ path: W((q) => q.rect(-1.25, -46, 2.5, 62)), col: WOOD });
+      if (G.branch) list.push({ path: W((q) => {
+        q.moveTo(0.4, -40.4); q.quadraticCurveTo(5, -42.6, 5.8, -47.4); q.lineTo(3.6, -47.6); q.quadraticCurveTo(3.2, -44.4, -0.4, -42.6); q.closePath();
+        q.moveTo(0.4, 9.2); q.quadraticCurveTo(5.2, 7, 6, 2.2); q.lineTo(3.8, 2); q.quadraticCurveTo(3.4, 5.2, -0.4, 7); q.closePath();
+      }), col: G.branch });
+      list.push({ path: W((q) => q.rect(-1.25, -46, 2.5, 62)), col: G.staff || WOOD });
       list.push({ raw: (q) => {
         const r = 11 + 9 * P.glow, gl = q.createRadialGradient(A.x, A.y, 1, A.x, A.y, r);
         gl.addColorStop(0, 'rgba(255,240,190,' + (0.55 * Math.min(1, P.glow)).toFixed(3) + ')'); gl.addColorStop(1, 'rgba(255,230,160,0)');
@@ -774,7 +862,7 @@
     } else if (job === 'lamplighter') {
       const hook = on(fh, 6.8, -46.2, wa);
       const lamp = { x: hook.x, y: hook.y + 9.6 };
-      list.push({ path: W((q) => q.rect(-1.15, -50, 2.3, 66)), col: DARKWOOD });
+      list.push({ path: W((q) => q.rect(-1.15, -50, 2.3, 66)), col: G.pole || DARKWOOD });
       list.push({ path: W((q) => { q.moveTo(-1.1, -49); q.arc(3.4, -49.6, 4.5, Math.PI, 0, false); q.lineTo(7.9, -46.4); q.lineTo(5.7, -46.4); q.arc(3.4, -49.6, 2.3, 0, Math.PI, true); q.closePath(); }), col: BRASS });
       list.push({ raw: (q) => {
         const r = 13 + 11 * P.glow, gl = q.createRadialGradient(lamp.x, lamp.y, 1, lamp.x, lamp.y, r);
@@ -782,7 +870,7 @@
         q.fillStyle = gl; q.beginPath(); circle(q, lamp.x, lamp.y, r); q.fill();
         q.strokeStyle = INK; q.lineWidth = 0.7; q.beginPath(); q.moveTo(hook.x, hook.y); q.lineTo(lamp.x, lamp.y - 5.4); q.stroke();
       } });
-      list.push({ path: (q) => { q.moveTo(lamp.x - 3.6, lamp.y - 3.4); q.lineTo(lamp.x + 3.6, lamp.y - 3.4); q.lineTo(lamp.x + 3.1, lamp.y + 4.4); q.lineTo(lamp.x - 3.1, lamp.y + 4.4); q.closePath(); }, col: GLASS,
+      list.push({ path: (q) => { q.moveTo(lamp.x - 3.6, lamp.y - 3.4); q.lineTo(lamp.x + 3.6, lamp.y - 3.4); q.lineTo(lamp.x + 3.1, lamp.y + 4.4); q.lineTo(lamp.x - 3.1, lamp.y + 4.4); q.closePath(); }, col: G.glass || GLASS,
         detail: (q) => { q.beginPath(); q.moveTo(lamp.x, lamp.y - 3.4); q.lineTo(lamp.x, lamp.y + 4.4); q.stroke(); } });
       list.push({ path: (q) => { q.moveTo(lamp.x - 4.4, lamp.y - 3.2); q.lineTo(lamp.x, lamp.y - 6.6); q.lineTo(lamp.x + 4.4, lamp.y - 3.2); q.closePath(); }, col: BRASS });
       list.push({ path: (q) => q.rect(lamp.x - 3.8, lamp.y + 4.2, 7.6, 1.8), col: BRASS });
@@ -859,14 +947,21 @@
         return 0;
       }
       if (!o.lines) groundShadow(g, P.x * 0.4 + 0.4, 30.2, 16.5, 4.6, 0.32);
+      const G = E ? gearOf(null) : gearOf(o);
+      const GB = G.body && G.body.byJob && G.body.byJob[job] ? Object.assign({}, G.body, G.body.byJob[job]) : G.body;
+      const Jg = GB ? Object.assign({}, J, { top: GB.top, vest: GB.vest || J.vest, stripe: job === 'lookout' && GB.stripe ? GB.stripe : J.stripe }) : J;
+      const T = (fn) => local(Q.H, Q.L, fn);
       const list = [];
-      backParts(list, job, J, P, Q, look, hair);
-      if (!P.front) weaponParts(list, job, J, P, Q, skin, o.unarmed);
-      legParts(list, J, Q, job === 'stargazer');
-      torsoParts(list, job, J, P, Q);
-      headParts(list, job, J, P, Q, look, skin, hair, E);
-      nearArmParts(list, job, J, P, Q, skin, !!E);
-      if (P.front) weaponParts(list, job, J, P, Q, skin, o.unarmed);
+      if (G.body && G.body.cape) list.push(capePart(T, G.body.cape));
+      backParts(list, job, Jg, P, Q, look, hair);
+      if (!P.front) weaponParts(list, job, Jg, P, Q, skin, o.unarmed, G.hand);
+      legParts(list, Jg, Q, job === 'stargazer');
+      const top = list.length;
+      torsoParts(list, job, Jg, P, Q);
+      if (G.body && G.body.stripe && job !== 'lookout') list.splice(top + 1, 0, stripesPart(T, TOP_SHAPE[job][0], TOP_SHAPE[job][1], G.body.stripe));
+      headParts(list, job, Jg, P, Q, look, skin, hair, E, G.head && G.head.hat);
+      nearArmParts(list, job, Jg, P, Q, skin, !!E);
+      if (P.front) weaponParts(list, job, Jg, P, Q, skin, o.unarmed, G.hand);
       figure(g, list, S);
       if (P.star) {
         const s = job === 'stargazer' && anim === 'attack' ? on(Q.fh, 0, -53, P.wa * D) : { x: Q.head.x - 16, y: Q.head.y - 18 };
@@ -3448,7 +3543,7 @@
   const SPEC = {};
   function job(code) {
     SPEC[code] = { size: 76, box: { x0: -46, y0: -92, x1: 62, y1: 40 }, anims: JOB_ANIMS, paint: paintJob(code), texture: paperGrain, alpha: 0.2,
-      key: (o) => lookKey(code, o.look) + (o.head ? '.head' : '') + (o.elder ? '.elder' : '') + (o.lines ? '.ink' : '') + (o.unarmed ? '.bare' : '') + (o.nod ? '.nod' + clamp(o.nod | 0, 0, 2) : '') };
+      key: (o) => lookKey(code, o.look) + (o.head ? '.head' : gearKey(o)) + (o.elder ? '.elder' : '') + (o.lines ? '.ink' : '') + (o.unarmed ? '.bare' : '') + (o.nod ? '.nod' + clamp(o.nod | 0, 0, 2) : '') };
   }
   ['pioneer', 'lookout', 'stargazer', 'lamplighter'].forEach(job);
   function mob(code, size, box, paint, fps) {

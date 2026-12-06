@@ -11,6 +11,8 @@
  *
  * Randomness:
  *   - level-up cards and driftwood crates use Fair (seeded, verifiable, logged);
+ *   - the sacks that elites and the boss leave (st.sacks) are opened when the run ends, by
+ *     items.js with Fair, numbering on after the run's last draw (items.md);
  *   - everything else (spawn spots, monster mix, small drops) uses a separate
  *     mulberry32 PRNG. That part is NOT covered by the fairness check.
  */
@@ -184,6 +186,17 @@
   }
   const NO_MODS = skillMods({});
 
+  /** What gear adds (items.js gearTotals): known stat ids with finite numbers only. */
+  function cleanGear(gear) {
+    const out = {};
+    if (!gear || typeof gear !== 'object') return out;
+    for (const k of SKILL_STATS) {
+      const v = gear[k];
+      if (typeof v === 'number' && Number.isFinite(v) && v !== 0) out[k] = v;
+    }
+    return out;
+  }
+
   // Each job's own skill (skills.js ACTIVE, read with Skills.val): whirl, freeze and pillar go off
   // on their own clock (st.act) once something is in reach; multi rides on every shot. Nothing
   // here draws a random number, and without the skill none of it runs, so a run without it plays
@@ -229,17 +242,22 @@
   /**
    * opts: { heroId (a job id), serverSeed (32 bytes), playerSeed (string), gameplaySeed (uint32),
    *         commitment (hex shown before the run; optional), viewW, viewH,
-   *         skills ({ slot: level }, optional), god (test only), noSpawn (test only) }
+   *         skills ({ slot: level }, optional), gear ({ statId: total }, optional: items.js
+   *         gearTotals), god (test only), noSpawn (test only) }
    * The run keeps the commitment that was shown before it started, so the end-of-run
    * check compares the revealed seed with that, not with a value recomputed later.
    * Skills are cleaned and turned into multipliers once, here; they stay the same for the
    * whole run and st.skills keeps them as part of the run's record. With Skills.ON false
-   * they are ignored.
+   * they are ignored. Gear adds to the same totals before they become multipliers (one sum
+   * per stat, never multiplied by each other); st.gear keeps what it added.
    */
   function createGame(opts) {
     const hero = HEROES.find(function (h) { return h.id === opts.heroId; }) || HEROES[0];
     const skills = Skills.ON && opts.skills ? Skills.clean(hero.id, opts.skills) : {};
-    const mods = Object.keys(skills).length ? skillMods(Skills.statTotals(hero.id, skills)) : NO_MODS;
+    const gear = cleanGear(opts.gear);
+    const tot = Object.assign({}, Object.keys(skills).length ? Skills.statTotals(hero.id, skills) : {});
+    for (const k of Object.keys(gear)) tot[k] = (tot[k] || 0) + gear[k];
+    const mods = Object.keys(tot).length ? skillMods(tot) : NO_MODS;
     const own = Skills.activeSlot(hero.id), ownLv = own && skills[own] ? skills[own] : 0;
     const S = Fair.toBytes(opts.serverSeed);
     if (S.length !== Fair.SEED_BYTES) throw new RangeError('server seed must be 32 bytes');
@@ -260,6 +278,7 @@
       god: !!opts.god,
       noSpawn: !!opts.noSpawn,
       skills: skills,
+      gear: Object.freeze(gear),
       mods: mods,
       act: ownLv ? { slot: own, lv: ownLv, t: Skills.val(own, 'cd', ownLv) } : null, // the job's own skill and its clock
       player: {
@@ -286,6 +305,8 @@
       boss: null,
       bossSpawnTime: null,
       kills: 0,
+      tally: {},  // monsters defeated by type, elites and the boss included
+      sacks: [],  // { kind: 'elite' | 'boss', type, t }: opened when the run ends (items.js)
       bonusAcc: 0,
       gemMerge: 0,
       nextId: 1,
@@ -612,7 +633,13 @@
     e.dead = true;
     e.hp = 0;
     st.kills++;
+    st.tally[e.type] = (st.tally[e.type] || 0) + 1;
     pushEvent(st, { t: 'kill', x: e.x, y: e.y, type: e.type });
+    if (e.boss || e.elite) {
+      const kind = e.boss ? 'boss' : 'elite';
+      st.sacks.push({ kind: kind, type: e.type, t: st.time });
+      pushEvent(st, { t: 'sack', kind: kind, x: e.x, y: e.y });
+    }
     if (e.boss) return;
     let v = ENEMY_TYPES[e.type].xp;
     if (e.type === 'lacedragon' && st.rng() < 0.15) v = 3;
@@ -1243,8 +1270,15 @@
     for (let k = 0; k < PASSIVE_IDS.length; k++) p.passives[PASSIVE_IDS[k]] = 0;
     p.weapons[hero.weapon] = 1;
     const log = pr.log;
+    // Sacks (kind 'loot') are opened after the run: they come last and change nothing in the build.
+    let lastPlay = -1;
+    for (let i = 0; i < log.length; i++) if (log[i].kind !== 'loot') lastPlay = i;
     for (let i = 0; i < log.length; i++) {
       const e = log[i];
+      if (e.kind === 'loot') {
+        if (i < lastPlay) return fail('entry-format', { entry: i });
+        continue;
+      }
       if (e.kind === 'chest') {
         if (e.pickedIds[0] === 'legend') {
           for (let k = 0; k < WEAPON_IDS.length; k++) {
@@ -1262,7 +1296,7 @@
       if (!same) return fail('pool', { entry: i });
       if (e.chosenId == null) {
         // Only the last level-up can be left open (the run ended on it).
-        if (i !== log.length - 1) return fail('chosen', { entry: i });
+        if (i !== lastPlay) return fail('chosen', { entry: i });
         continue;
       }
       if (e.pickedIds.indexOf(e.chosenId) === -1) return fail('chosen', { entry: i });

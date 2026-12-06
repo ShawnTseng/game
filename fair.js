@@ -263,12 +263,49 @@
     Object.freeze({ id: 'legend', label: 'legend', category: 'chest_legend', w: 10 }),
   ]);
 
-  // Reason codes for a failed check. The last four come from GameCore.verifyRun or
-  // from the draw count; i18n.js has a sentence for every one.
+  /**
+   * The loot tables (items.md): what a sack holds. A sack is drawn when the run ends, with the
+   * run's seal, numbering on after the run's last draw, so the level-up and crate draws stay
+   * exactly as they were. A table is never changed in place: a new one gets a new name (the
+   * number at the end). A result id is a piece and its rarity (1 普通 to 4 傳說): '<slot>.<rarity>'
+   * is the place's own piece for that slot (a weapon is the job's own), '<base>.<rarity>' a
+   * monster's signature piece; 'none' is an empty sack. label is the same language-neutral key;
+   * w is the public weight.
+   */
+  function lootRows(rows) {
+    return Object.freeze(rows.map(function (r) {
+      return Object.freeze({ id: r[0], label: r[0], category: 'loot', w: r[1] });
+    }));
+  }
+  const BEACH_ELITE = [
+    ['hand.1', 16], ['body.1', 16], ['head.1', 16],
+    ['hand.2', 8], ['body.2', 8], ['head.2', 8],
+    ['hand.3', 2], ['body.3', 2], ['head.3', 2],
+    ['serpent.crest.3', 3], ['serpent.crest.4', 1],
+  ];
+  const LOOT_TABLES = Object.freeze({
+    // A Sea Serpent's sack: empty a bit more often than not; its fin crest now and then.
+    'beach.elite.1': lootRows([['none', 118]].concat(BEACH_ELITE)),
+    // The same without the empty sack: a character's first Sea Serpent, and after two empty
+    // sacks in a row (the count is kept in the save, items.js).
+    'beach.elite.sure.1': lootRows(BEACH_ELITE),
+    // The Island Fish's sack: always a piece; its seaweed cape and sapling hat now and then.
+    'beach.boss.1': lootRows([
+      ['hand.1', 20], ['body.1', 20], ['head.1', 20],
+      ['hand.2', 25], ['body.2', 25], ['head.2', 25],
+      ['hand.3', 15], ['body.3', 15], ['head.3', 15],
+      ['hand.4', 2], ['body.4', 2], ['head.4', 2],
+      ['islandfish.cape.3', 6], ['islandfish.cape.4', 1],
+      ['islandfish.hat.3', 6], ['islandfish.hat.4', 1],
+    ]),
+  });
+
+  // Reason codes for a failed check. 'hero', 'pool' and 'chosen' come from GameCore.verifyRun,
+  // 'draw-total' from the draw count; i18n.js has a sentence for every one.
   const ERROR_CODES = Object.freeze([
     'seed-format', 'player-seed', 'commitment', 'log-format', 'entry-format', 'category',
     'weight', 'duplicate', 'chest-table', 'draw-number', 'count', 'pick',
-    'draw-total', 'hero', 'pool', 'chosen',
+    'draw-total', 'hero', 'pool', 'chosen', 'loot-table',
   ]);
 
   // ---------------------------------------------------------------- verify
@@ -280,7 +317,8 @@
    *   3. every logged weight equals the public weight for its category
    * It also checks that draw numbers run 0, 1, 2, ... with no gaps or reuse, that no
    * level-up pool is empty, that every crate used the public prize table exactly
-   * (ids, labels and categories, in order) and, when opts.draws is given, that the log
+   * (ids, labels and categories, in order), that every sack (kind 'loot') used the
+   * LOOT_TABLES table it names, exactly, and, when opts.draws is given, that the log
    * holds exactly that many draws. The weights are always PUBLIC_WEIGHTS, never ones
    * passed in. It cannot tell whether a level-up pool was the right one for the player's
    * build: GameCore.verifyRun replays the build for that.
@@ -315,16 +353,26 @@
     let nextN = 0;
     for (let i = 0; i < log.length; i++) {
       const e = log[i];
-      if (!e || (e.kind !== 'levelup' && e.kind !== 'chest') || !Array.isArray(e.pool) ||
+      if (!e || (e.kind !== 'levelup' && e.kind !== 'chest' && e.kind !== 'loot') || !Array.isArray(e.pool) ||
           !Array.isArray(e.pickedIds) || !Array.isArray(e.drawNumbers) || !Number.isSafeInteger(e.n)) {
         return fail('entry-format', { entry: i });
       }
       // An empty level-up pool would log a "draw" that draws nothing.
       if (e.kind === 'levelup' && e.pool.length === 0) return fail('entry-format', { entry: i });
 
-      // 3. Weights must match the public table, and ids must be unique.
+      // 3. Weights must match the public table, and ids must be unique. A sack names its table,
+      // and its pool must be that table exactly (ids, labels, categories, weights, in order).
       const seen = new Set();
-      for (let j = 0; j < e.pool.length; j++) {
+      if (e.kind === 'loot') {
+        const table = typeof e.table === 'string' && Object.prototype.hasOwnProperty.call(LOOT_TABLES, e.table)
+          ? LOOT_TABLES[e.table] : null;
+        const same = !!table && e.pool.length === table.length && table.every(function (c, j) {
+          const it = e.pool[j];
+          return !!it && it.id === c.id && it.label === c.label && it.category === c.category && it.w === c.w;
+        });
+        if (!same) return fail('loot-table', { entry: i, table: String(e.table) });
+      }
+      for (let j = 0; e.kind !== 'loot' && j < e.pool.length; j++) {
         const it = e.pool[j];
         if (!it || typeof it.id !== 'string') return fail('entry-format', { entry: i });
         const okCategory = e.kind === 'chest' ? !LEVELUP_CATEGORIES.includes(it.category) : LEVELUP_CATEGORIES.includes(it.category);
@@ -348,7 +396,7 @@
 
       // Draw numbers must continue the sequence: no skipping, no reuse.
       if (e.n !== nextN) return fail('draw-number', { entry: i, expected: nextN, actual: e.n });
-      const expectedCount = e.kind === 'chest' ? 1 : Math.min(LEVELUP_PICKS, e.pool.length);
+      const expectedCount = e.kind === 'levelup' ? Math.min(LEVELUP_PICKS, e.pool.length) : 1;
       if (e.pickedIds.length !== expectedCount || e.drawNumbers.length !== expectedCount) {
         return fail('count', { entry: i, expected: expectedCount, actual: e.pickedIds.length });
       }
@@ -425,6 +473,7 @@
     LEVELUP_CATEGORIES: LEVELUP_CATEGORIES,
     LEVELUP_PICKS: LEVELUP_PICKS,
     CHEST_TABLE: CHEST_TABLE,
+    LOOT_TABLES: LOOT_TABLES,
     ERROR_CODES: ERROR_CODES,
     SEED_BYTES: SEED_BYTES,
     TWO_POW_48: TWO_POW_48,

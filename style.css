@@ -234,6 +234,41 @@ table.odds tr.picked td { color: var(--gold); }
 .end-nums { display: flex; justify-content: center; gap: 12px; margin: 0 0 14px; }
 .end-num { flex: 1 1 0; padding: 10px 8px; border-radius: 14px; background: var(--panel2); border: 1px solid var(--line); font-size: 34px; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .end-go { justify-content: center; }
+
+/* The loot window (items.md): one card per piece. Rarity is the frame's shape, a mark and a word
+   at once (never colour alone): 普通 a plain rounded frame | 精良 cut corners | 稀有 cut corners and ◆
+   | 傳說 cut corners, ★ and a second line inside, with a glow. A card turns over in 0.3 s, one by one. */
+.loot-panel { max-width: 760px; text-align: center; }
+.loot-panel .actions { justify-content: center; margin-bottom: 0; }
+.loot-cards { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; margin: 4px 0 8px; }
+.loot-card { --rc: #9a958a; --cut: 14px; position: relative; width: 150px; height: 256px; perspective: 600px; }
+.loot-card.r2 { --rc: #5b9ae6; }
+.loot-card.r3 { --rc: #a678e8; }
+.loot-card.r4 { --rc: #f0b347; filter: drop-shadow(0 0 10px rgba(240,179,71,.45)); }
+.loot-back, .loot-front { position: absolute; inset: 0; backface-visibility: hidden; }
+.loot-back { display: none; align-items: center; justify-content: center; border-radius: 14px; background: var(--panel2); border: 2px dashed var(--line); }
+.loot-front { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 10px 8px 10px; background: var(--rc); border-radius: 12px; }
+.loot-front::before { content: ""; position: absolute; inset: 3px; z-index: 0; background: var(--panel2); border-radius: 10px; }
+.loot-front > * { position: relative; z-index: 1; }
+.loot-card:not(.r1) .loot-front { border-radius: 0; clip-path: polygon(var(--cut) 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, var(--cut) 100%, 0 calc(100% - var(--cut)), 0 var(--cut)); }
+.loot-card:not(.r1) .loot-front::before { border-radius: 0; clip-path: polygon(calc(var(--cut) - 1px) 0, calc(100% - var(--cut) + 1px) 0, 100% calc(var(--cut) - 1px), 100% calc(100% - var(--cut) + 1px), calc(100% - var(--cut) + 1px) 100%, calc(var(--cut) - 1px) 100%, 0 calc(100% - var(--cut) + 1px), 0 calc(var(--cut) - 1px)); }
+.loot-card.r4 .loot-front::before { inset: 4px; box-shadow: inset 0 0 0 2px var(--panel2), inset 0 0 0 4px var(--rc); }
+.loot-mark { height: 16px; font-size: 15px; line-height: 16px; color: var(--rc); }
+.loot-rare { padding: 1px 10px; border-radius: 999px; background: var(--rc); color: #10131f; font-size: 13px; font-weight: 800; letter-spacing: .06em; }
+.loot-fig { display: block; width: 104px; height: 108px; }
+.loot-name { font-size: 15px; font-weight: 800; line-height: 1.25; min-height: 1.25em; }
+.loot-stat { display: inline-flex; align-items: center; gap: 3px; font-size: 15px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.loot-stat .pic { vertical-align: middle; }
+.loot-up { color: var(--pass); }
+.loot-down { color: var(--muted); }
+.loot-wear { margin-top: auto; min-width: 96px; padding: 6px 12px; font-weight: 700; }
+.loot-wear:not(.on) { background: #2f56c8; border-color: #4a73e6; }
+.loot-wear.on { background: transparent; border-style: dashed; color: var(--muted); opacity: 1; cursor: default; }
+.loot-cards.turning .loot-back { display: flex; animation: lootHide .15s ease-in calc(var(--i) * .35s + .25s) forwards; }
+.loot-cards.turning .loot-front { transform: rotateY(90deg); animation: lootShow .15s ease-out calc(var(--i) * .35s + .4s) forwards; }
+@keyframes lootHide { to { transform: rotateY(90deg); visibility: hidden; } }
+@keyframes lootShow { to { transform: rotateY(0deg); } }
+@media (max-width: 600px) { .loot-card { width: 136px; height: 240px; } .loot-fig { width: 92px; height: 96px; } }
 .seeds { margin: 0; }
 .seeds dt { font-size: 13px; color: var(--muted); }
 .seeds dd { margin: 0; }

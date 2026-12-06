@@ -3,9 +3,11 @@
  * game.js reads and writes the text kept under KEY.
  *
  * Fields: v, mode, buzz, tickets, weapons, chars, charSeq, pets, cards, cardPity, jars, receipts,
- * rare, runs, stats. This build uses chars (the characters on the desk, at most MAX_CHARS, each
- * with its job, name, look, experience and skill tree), runs, and stats (the record, 戰績); every
- * other field keeps its default until something needs it. A save from a newer version is refused,
+ * rare, items, found, runs, stats. This build uses chars (the characters on the desk, at most
+ * MAX_CHARS, each with its job, name, look, experience, skill tree, the gear it has on and its
+ * sack count), items (every piece of gear, worn or not: items.js), found (which rarities of each
+ * piece were ever got, for the collection book later), runs, and stats (the record, 戰績); every other
+ * field keeps its default until something needs it. A save from a newer version is refused,
  * never overwritten.
  *
  * The save file (⚙️ 存檔 downloads it, 讀檔 loads it back) holds one line:
@@ -25,7 +27,7 @@
   'use strict';
 
   const KEY = 'trending-defense.save.v1'; // the first name stays, so saves made before 12/6 still load
-  const VERSION = 4;
+  const VERSION = 5;
   // Before version 4 changes a save, game.js keeps its whole text here (version 4 takes off the
   // characters version 3 made by itself).
   const BEFORE_V4_KEY = KEY + '.before-v4';
@@ -153,8 +155,18 @@
     return out;
   }
 
+  /**
+   * Version 4 to 5 (12/6): gear. There are no pieces yet; normalize gives every character nothing
+   * on and no sack yet (so its first Sea Serpent's sack holds a piece).
+   */
+  function v4to5(s) {
+    const out = clone(s);
+    out.v = 5;
+    return out;
+  }
+
   // One step per old version: MIGRATIONS[n] turns a version n save into version n + 1.
-  const MIGRATIONS = Object.freeze({ 1: v1to2, 2: v2to3, 3: v3to4 });
+  const MIGRATIONS = Object.freeze({ 1: v1to2, 2: v2to3, 3: v3to4, 4: v4to5 });
 
   /** A look with only the names world-art.js knows. */
   function cleanLook(look) {
@@ -178,10 +190,25 @@
    * A character. name: what it is called (shown over its head, on its map and in the corner);
    * exp: experience (its level comes from it); runPts: points earned run by run, the way they came
    * before levels (used when Skills.LEVELS is off); skills: its tree; runs, fullAt, afterFull: runs
-   * played, the run its tree filled up, runs since.
+   * played, the run its tree filled up, runs since; gear: the pieces it has on (item ids or null);
+   * pity: its empty elite sacks in a row, per place (items.js).
    */
   function freshChar(id, job, look, name) {
-    return { id: id, job: job, name: cleanName(name), look: cleanLook(look), exp: 0, runPts: 0, skills: {}, runs: 0, fullAt: null, afterFull: 0 };
+    return {
+      id: id, job: job, name: cleanName(name), look: cleanLook(look), exp: 0, runPts: 0, skills: {}, runs: 0, fullAt: null, afterFull: 0,
+      gear: { hand: null, body: null, head: null }, pity: {},
+    };
+  }
+
+  const GEAR_SLOTS = Object.freeze(['hand', 'body', 'head']);
+  const ITEM_ID = /^[0-9a-f]{32}$/;
+
+  /** A piece as it is kept (items.js has the meaning), or null when its shape is wrong. */
+  function cleanItem(it) {
+    if (!isObj(it) || typeof it.id !== 'string' || !ITEM_ID.test(it.id) || typeof it.base !== 'string' || !it.base) return null;
+    if (!Number.isSafeInteger(it.rare) || it.rare < 1 || it.rare > 4 || !Number.isSafeInteger(it.lv) || it.lv < 1) return null;
+    const holes = Array.isArray(it.holes) ? it.holes.map(function (h) { return typeof h === 'string' ? h : null; }) : [];
+    return { id: it.id, v: Math.max(1, count(it.v)), base: it.base, lv: it.lv, rare: it.rare, plus: count(it.plus), holes: holes, src: isObj(it.src) ? clone(it.src) : {} };
   }
 
   // The record (戰績) shows runs, dawns, the longest run and the most defeated in one run; the rest
@@ -201,6 +228,8 @@
       reset: 0,        // 重置 presses applied with 確定
       restoreOk: 0,    // save files loaded
       restoreBad: 0,   // save files refused
+      gearGot: 0,      // pieces of gear received
+      gearWorn: 0,     // 穿上 presses that changed what a character has on
     };
   }
 
@@ -222,6 +251,8 @@
       },
       receipts: [],
       rare: [],
+      items: [],
+      found: {},
       runs: [],
       stats: freshStats(),
     };
@@ -266,13 +297,15 @@
     // Levels that are not valid any more (a hand-edited save, a later change to the grid) or that
     // its points no longer cover (levels switched off) are taken back; their points are free again.
     out.skills = Skills.fit(c.job, c.skills, points(out));
+    if (isObj(c.gear)) for (const s of GEAR_SLOTS) out.gear[s] = typeof c.gear[s] === 'string' ? c.gear[s] : null;
+    if (isObj(c.pity)) for (const k of Object.keys(c.pity).sort()) out.pity[k] = count(c.pity[k]);
     return out;
   }
 
   function normStats(src) {
     const out = freshStats();
     if (!isObj(src)) return out;
-    for (const k of ['runs', 'wins', 'quits', 'bestTime', 'mostKills', 'spGot', 'learn', 'auto', 'minus', 'reset', 'restoreOk', 'restoreBad']) out[k] = count(src[k]);
+    for (const k of ['runs', 'wins', 'quits', 'bestTime', 'mostKills', 'spGot', 'learn', 'auto', 'minus', 'reset', 'restoreOk', 'restoreBad', 'gearGot', 'gearWorn']) out[k] = count(src[k]);
     if (isObj(src.days)) {
       for (const d of Object.keys(src.days).sort()) if (DAY.test(d) && count(src.days[d]) > 0) out.days[d] = count(src.days[d]);
     }
@@ -316,6 +349,30 @@
     if (isObj(src.jars) && isObj(src.jars.out) && isObj(src.jars.run)) out.jars = clone(src.jars);
     if (Array.isArray(src.receipts)) out.receipts = clone(src.receipts);
     if (Array.isArray(src.rare)) out.rare = clone(src.rare);
+    if (Array.isArray(src.items)) {
+      const seen = new Set();
+      for (const it of src.items) {
+        const c = cleanItem(it);
+        if (c && !seen.has(c.id)) { seen.add(c.id); out.items.push(c); }
+      }
+    }
+    if (isObj(src.found)) {
+      for (const b of Object.keys(src.found).sort()) {
+        const f = src.found[b], r = isObj(f) ? f.r : null; // r: one bit per rarity got (items.js)
+        if (Number.isSafeInteger(r) && r >= 1 && r <= 15) out.found[b] = { r: r };
+      }
+    }
+    // A worn piece must be in the save, and on one character only (the first keeps it).
+    const ids = new Set(out.items.map(function (it) { return it.id; })), on = new Set();
+    for (const c of out.chars) {
+      if (!isObj(c.gear)) continue;
+      for (const s of GEAR_SLOTS) {
+        const id = c.gear[s];
+        if (id == null) continue;
+        if (!ids.has(id) || on.has(id)) c.gear[s] = null;
+        else on.add(id);
+      }
+    }
     if (Array.isArray(src.runs)) out.runs = clone(src.runs.filter(isObj).slice(-RUNS_KEPT));
     out.stats = normStats(src.stats);
     return out;

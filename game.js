@@ -14,6 +14,7 @@
   const I18N = window.I18N;
   const Skills = window.Skills;
   const Save = window.Save;
+  const Items = window.Items;
   // The skill tree's switch lives in skills.js. Off: no Skills button and runs ignore skills; the
   // characters, their levels and the save stay. The levels switch (Skills.LEVELS) is read by save.js.
   const SKILLS_ON = !!Skills.ON;
@@ -384,7 +385,7 @@
   const jobNow = Save.RENAMED[savedJob] || savedJob;           // a hero id from before 12/6
   let lastJob = isJob(jobNow) ? jobNow : Core.HEROES[0].id;   // the job picked last in the maker
   let curId = Number(storageGet(CHAR_KEY)) || 0;              // the character in the plaza (or played last)
-  let runChar = null;      // { id, look } of the character in the run, fixed when it starts
+  let runChar = null;      // { id, look, gear } of the character in the run, fixed when it starts
   let opening = null;      // { id, job, look, t0, at } while the opening plays
   let skipKey = '';        // the key that skipped the opening, until it is let go (no repeats into the plaza)
   let warmFor = 0;         // the character whose run pictures are drawn ahead
@@ -400,6 +401,10 @@
   let grown = null;         // { slot: level before } for the dots that just filled (looks only)
   let spGain = null;        // what the run that just ended added: { exp, lv0, lv1, sp, pts }
   let flyTimer = null;
+  let loot = null;          // the pieces the run that just ended brought: { items, shown }, or null
+  let lootTimer = null;
+  let lootFigs = [];        // the loot window's pictures of the character in each piece
+  let lootSounds = [];      // the card sounds still to come while the cards turn
 
   // UI-only effects. These use Math.random: looks only, never game results.
   let dmgNums = [], booms = [], slashes = [], trails = [], heals = [], puffs = [], frosts = [], pillars = [];
@@ -548,6 +553,7 @@
     clearTimeout(chestTimer);
     stopFly();
     growSeq++;
+    dropLoot();
     ['hud', 'levelOv', 'chestOv', 'pauseOv', 'endOv', 'bossBar', 'lobbyUi'].forEach(hide);
     closePanels();
     closeGear();
@@ -697,7 +703,7 @@
   function drawAvatar(a, tm) {
     if (a.moving && Math.abs(a.faceX) > 0.3) avatarFace = a.faceX > 0 ? 1 : -1;
     const c = curChar();
-    drawArt(a.heroId, a.x, a.y, 44, false, { anim: a.moving ? 'walk' : 'idle', t: tm, facing: avatarFace, me: true, look: c ? c.look : null });
+    drawArt(a.heroId, a.x, a.y, 44, false, { anim: a.moving ? 'walk' : 'idle', t: tm, facing: avatarFace, me: true, look: c ? c.look : null, gear: c ? Items.gearLooks(save, c) : null });
   }
 
   /** A rounded label in screen pixels, so it stays readable at any zoom. Returns its box. */
@@ -1084,6 +1090,9 @@
       const cv = f.cv, w = cv.clientWidth, h = cv.clientHeight;
       if (!w || !h) continue;
       const src = f.src(), look = src.look || {};
+      // a whole figure wears its gear: a saved character's own (its gear holds the pieces' ids), or
+      // the looks a picture was given (wear)
+      const gear = f.kind === 'head' ? null : src.id != null && save ? Items.gearLooks(save, src) : src.wear || null;
       let anim = 'idle', frame = 0;
       if (!reduceMotion && !f.still) {
         const A = World.frames(src.job, 'attack'), k = nowSec % 3.2;
@@ -1094,7 +1103,7 @@
           frame = Math.floor(nowSec * 5 + (f.phase || 0) * 8) % 8;
         }
       }
-      const sig = w + 'x' + h + '@' + dpr + src.job + lookKeyOf(look) + anim + frame;
+      const sig = w + 'x' + h + '@' + dpr + src.job + lookKeyOf(look) + (gear ? '|' + gear.hand + '|' + gear.body + '|' + gear.head : '') + anim + frame;
       if (sig === f.drawn) continue;
       f.drawn = sig;
       const pw = Math.round(w * dpr), ph = Math.round(h * dpr);
@@ -1109,7 +1118,7 @@
       // Figures are 100 units tall at size 100: the hair's top near -51 from the standing point,
       // the feet near +34. The bare head of every look fits x -27..25, y -51..0 (measured), so
       // each choice puts that box in the middle and the face stays in the same place.
-      const o = { look: look, anim: anim, frame: frame, res: dpr };
+      const o = { look: look, anim: anim, frame: frame, res: dpr, gear: gear };
       if (f.kind === 'head') {
         o.head = true;
         o.size = Math.min(w, h) * (f.zoom || 1.75);
@@ -1135,7 +1144,7 @@
       showDesk();
       return;
     }
-    runChar = { id: c.id, look: Object.assign({}, c.look) };
+    runChar = { id: c.id, look: Object.assign({}, c.look), gear: Items.gearLooks(save, c) };
     storageSet(CHAR_KEY, String(c.id));
     // Every draw of the run is sealed before it starts: the seal of a fresh secret code is fixed
     // here and kept with the run; the end screen opens it behind ⓘ.
@@ -1145,6 +1154,7 @@
       gameplaySeed: Fair.randomUint32(), viewW: VW, viewH: VH,
     };
     if (SKILLS_ON) opts.skills = Object.assign({}, c.skills); // fixed for the whole run, and written into its record
+    opts.gear = Items.gearTotals(save, c); // what it has on adds to the same sums, fixed for the run
     state = Core.createGame(opts);
     markSeen();
     paused = false;
@@ -1164,6 +1174,7 @@
     clearTimeout(chestTimer);
     stopFly();
     growSeq++;
+    dropLoot();
     ['lobbyUi', 'langBox', 'endOv', 'levelOv', 'chestOv', 'pauseOv', 'bossBar'].forEach(hide);
     closeGear();
     hideScreens();
@@ -1672,7 +1683,7 @@
     const blink = p.inv > 0 && Math.floor(nowSec * 14) % 2 === 0;
     ctx.globalAlpha = blink ? 0.35 : 1;
     const ps = jobPose(tm);
-    drawArt(state.hero.id, p.x, p.y, 44, false, { anim: ps.anim, at: ps.at, t: tm, facing: ps.facing, me: true, look: runChar ? runChar.look : null });
+    drawArt(state.hero.id, p.x, p.y, 44, false, { anim: ps.anim, at: ps.at, t: tm, facing: ps.facing, me: true, look: runChar ? runChar.look : null, gear: runChar ? runChar.gear : null });
     ctx.globalAlpha = 1;
   }
 
@@ -2127,6 +2138,10 @@
     };
     if (SKILLS_ON) proof.skills = Object.assign({}, st.skills);
     spGain = awardRun(st, outcome);
+    if (loot) { // the sacks were drawn after the run's last draw, with its seal
+      proof.log = proof.log.concat(JSON.parse(JSON.stringify(loot.log)));
+      proof.draws = loot.nextDraw;
+    }
     stopFly();
     gainLine();
     $('proofMsg').textContent = '';
@@ -2144,6 +2159,7 @@
       renderDrawList();
     }
     show('endOv');
+    if (loot && loot.items.length) lootTimer = setTimeout(openLoot, lootWait());
     if (ODDS_ON) runVerify(); // checked at once; the button runs the same check again
     if (spGain && spGain.sp > 0 && !Skills.LEVELS && !reduceMotion) flyTimer = setTimeout(flySp, 350);
   }
@@ -2639,17 +2655,132 @@
 
   // ------------------------------------------------------------ the end: what the run gave the character
 
-  /** Give the run's experience (and the points of the old rule) to its character and record the run, once per run. */
+  /**
+   * Give the run's experience (and the points of the old rule) to its character, open the sacks
+   * its elites and boss left (items.js: drawn with the run's seal, after its last draw; kept when
+   * it ended early too) and record the run, once per run. loot: what the sacks held, for the window.
+   */
   function awardRun(st, outcome) {
     loadSave();
+    loot = null;
     if (saveLocked || !runChar) return null;
     const got = Save.award(save, runChar.id, { kills: st.kills, endReason: st.endReason, endTime: st.endTime });
     Save.recordRun(save, {
       day: localDay(), char: runChar.id, hero: st.hero.id, skills: st.skills, luck: st.fair.playerSeed, seal: st.fair.commitment,
       end: outcome, time: Math.floor(st.endTime), kills: st.kills, lv: st.player.level, exp: got ? got.exp : 0, sp: got ? got.sp : 0,
     });
+    const c = Save.char(save, runChar.id);
+    if (c && st.sacks.length) {
+      const f = st.fair;
+      const opened = Items.openSacks({
+        serverSeed: f.serverSeed, playerSeed: f.playerSeed, commitment: f.commitment, startN: f.nextDraw, sacks: st.sacks,
+        stage: st.stage || 'beach', job: c.job, char: c.id, run: save.stats.runs, at: localDay(), pity: c.pity,
+      });
+      Items.receive(save, c.id, opened);
+      loot = { items: opened.items, log: opened.log, nextDraw: opened.nextDraw, shown: false };
+    }
     writeSave();
     return got;
+  }
+
+  // ------------------------------------------------------------ the loot window: a run's pieces
+
+  // What a piece adds, by its picture (the skill slots' own): attack, health, moving.
+  const STAT_PIC = { hand: 'slot.power', body: 'slot.hp', head: 'slot.move' };
+  const RARE_MARK = { 1: '', 2: '', 3: '◆', 4: '★' }; // with the frame's shape and the word, never colour alone
+
+  /** When the window opens: after the experience bar has filled (the eye goes there first). */
+  function lootWait() {
+    if (reduceMotion || !spGain || !Skills.LEVELS) return 600;
+    return GROW_WAIT + Math.min(2400, 1000 + 400 * Math.max(0, spGain.lv1 - spGain.lv0)) + 350;
+  }
+
+  /**
+   * The run's pieces, one card each: face down, then turning over one by one (0.3 s each; at once
+   * with reduced motion). A card: its rarity as the frame's shape and a word, the character in the
+   * piece, its name, what it adds (▲ more than what it has on now, ▼ less), and 穿上. 收下, Esc or
+   * Enter closes it; every piece stays in the bag either way. A press on 再出發 or 回城 before it
+   * opened opens it first, so no run's pieces go by unseen.
+   */
+  function openLoot() {
+    clearTimeout(lootTimer);
+    if (!loot || !loot.items.length || !visible('endOv')) return;
+    loot.shown = true;
+    renderLoot(!reduceMotion);
+    $('lootOv').firstElementChild.setAttribute('aria-label', t('loot.label')); // read aloud only: the cards say it
+    show('lootOv');
+    sfx('panel');
+    // a card sound as each one turns (its front shows from 0.4 s, one every 0.35 s: style.css)
+    if (!reduceMotion) lootSounds = loot.items.map((it, i) => setTimeout(() => sfx('pick'), 400 + 350 * i));
+    requestAnimationFrame(() => drawFigs(0, lootFigs));
+    $('btnLootOk').focus({ preventScroll: true }); // a phone with many cards scrolls: start at the first ones
+  }
+  function lootFirst() {
+    if (!loot || loot.shown || !loot.items.length) return false;
+    openLoot();
+    return true;
+  }
+  function closeLoot() {
+    hushLoot();
+    hide('lootOv');
+    $('btnAgain').focus();
+  }
+  function dropLoot() {
+    clearTimeout(lootTimer);
+    hushLoot();
+    hide('lootOv');
+    lootFigs = [];
+  }
+  function hushLoot() {
+    lootSounds.forEach(clearTimeout);
+    lootSounds = [];
+  }
+
+  function renderLoot(turning) {
+    const box = $('lootCards');
+    box.textContent = '';
+    box.classList.toggle('turning', !!turning);
+    lootFigs = [];
+    const c = runChar && Save.char(save, runChar.id);
+    const on = c ? Items.gearLooks(save, c) : {};
+    loot.items.forEach((it, i) => {
+      const b = Items.BASES[it.base], st = Items.statOf(it);
+      const card = el('div', 'loot-card r' + it.rare);
+      card.style.setProperty('--i', String(i));
+      const back = el('div', 'loot-back'); // face down: the monster whose sack it was
+      back.append(pic(it.src && PICS.has(it.src.from) ? it.src.from : 'crate', 'prize', ''));
+      const front = el('div', 'loot-front');
+      const mark = el('span', 'loot-mark', RARE_MARK[it.rare]);
+      mark.setAttribute('aria-hidden', 'true');
+      const cv = el('canvas', 'loot-fig');
+      const wearing = Object.assign({}, on, { [b.slot]: b.look });
+      lootFigs.push({ cv: cv, kind: 'body', still: true, drawn: '', src: () => ({ job: c ? c.job : state.hero.id, look: c ? c.look : runChar.look, wear: wearing }) });
+      const stat = el('span', 'loot-stat');
+      stat.append(pic(STAT_PIC[b.slot], 'gear'), ' +' + st.v + (b.slot === 'body' ? '' : '%'));
+      const cmp = c ? Items.compare(save, c, it) : 0;
+      if (cmp) stat.append(el('span', cmp > 0 ? 'loot-up' : 'loot-down', cmp > 0 ? ' ▲' : ' ▼'));
+      front.append(mark, el('span', 'loot-rare', t('rare.' + it.rare)), cv, el('span', 'loot-name', t('eq.' + it.base)), stat);
+      if (c) {
+        const isOn = c.gear[b.slot] === it.id;
+        const btn = el('button', 'loot-wear' + (isOn ? ' on' : ''), t(isOn ? 'loot.worn' : 'loot.wear'));
+        btn.type = 'button';
+        btn.disabled = isOn;
+        btn.addEventListener('click', () => wearPiece(it.id));
+        front.append(btn);
+      }
+      card.append(back, front);
+      box.append(card);
+    });
+  }
+
+  /** 穿上: the piece goes on (the one it replaces stays in the bag) and every card shows the character as it is now. */
+  function wearPiece(id) {
+    if (!runChar || !changeSave((s) => Items.wear(s, runChar.id, id))) return;
+    const focusAt = [...$('lootCards').querySelectorAll('button')].findIndex((b) => b === document.activeElement);
+    renderLoot(false);
+    requestAnimationFrame(() => drawFigs(0, lootFigs));
+    const btns = $('lootCards').querySelectorAll('button');
+    (btns[focusAt] || $('btnLootOk')).focus();
   }
 
   /**
@@ -2772,6 +2903,13 @@
     if (sound && e.code === 'KeyM' && !typing && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) {
       e.preventDefault();
       toggleMute(); // anywhere, panels and a paused run too
+      return;
+    }
+    if (visible('lootOv')) {
+      if (e.code === 'Escape' || (e.key === 'Enter' && tag !== 'BUTTON')) {
+        e.preventDefault();
+        closeLoot();
+      }
       return;
     }
     if (panelOpen()) {
@@ -2935,8 +3073,9 @@
     Core.surrender(state);
     syncPhase();
   });
-  $('btnAgain').addEventListener('click', startRun);
-  $('btnLobby').addEventListener('click', showLobby);
+  $('btnAgain').addEventListener('click', () => { if (!lootFirst()) startRun(); });
+  $('btnLobby').addEventListener('click', () => { if (!lootFirst()) showLobby(); });
+  $('btnLootOk').addEventListener('click', closeLoot);
   $('btnVerify').addEventListener('click', runVerify);
   // You in the corner open your skills (with the tree's switch off, it only shows you).
   if (SKILLS_ON) $('btnSkills').addEventListener('click', () => openPanel('skillsOv'));

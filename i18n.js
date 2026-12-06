@@ -152,6 +152,26 @@
     'end.lvUp': '升級！',
     'end.again': '▶ 再出發',
     'end.lobby': '🏠 回城',
+
+    // Gear (items.md): the window that opens a run's sacks, a piece's rarity on its frame, and the
+    // pieces (temporary names, cute and plain: the nearest place has the most everyday things).
+    'loot.label': '戰利品',
+    'loot.wear': '穿上',
+    'loot.worn': '✓ 穿著',
+    'loot.ok': '收下',
+    'rare.1': '普通',
+    'rare.2': '精良',
+    'rare.3': '稀有',
+    'rare.4': '傳說',
+    'eq.beach.sword': '海玻璃劍',
+    'eq.beach.bow': '漂流木弓',
+    'eq.beach.staff': '珊瑚杖',
+    'eq.beach.lamp': '貝殼燈',
+    'eq.beach.vest': '條紋背心',
+    'eq.beach.hat': '草帽',
+    'eq.serpent.crest': '鰭冠頭帶',
+    'eq.islandfish.cape': '海草披風',
+    'eq.islandfish.hat': '小樹帽',
     'share.copied': '◆ 已複製',
     'share.copyFail': '△ 請手動複製',
 
@@ -187,6 +207,7 @@
     'verify.err.hero': '紀錄裡的職業不對',
     'verify.err.pool': '第 {entry} 筆：升級時可以抽的選項跟當時該有的不同（多了、少了或順序被換過）',
     'verify.err.chosen': '第 {entry} 筆：選的卡不在抽出來的卡裡',
+    'verify.err.loot-table': '第 {entry} 筆：戰利品的表跟公開的不同',
 
     // Skill tree: names from jobs.md; {v} is the amount (+4%, -4%, +8).
     'skill.pioneer.whirl': '旋風斬',
@@ -386,6 +407,26 @@
     'end.lvUp': 'Level up!',
     'end.again': '▶ Play again',
     'end.lobby': '🏠 Back to town',
+
+    // Gear (items.md): the window that opens a run's sacks, a piece's rarity on its frame, and the
+    // pieces (temporary names, cute and plain: the nearest place has the most everyday things).
+    'loot.label': 'Loot',
+    'loot.wear': 'Wear',
+    'loot.worn': '✓ Worn',
+    'loot.ok': 'Take',
+    'rare.1': 'Common',
+    'rare.2': 'Fine',
+    'rare.3': 'Rare',
+    'rare.4': 'Legendary',
+    'eq.beach.sword': 'Sea Glass Sword',
+    'eq.beach.bow': 'Driftwood Bow',
+    'eq.beach.staff': 'Coral Staff',
+    'eq.beach.lamp': 'Shell Lamp',
+    'eq.beach.vest': 'Striped Vest',
+    'eq.beach.hat': 'Straw Hat',
+    'eq.serpent.crest': 'Fin Crest',
+    'eq.islandfish.cape': 'Seaweed Cape',
+    'eq.islandfish.hat': 'Sapling Hat',
     'share.copied': '◆ Copied',
     'share.copyFail': '△ Copy it by hand',
 
@@ -421,6 +462,7 @@
     'verify.err.hero': 'the job in the log is not valid',
     'verify.err.pool': 'record {entry}: what the level-up could draw differs from what this job had at that point (items added, removed or reordered)',
     'verify.err.chosen': 'record {entry}: the chosen card is not one of the cards drawn',
+    'verify.err.loot-table': 'record {entry}: the loot table differs from the public one',
 
     // Skill tree: names from jobs.md; {v} is the amount (+4%, -4%, +8).
     'skill.pioneer.whirl': 'Whirlwind',

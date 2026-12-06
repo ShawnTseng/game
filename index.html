@@ -6,7 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>地圖外（暫名）</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="style.css?v=8b83c03">
+<link rel="stylesheet" href="style.css?v=65abb06">
 </head>
 <body>
 <canvas id="game"></canvas>
@@ -210,6 +210,17 @@
   </div>
 </section>
 
+<!-- The loot window (items.md), over the end screen: the run's pieces from elites and the boss,
+     one card each, turning over one by one; 穿上 puts one on, 收下 closes it. -->
+<section id="lootOv" class="overlay hidden">
+  <div class="panel loot-panel" role="dialog" aria-modal="true">
+    <div id="lootCards" class="loot-cards"></div>
+    <div class="actions">
+      <button type="button" id="btnLootOk" class="primary big" data-i18n="loot.ok"></button>
+    </div>
+  </div>
+</section>
+
 <!-- Skill tree, opened from your picture in the corner or K in the plaza (only while its switch in
      skills.js is on). Every change is a plan until 確定; 取消 leaves the tree as it was. -->
 <section id="skillsOv" class="overlay hidden">
@@ -290,15 +301,16 @@
   </div>
 </section>
 
-<script src="fair.js?v=8b83c03"></script>
-<script src="i18n.js?v=8b83c03"></script>
-<script src="skills.js?v=8b83c03"></script>
-<script src="game-core.js?v=8b83c03"></script>
-<script src="lobby.js?v=8b83c03"></script>
-<script src="save.js?v=8b83c03"></script>
-<script src="world-art.js?v=8b83c03"></script>
-<script src="sound/sounds.js?v=8b83c03"></script>
-<script src="sound/engine.js?v=8b83c03"></script>
-<script src="game.js?v=8b83c03"></script>
+<script src="fair.js?v=65abb06"></script>
+<script src="i18n.js?v=65abb06"></script>
+<script src="skills.js?v=65abb06"></script>
+<script src="game-core.js?v=65abb06"></script>
+<script src="items.js?v=65abb06"></script>
+<script src="lobby.js?v=65abb06"></script>
+<script src="save.js?v=65abb06"></script>
+<script src="world-art.js?v=65abb06"></script>
+<script src="sound/sounds.js?v=65abb06"></script>
+<script src="sound/engine.js?v=65abb06"></script>
+<script src="game.js?v=65abb06"></script>
 </body>
 </html>
