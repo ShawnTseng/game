@@ -174,6 +174,12 @@
   const MV = Object.freeze({ chase: 0, wiggle: 1, rage: 2, hop: 3, zigzag: 4, coil: 5, root: 6, lunge: 7, roll: 8, still: 9 });
   const SPLIT_PUSH = 240;          // how hard the pieces bounce apart
 
+  // A big monster this far from you has been left behind: it catches up three times as fast, and a
+  // boss always faster than you (BOSS_CATCH times your speed); a boss that cannot walk grows again
+  // near you instead, so running away never loses it (stages.md).
+  const FAR = 950;
+  const BOSS_CATCH = 1.5;
+
   // The bosses. ink: a ring of ink drops; bombs: fruit thrown at you, each landing spot marked
   // first; minions: monsters it calls; dive: at these shares of its health it sinks (cannot be
   // hit), comes up under you (the spot marked warn seconds before) and throws a ring.
@@ -469,7 +475,7 @@
         nextDraw: 0,
         log: [],
       },
-      stats: { spawned: 0, levelUps: 0, chests: 0, elites: 0, hits: 0, damageTaken: 0, maxAlive: 0, healed: 0 },
+      stats: { spawned: 0, levelUps: 0, chests: 0, elites: 0, hits: 0, damageTaken: 0, maxAlive: 0, healed: 0, regrown: 0 },
       dealt: {}, // health each attack took off monsters this run, by what hit (DEALT_BY): the end's table
       events: [],
       endReason: null, // boss | hp | surrender
@@ -660,19 +666,19 @@
     pushEvent(st, { t: 'ring' });
   }
 
+  /** In view, 220 to 330 from you to one side along the screen's long side: where a boss grows. */
+  function nearSpot(st) {
+    const p = st.player, long = Math.max(st.view.w, st.view.h);
+    const dist = Math.max(220, Math.min(330, long * 0.36));
+    const side = st.rng() < 0.5 ? -1 : 1;
+    const off = (st.rng() - 0.5) * 0.3 * Math.min(st.view.w, st.view.h);
+    return st.view.w >= st.view.h ? { x: p.x + side * dist, y: p.y + off } : { x: p.x + off, y: p.y + side * dist };
+  }
+
   /** The place's boss at 4:30: off screen, or (bossNear) growing out of the ground in view. */
   function spawnBoss(st) {
-    const S = st.stageDef, B = BOSSES[S.boss], p = st.player;
-    let pos;
-    if (S.bossNear) {
-      const long = Math.max(st.view.w, st.view.h);
-      const dist = Math.max(220, Math.min(330, long * 0.36));
-      const side = st.rng() < 0.5 ? -1 : 1;
-      const off = (st.rng() - 0.5) * 0.3 * Math.min(st.view.w, st.view.h);
-      pos = st.view.w >= st.view.h ? { x: p.x + side * dist, y: p.y + off } : { x: p.x + off, y: p.y + side * dist };
-    } else {
-      pos = spawnPoint(st, 140);
-    }
+    const S = st.stageDef, B = BOSSES[S.boss];
+    const pos = S.bossNear ? nearSpot(st) : spawnPoint(st, 140);
     const b = spawnEnemy(st, S.boss, pos.x, pos.y, 1);
     b.cdShot = (B.ink || B.bombs).first;
     b.cdSpawn = B.minions.first;
@@ -710,6 +716,11 @@
 
   // ---------------------------------------------------------------- movement
 
+  /** How fast you walk now: your boots, tailwind and skills included. */
+  function playerSpeed(st) {
+    return PLAYER_SPEED * st.mods.speed * (1 + (PASSIVES.tailwind.pct / 100) * st.player.passives.tailwind);
+  }
+
   function movePlayer(st, input) {
     const p = st.player;
     let dx = (input && input.x) || 0, dy = (input && input.y) || 0;
@@ -720,7 +731,7 @@
     } else {
       p.moving = false;
     }
-    const sp = PLAYER_SPEED * st.mods.speed * (1 + (PASSIVES.tailwind.pct / 100) * p.passives.tailwind);
+    const sp = playerSpeed(st);
     p.x += dx * sp * DT;
     p.y += dy * sp * DT;
     if (p.inv > 0) p.inv = Math.max(0, p.inv - DT);
@@ -761,7 +772,7 @@
       const d = Math.sqrt(dx * dx + dy * dy) || 1;
       let ux = dx / d, uy = dy / d, sp = e.speed;
       if (e.slowT > 0) { e.slowT -= DT; sp *= 1 - e.slow; } // a boss is only slowed, never frozen
-      if (e.big && d > 950) sp *= 3; // big ones catch up when far away
+      if (e.big && d > FAR) sp = e.boss && sp > 0 ? Math.max(sp * 3, playerSpeed(st) * BOSS_CATCH) : sp * 3; // left behind: catch up
       else {
         switch (e.mv) {
           case MV.wiggle: { // swims from side to side on its way to you
@@ -1357,10 +1368,19 @@
     pushEvent(st, { t: 'surface', x: b.x, y: b.y });
   }
 
+  /** A boss that cannot walk, left far behind, grows out of the ground again near you. */
+  function growNear(st, b) {
+    const pos = nearSpot(st);
+    b.x = pos.x; b.y = pos.y; b.vx = 0; b.vy = 0;
+    st.stats.regrown++;
+    pushEvent(st, { t: 'boss' });
+  }
+
   function bossStep(st) {
     const b = st.boss;
     if (!b || b.dead) return;
     if (b.under) { diveStep(st, b); return; } // no ink and no calls while under
+    if (b.mv === MV.still && Math.hypot(st.player.x - b.x, st.player.y - b.y) > FAR) growNear(st, b);
     const B = BOSSES[b.type];
     b.cdShot -= DT;
     b.cdSpawn -= DT;
@@ -1830,6 +1850,8 @@
     DT: DT,
     TICKS_PER_SEC: TICKS_PER_SEC,
     BOSS_TIME: BOSS_TIME,
+    FAR: FAR,
+    BOSS_CATCH: BOSS_CATCH,
     GEM_CAP: GEM_CAP,
     ELITE_EVERY: ELITE_EVERY,
     MAX_LEVEL: MAX_LEVEL,

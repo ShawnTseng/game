@@ -1605,6 +1605,7 @@
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     if (World && !plain) World.night(ctx, VW, VH);
+    drawPointers(camX, camY, nowSec);
     if (bombT > 0) {
       ctx.fillStyle = 'rgba(255,255,255,' + ((bombT / 0.45) * 0.55).toFixed(3) + ')';
       ctx.fillRect(0, 0, VW, VH);
@@ -1615,6 +1616,79 @@
       ctx.strokeRect(7, 7, VW - 14, VH - 14);
     }
     if (stick) drawStick();
+  }
+
+  // ------------------------------------------------------------ pointers at the screen's edge
+  // The boss and the crates, when they are off the screen (or under the bars at its top, or the boss's
+  // bar at its bottom on a phone): a round badge with its picture at the edge, on the line from you to
+  // it, with a point toward it (orange for the boss, gold for a crate). No words, nothing moves, and it
+  // goes once the thing shows.
+  const POINT = { r: 22, tip: 12, edge: 10 };
+  const pointed = [];
+  let hudTop = 0, hudBottom = Infinity, hudAt = -1, hudBar = false;
+  /** Where the bars at the top end and where a bar at the bottom starts (CSS pixels): read twice a
+   *  second, and at once when the boss's bar comes or goes. */
+  function hudEdges(nowSec) {
+    const bar = visible('bossBar');
+    if (hudAt < 0 || nowSec - hudAt > 0.5 || nowSec < hudAt || bar !== hudBar) {
+      hudAt = nowSec;
+      hudBar = bar;
+      hudTop = 0;
+      hudBottom = Infinity;
+      for (const id of ['hpBar', 'slots', 'timer', 'kills', 'btnPause', 'bossBar']) {
+        const n = $(id);
+        if (!n || !n.getClientRects().length) continue;
+        const r = n.getBoundingClientRect();
+        if (r.top + r.bottom < VH) hudTop = Math.max(hudTop, r.bottom);
+        else hudBottom = Math.min(hudBottom, r.top);
+      }
+    }
+  }
+  function drawPointers(camX, camY, nowSec) {
+    const b = state.boss;
+    for (const c of state.chests) pointed.push(c);
+    if (b && !b.dead && !b.under) pointed.push(b); // last, so the boss's badge is on top
+    if (!pointed.length) return;
+    hudEdges(nowSec);
+    const top = hudTop, bot = Math.min(VH, hudBottom), m = POINT.r + POINT.tip + POINT.edge, cx = VW / 2, cy = VH / 2;
+    const L = m, R = VW - m, T = Math.min(cy, Math.max(m, top + m)), B = Math.max(cy, Math.min(VH - m, bot - m));
+    for (const it of pointed) {
+      const sx = it.x - camX, sy = it.y - camY, pad = it === b ? b.r * 0.5 : 0; // half a boss showing is enough
+      if (sx >= -pad && sx <= VW + pad && sy >= top - pad && sy <= bot + pad) continue;
+      const dx = sx - cx, dy = sy - cy;
+      const k = Math.min(dx > 0 ? (R - cx) / dx : dx < 0 ? (L - cx) / dx : Infinity, dy > 0 ? (B - cy) / dy : dy < 0 ? (T - cy) / dy : Infinity);
+      drawPointer(cx + dx * k, cy + dy * k, Math.atan2(dy, dx), it === b ? b.type : 'crate', it === b);
+    }
+    pointed.length = 0;
+  }
+  function drawPointer(x, y, a, code, boss) {
+    const r = POINT.r, c = Math.cos(a), s = Math.sin(a), w = r * 0.62;
+    ctx.beginPath();
+    ctx.moveTo(x + c * (r + POINT.tip), y + s * (r + POINT.tip));
+    ctx.lineTo(x + c * r * 0.5 - s * w, y + s * r * 0.5 + c * w);
+    ctx.lineTo(x + c * r * 0.5 + s * w, y + s * r * 0.5 - c * w);
+    ctx.closePath();
+    ctx.fillStyle = boss ? '#f08a2b' : '#ffd166';
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = 'rgba(42,26,16,0.85)';
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(247,238,219,0.94)';
+    ctx.fill();
+    ctx.lineWidth = boss ? 3 : 2;
+    ctx.strokeStyle = boss ? '#f08a2b' : 'rgba(42,26,16,0.85)';
+    ctx.stroke();
+    drawIcon(code, x, y, r * 1.5);
+  }
+  /** A thing's picture fitted into a px square round (x, y), for the pointers' badges. */
+  function drawIcon(code, x, y, px) {
+    const a = ART[code], art = a && a.stage && Stage ? Stage : a && a.world && World ? World : null;
+    const bx = art && art.box(code, 100);
+    if (!bx) { drawArt(code, x, y, px, false); return; }
+    const size = (px * 100) / Math.max(bx.x1 - bx.x0, bx.y1 - bx.y0), u = size / 100;
+    drawArt(code, x - ((bx.x0 + bx.x1) / 2) * u, y - ((bx.y0 + bx.y1) / 2) * u, px, false, { size: size, still: true });
   }
 
   function drawStick() {
