@@ -295,21 +295,26 @@
     return out;
   }
 
-  /** One sum per stat: a hero's skills and gear (both cleaned) added, never multiplied. */
-  function statTotals(hero, skills, gear) {
+  /**
+   * One sum per stat: a hero's skills, gear and the points put into its stats (all cleaned) added,
+   * never multiplied.
+   */
+  function statTotals(hero, skills, gear, put) {
     const tot = Object.assign({}, Object.keys(skills).length ? Skills.statTotals(hero.id, skills) : {});
     for (const k of Object.keys(gear)) tot[k] = (tot[k] || 0) + gear[k];
+    const pt = Skills.attrTotals(put);
+    for (const k of Object.keys(pt)) tot[k] = Math.round(((tot[k] || 0) + pt[k]) * 100) / 100;
     return tot;
   }
 
   /**
    * What a hero starts a run with, as the bag shows it (items.md: the numbers people see come from
    * the run's own sums, gear included): { dmg: its own attack +%, hp: max HP, speed: moving +% }.
-   * skills and gear as createGame takes them.
+   * skills, gear and attrs (the points put into stats) as createGame takes them.
    */
-  function heroNumbers(heroId, skills, gear) {
+  function heroNumbers(heroId, skills, gear, attrs) {
     const hero = HEROES.find(function (h) { return h.id === heroId; }) || HEROES[0];
-    const tot = statTotals(hero, Skills.ON && skills ? Skills.clean(hero.id, skills) : {}, cleanGear(gear));
+    const tot = statTotals(hero, Skills.ON && skills ? Skills.clean(hero.id, skills) : {}, cleanGear(gear), Skills.cleanAttrs(attrs));
     return { dmg: tot[hero.weapon + '.dmg'] || 0, hp: PLAYER_HP + (tot['player.hp'] || 0), speed: tot['player.speed'] || 0 };
   }
 
@@ -372,19 +377,22 @@
    *         commitment (hex shown before the run; optional), viewW, viewH,
    *         stage (a STAGES id; the beach when missing or unknown),
    *         skills ({ slot: level }, optional), gear ({ statId: total }, optional: items.js
-   *         gearTotals), god (test only), noSpawn (test only) }
+   *         gearTotals), attrs ({ str, agi, int, spi }: the points put into stats (素質), optional;
+   *         the start adds nothing), god (test only), noSpawn (test only) }
    * The run keeps the commitment that was shown before it started, so the end-of-run
    * check compares the revealed seed with that, not with a value recomputed later.
    * Skills are cleaned and turned into multipliers once, here; they stay the same for the
    * whole run and st.skills keeps them as part of the run's record. With Skills.ON false
-   * they are ignored. Gear adds to the same totals before they become multipliers (one sum
-   * per stat, never multiplied by each other); st.gear keeps what it added.
+   * they are ignored. Gear and the points put into stats add to the same totals before they
+   * become multipliers (one sum per stat, never multiplied by each other); st.gear keeps what
+   * gear added, st.attrs the character's stats (start and points) for the run's record.
    */
   function createGame(opts) {
     const hero = HEROES.find(function (h) { return h.id === opts.heroId; }) || HEROES[0];
     const skills = Skills.ON && opts.skills ? Skills.clean(hero.id, opts.skills) : {};
     const gear = cleanGear(opts.gear);
-    const tot = statTotals(hero, skills, gear);
+    const put = Skills.cleanAttrs(opts.attrs);
+    const tot = statTotals(hero, skills, gear, put);
     const mods = Object.keys(tot).length ? skillMods(tot) : NO_MODS;
     const own = Skills.activeSlot(hero.id), ownLv = own && skills[own] ? skills[own] : 0;
     const S = Fair.toBytes(opts.serverSeed);
@@ -410,6 +418,7 @@
       noSpawn: !!opts.noSpawn,
       skills: skills,
       gear: Object.freeze(gear),
+      attrs: Object.freeze(Skills.attrValues(hero.id, put)),
       mods: mods,
       act: ownLv ? { slot: own, lv: ownLv, t: Skills.val(own, 'cd', ownLv) } : null, // the job's own skill and its clock
       player: {

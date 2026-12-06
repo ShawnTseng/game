@@ -32,7 +32,7 @@ h1, h2, h3, h4 { margin: 0 0 10px; }
 .art-title { font-size: 40px; line-height: 1.1; text-align: center; }
 /* Small drawn pictures (world-art.js) sit on the middle of the text, as the emoji they replaced did. */
 img.pic { display: inline-block; vertical-align: middle; }
-.slot-icon > img.pic, .n-icon > img.pic, .sd-icon > img.pic { display: block; }
+.slot-icon > img.pic, .n-icon > img.pic, .a-icon > img.pic, .sd-icon > img.pic { display: block; }
 .card-icon > img.pic, .art-title > img.pic { display: block; margin: 0 auto; }
 .bar-text > img.pic { filter: drop-shadow(0 1px 2px #000); } /* like the bars' text: clear on any fill */
 .boss-bar .bar-text > img.pic { margin: -8px 0; } /* the boss is long and flat: wider than the bar is tall */
@@ -432,6 +432,7 @@ table.odds tr.picked td { color: var(--gold); }
 .skills-go { margin: 14px 0 0; }
 .skills-go .spacer { flex: 1; }
 .sp-count { font-size: 17px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.sp-counts { display: inline-flex; flex-wrap: wrap; gap: 4px 14px; }
 .menu { position: relative; }
 .menu > summary { list-style: none; cursor: pointer; display: inline-block; min-width: 44px; text-align: center; font-size: 20px; font-weight: 800; line-height: 1; padding: 8px 10px 12px; border-radius: 10px; background: var(--panel2); border: 1px solid var(--line); user-select: none; }
 .menu > summary::-webkit-details-marker { display: none; }
@@ -439,6 +440,19 @@ table.odds tr.picked td { color: var(--gold); }
 .menu-list { position: absolute; right: 0; top: calc(100% + 6px); z-index: 3; display: grid; gap: 6px; min-width: 200px; padding: 8px; background: var(--panel2); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 14px 34px rgba(0,0,0,.55); }
 .menu-list button { text-align: left; white-space: nowrap; background: var(--panel); }
 .locked-note { margin: 0 0 10px; padding: 8px 12px; border: 2px dotted var(--warn); border-radius: 10px; color: var(--warn); font-weight: 700; font-size: 14px; }
+/* The stats (素質): the job that leans on each, its name and number; ＋ while stat points wait. A point
+   the plan adds or takes back shows as +1 or −1 by the number until 確定. */
+.attr-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; }
+.attr { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 8px 10px; border-radius: 12px; border: 2px solid var(--line); background: var(--panel2); text-align: left; }
+.a-icon { flex: none; line-height: 1; }
+.a-name { min-width: 0; font-size: 14px; font-weight: 700; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.a-n { margin-left: auto; font-size: 17px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.a-plan { font-size: 12px; font-weight: 800; color: var(--gold); font-variant-numeric: tabular-nums; }
+.attr .n-mark { margin-left: 0; }
+.attr.can { border-color: var(--fail); }
+.attr.can .n-mark { color: var(--fail); }
+.attr.can:hover:not(:disabled) { border-color: var(--fail); background: rgba(255,169,77,.12); }
+.attr.sel { box-shadow: 0 0 0 3px rgba(255,255,255,.9); }
 .tier { border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px 12px; background: rgba(255,255,255,.02); }
 .tier-title { font-weight: 800; color: var(--muted); margin-bottom: 8px; font-variant-numeric: tabular-nums; }
 .tier-title.full { color: var(--pass); }
@@ -599,6 +613,8 @@ table.odds tr.picked td { color: var(--gold); }
   .skills-head h2 { font-size: 18px; }
   .sp-count { font-size: 15px; }
   .tree-grid { grid-template-columns: minmax(0, 1fr) 26px minmax(0, 1fr); }
+  .attr-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .attr { padding: 7px 8px; }
   .node { padding: 7px 8px; }
   .node.max { padding: 6px 7px; }
   .dots i { width: 9px; height: 9px; }

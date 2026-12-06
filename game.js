@@ -420,6 +420,7 @@
   let save = null;          // the save as last read from this browser
   let saveLocked = false;   // a newer version wrote it: show it, never write over it
   let selSlot = null;       // the slot in the tree's detail bar
+  let selAttr = null;       // the stat (素質) in the detail bar instead, when one is picked
   let grown = null;         // { slot: level before } for the dots that just filled (looks only)
   let spGain = null;        // what the run that just ended added: { exp, lv0, lv1, sp, pts }
   let flyTimer = null;
@@ -1287,7 +1288,10 @@
       heroId: c.job, serverSeed: S, playerSeed: randomSeedWord(), commitment: Fair.commit(S),
       gameplaySeed: Fair.randomUint32(), viewW: VW, viewH: VH, stage: Core.STAGES[stage] ? stage : 'beach',
     };
-    if (SKILLS_ON) opts.skills = Object.assign({}, c.skills); // fixed for the whole run, and written into its record
+    if (SKILLS_ON) {
+      opts.skills = Object.assign({}, c.skills); // fixed for the whole run, and written into its record
+      opts.attrs = Object.assign({}, c.attrs); // the points put into stats, the same way
+    }
     opts.gear = Items.gearTotals(save, c); // what it has on adds to the same sums, fixed for the run
     state = Core.createGame(opts);
     markSeen();
@@ -2603,23 +2607,23 @@
     return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
   }
 
-  /** Skill points waiting to be learned: the number on your picture in the corner. */
+  /** Skill and stat points waiting to be used: the number on your picture in the corner. */
   function pointsWaiting() {
     if (!SKILLS_ON || !save || saveLocked) return 0;
     const c = curChar();
     if (!c) return 0;
     const h = Save.treeView(c);
-    return Skills.canLearnAny(c.job, h) ? h.sp : 0;
+    return (Skills.canLearnAny(c.job, h) ? h.sp : 0) + h.ap;
   }
 
   // ------------------------------------------------------------ the skill tree panel
 
-  // Every change in the tree is a plan until 確定: a click on a slot only picks it; ＋, －, 推薦 and
-  // 重置 change the plan, and the points left follow it; 確定 writes the plan, 取消 leaves the tree as
-  // it was when it opened. Closed another way with a plan not applied, it asks first (closeByUser).
-  // The plan is written into the save as it is then (another tab may have changed it), fitted to
-  // the points the character has.
-  // { id, job, from: the tree when it opened, h: the plan { sp, skills }, n: presses { learn, auto, minus, reset } }
+  // Every change in the tree and the stats (素質, the row over the tree) is a plan until 確定: a
+  // click on a slot or a stat only picks it; ＋, －, 推薦 and 重置 change the plan, and the points
+  // left follow it; 確定 writes the plan, 取消 leaves them as they were when it opened. Closed another
+  // way with a plan not applied, it asks first (closeByUser). The plan is written into the save as
+  // it is then (another tab may have changed it), fitted to the points the character has.
+  // { id, job, from: as it opened, h: the plan { sp, skills, ap, put }, n: presses { learn, auto, minus, reset } }
   let plan = null;
 
   function openSkills() {
@@ -2627,20 +2631,19 @@
     const c = curChar();
     if (!c) return;
     const now = Save.treeView(c);
-    plan = {
-      id: c.id, job: c.job, from: { sp: now.sp, skills: Object.assign({}, now.skills) },
-      h: { sp: now.sp, skills: Object.assign({}, now.skills) }, n: { learn: 0, auto: 0, minus: 0, reset: 0 },
-    };
+    const copy = () => ({ sp: now.sp, skills: Object.assign({}, now.skills), ap: now.ap, put: Skills.cleanAttrs(now.put) });
+    plan = { id: c.id, job: c.job, from: copy(), h: copy(), n: { learn: 0, auto: 0, minus: 0, reset: 0 } };
     const nodes = Skills.tree(c.job);
-    const first = nodes.find((nd) => Skills.learnBlock(c.job, plan.h, nd.slot) === null) || nodes[0];
-    selSlot = first ? first.slot : null;
+    const first = nodes.find((nd) => Skills.learnBlock(c.job, plan.h, nd.slot) === null);
+    selSlot = (first || nodes[0] || {}).slot || null;
+    selAttr = !first && plan.h.ap > 0 ? Skills.attrOf(c.job) : null; // only stat points wait: its own stat first
     grown = null;
     renderSkills();
   }
 
-  /** The plan is not the tree it started from. */
+  /** The plan is not the tree and stats it started from. */
   function planDirty() {
-    return !!plan && !Skills.sameLevels(plan.h.skills, plan.from.skills);
+    return !!plan && (!Skills.sameLevels(plan.h.skills, plan.from.skills) || !Skills.sameLevels(plan.h.put, plan.from.put));
   }
 
   /** can: one more level now | max | lock: a slot it needs is not there yet | idle: not now. */
@@ -2660,11 +2663,12 @@
   function nodeEl(h, nd) {
     const id = plan.job, lv = h.skills[nd.slot] || 0, was = plan.from.skills[nd.slot] || 0;
     const st = nodeState(h, nd), name = t(Skills.nameKey(id, nd.slot));
-    const b = el('button', 'node ' + st + (nd.slot === selSlot ? ' sel' : ''));
+    const on = !selAttr && nd.slot === selSlot;
+    const b = el('button', 'node ' + st + (on ? ' sel' : ''));
     b.type = 'button';
     b.dataset.slot = nd.slot;
     b.setAttribute('aria-label', t('pips.aria', { name: name, lv: lv, max: nd.max }));
-    b.setAttribute('aria-pressed', nd.slot === selSlot ? 'true' : 'false');
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
     const top = el('span', 'n-top');
     top.append(richEl('span', 'n-icon', picMark(slotCode(id, nd.slot)), 'node'), el('span', 'n-name', name),
       el('span', 'n-mark', st === 'can' ? '＋' : st === 'max' ? '◆' : ''));
@@ -2693,6 +2697,33 @@
   /** A click on a slot only picks it for the bar under the tree: ＋ and － change it. */
   function pickSlot(slot) {
     selSlot = slot;
+    selAttr = null;
+    grown = null;
+    renderSkills();
+  }
+
+  /**
+   * A stat (素質): the picture of the job that leans on it, its name and its number (its job's
+   * start and the points put in), and the plan's change by it (+1, −1) until 確定; ＋ while stat
+   * points wait. A click picks it for the bar under the tree, like a slot.
+   */
+  function attrEl(h, id) {
+    const can = !saveLocked && h.ap >= 1, on = selAttr === id;
+    const b = el('button', 'attr' + (can ? ' can' : '') + (on ? ' sel' : ''));
+    b.type = 'button';
+    b.dataset.attr = id;
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    const mark = el('span', 'n-mark', can ? '＋' : '');
+    mark.setAttribute('aria-hidden', 'true');
+    const d = (h.put[id] || 0) - (plan.from.put[id] || 0); // the plan's change, until 確定
+    b.append(richEl('span', 'a-icon', picMark(Skills.ATTRS.job[id]), 'node'), el('span', 'a-name', t('attr.' + id)),
+      el('span', 'a-n', String(Skills.attrValues(plan.job, h.put)[id])), el('span', 'a-plan', d ? (d > 0 ? '+' : '−') + Math.abs(d) : ''), mark);
+    b.addEventListener('click', () => pickAttr(id));
+    return b;
+  }
+
+  function pickAttr(id) {
+    selAttr = id;
     grown = null;
     renderSkills();
   }
@@ -2702,8 +2733,14 @@
     const id = plan.job, h = plan.h, tier = Skills.TIERS[0];
     setRich($('skillsHero'), picMark(id) + ' ' + t('hero.' + id + '.name'), 'hero');
     $('skillsPoints').textContent = t('skills.points', { n: h.sp }); // the points the plan leaves
-    $('btnAuto').disabled = saveLocked || Skills.autoPreview(id, h) === 0;
-    $('btnReset').disabled = saveLocked || Skills.used(id, h.skills, tier.tier) === 0;
+    $('attrPoints').textContent = t('attr.points', { n: h.ap });
+    $('btnAuto').disabled = saveLocked || (Skills.autoPreview(id, h) === 0 && h.ap < 1);
+    $('btnReset').disabled = saveLocked || (Skills.used(id, h.skills, tier.tier) === 0 && Skills.attrSpent(h.put) === 0);
+    const row = $('attrRow');
+    const back = row.contains(document.activeElement) ? document.activeElement.dataset.attr : null; // keep the focus on it
+    row.textContent = '';
+    for (const a of Skills.ATTRS.ids) row.append(attrEl(h, a));
+    if (back) row.querySelector('[data-attr="' + back + '"]').focus();
     $('btnSkillsOk').disabled = saveLocked;
     $('skillsLocked').classList.toggle('hidden', !saveLocked);
     const used = Skills.used(id, h.skills, tier.tier), full = used >= tier.cap;
@@ -2736,9 +2773,26 @@
     grown = null;
   }
 
-  /** The bar under the tree: the picked slot's name, what it does now and after one more level, with － and ＋. */
+  /**
+   * The bar under the tree: the picked slot's name, what it does now and after one more level,
+   * with － and ＋; or the picked stat's: the attack of its job (pictures) and how much the points put
+   * in add to it, now and after one more.
+   */
   function renderDetail(h) {
     const id = plan.job;
+    if (selAttr) {
+      const job = Skills.ATTRS.job[selAttr], weapon = (Core.HEROES.find((x) => x.id === job) || Core.HEROES[0]).weapon;
+      const pct = (n) => '+' + Math.round(n * Skills.ATTRS.PCT * 100) / 100 + '%', put = h.put[selAttr] || 0;
+      setRich($('sdIcon'), picMark(job), 'detail');
+      $('sdName').textContent = t('attr.' + selAttr);
+      setRich($('sdFx'), picMark(weapon) + ' ' + picMark('stat.dmg') + ' ' +
+        (h.ap >= 1 ? t('skills.change', { a: pct(put), b: pct(put + 1) }) : pct(put)), 'detail');
+      $('btnMinus').disabled = saveLocked || put === 0; // never below its start
+      $('btnPlus').textContent = t('skills.plus');
+      $('btnPlus').disabled = saveLocked || h.ap < 1;
+      setRich($('sdBlock'), '', 'block');
+      return;
+    }
     const nd = Skills.node(id, selSlot) || Skills.tree(id)[0];
     if (!nd) return;
     selSlot = nd.slot;
@@ -2760,8 +2814,15 @@
       : '', 'block');
   }
 
-  /** ＋: one more level of the picked slot, in the plan. */
+  /** ＋: one more level of the picked slot, or one more point in the picked stat, in the plan. */
   function planPlus() {
+    if (plan && selAttr) {
+      if (!Skills.attrUp(plan.h, selAttr)) return;
+      plan.n.learn++;
+      sfx('learn');
+      renderSkills();
+      return;
+    }
     if (!plan || !selSlot) return;
     const before = plan.h.skills[selSlot] || 0;
     if (!Skills.learn(plan.job, plan.h, selSlot)) return;
@@ -2773,6 +2834,12 @@
 
   /** －: one level less, in the plan (a level from before comes back too). */
   function planMinus() {
+    if (plan && selAttr) {
+      if (!Skills.attrDown(plan.h, selAttr)) return;
+      plan.n.minus++;
+      renderSkills();
+      return;
+    }
     if (!plan || !selSlot) return;
     if (!Skills.unlearn(plan.job, plan.h, selSlot)) return;
     plan.n.minus++;
@@ -2780,11 +2847,11 @@
     renderSkills();
   }
 
-  /** 推薦: the recommended levels for the points left, in the plan. */
+  /** 推薦: the recommended levels for the points left, and every stat point left into the job's own stat, in the plan. */
   function planAuto() {
     if (!plan) return;
     const before = Object.assign({}, plan.h.skills);
-    if (Skills.autoAssign(plan.job, plan.h) === 0) return;
+    if (Skills.autoAssign(plan.job, plan.h) + Skills.attrAuto(plan.job, plan.h) === 0) return;
     plan.n.auto++;
     sfx('learn');
     grown = {};
@@ -2792,10 +2859,10 @@
     renderSkills();
   }
 
-  /** 重置: every level back, in the plan. */
+  /** 重置: every level and every stat point back, in the plan. */
   function planReset() {
     if (!plan) return;
-    if (Skills.resetAll(plan.job, plan.h) === 0) return;
+    if (Skills.resetAll(plan.job, plan.h) + Skills.attrReset(plan.h) === 0) return;
     plan.n.reset++;
     grown = null;
     renderSkills();
@@ -2809,6 +2876,7 @@
         const c = Save.char(sv, p.id);
         if (!c) return false;
         c.skills = Skills.fit(c.job, p.h.skills, Save.points(c));
+        c.attrs = Skills.fitAttrs(p.h.put, Save.attrPoints(c));
         sv.stats.learn += p.n.learn;
         sv.stats.auto += p.n.auto;
         sv.stats.minus += p.n.minus;
@@ -2960,7 +3028,7 @@
     if (saveLocked || !runChar) return null;
     const got = Save.award(save, runChar.id, { kills: st.kills, endReason: st.endReason, endTime: st.endTime });
     Save.recordRun(save, {
-      day: localDay(), char: runChar.id, hero: st.hero.id, stage: st.stage, skills: st.skills, luck: st.fair.playerSeed, seal: st.fair.commitment,
+      day: localDay(), char: runChar.id, hero: st.hero.id, stage: st.stage, skills: st.skills, attrs: st.attrs, luck: st.fair.playerSeed, seal: st.fair.commitment,
       end: outcome, time: Math.floor(st.endTime), kills: st.kills, lv: st.player.level, exp: got ? got.exp : 0, sp: got ? got.sp : 0,
     });
     const c = Save.char(save, runChar.id);
@@ -3096,7 +3164,7 @@
   }
   /** ⚔ ♥ 💨: what a run would start with, from the run's own sums (GameCore.heroNumbers), gear included. */
   function bagNumbers(c) {
-    const n = Core.heroNumbers(c.job, SKILLS_ON ? c.skills : null, Items.gearTotals(save, c));
+    const n = Core.heroNumbers(c.job, SKILLS_ON ? c.skills : null, Items.gearTotals(save, c), SKILLS_ON ? c.attrs : null);
     const pct = (v) => '+' + Math.round(v * 10) / 10 + '%';
     return [['slot.power', pct(n.dmg)], ['slot.hp', String(Math.round(n.hp))], ['slot.move', pct(n.speed)]];
   }

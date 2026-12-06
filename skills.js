@@ -11,6 +11,10 @@
  * level-up options, no crate. Points come from the character's level (growth.md: GROWTH and
  * the functions under "character levels"), or with LEVELS off from each run (POINTS).
  *
+ * Stats (素質, ATTRS and the functions under "stats"): four, one per job. A character starts with
+ * its job's threshold in its job's stat, each level gives a stat point to put in any of the four,
+ * and each point put into a stat adds to the attack of that stat's job, in one sum with skills and gear.
+ *
  * Browser: plain <script> before game-core.js; sets globalThis.Skills.  Node: require or import it.
  */
 (function (root, factory) {
@@ -33,10 +37,10 @@
 
   // Character levels (growth.md, checked by growth-sim.mjs): a monster defeated +1 experience,
   // the Island Fish +1,000 more; a run back to port early keeps what it defeated. From level L to
-  // L + 1 takes base + step x L. Skill points = level x perLevel. Up to cap; experience keeps
-  // counting there, so a higher cap later levels up at once. attrPerLevel is the room kept for
-  // attribute points: 0 until they are designed, and only this number changes then.
-  const GROWTH = Object.freeze({ perKill: 1, boss: 1000, base: 1000, step: 150, cap: 30, perLevel: 1, attrPerLevel: 0 });
+  // L + 1 takes base + step x L. Skill points = level x perLevel, stat points = level x
+  // attrPerLevel (ATTRS below). Up to cap; experience keeps counting there, so a higher cap later
+  // levels up at once.
+  const GROWTH = Object.freeze({ perKill: 1, boss: 1000, base: 1000, step: 150, cap: 30, perLevel: 1, attrPerLevel: 1 });
 
   // Points for each run, when LEVELS is false: survive 2:00 +1, defeat the Island Fish +2 more.
   // A run that goes back to port early gives nothing.
@@ -110,6 +114,19 @@
     multi: Object.freeze({ show: ['1', '2', '3', '4', '5'], side: [1, 2, 3, 4, 5], pct: 25, spread: 0.21 }),
     freeze: Object.freeze({ show: ['9', '8.5', '8', '7.5', '7'], cd: [9, 8.5, 8, 7.5, 7], r: [140, 150, 160, 170, 180], dur: [1, 1.25, 1.5, 1.75, 2], pct: 10, bossSlow: 0.5 }),
     pillar: Object.freeze({ show: ['4', '3.6', '3.2', '2.8', '2.4'], cd: [4, 3.6, 3.2, 2.8, 2.4], pct: [100, 125, 150, 175, 200], r: 50, range: 420 }),
+  });
+
+  // Stats (素質, jobs.md "第 11 塊"): four, each the one a job leans on. Every job needs NEED of
+  // its own stat (its threshold), and a character starts with exactly that in its job's stat and
+  // 0 in the others. Each level gives stat points (GROWTH.attrPerLevel) to put where its player
+  // likes; each point put into a stat adds PCT % to the damage of that stat's job's attack (and so
+  // to the job's own skill, a percent of that attack), the same sum as the skills and gear. The
+  // start only meets the threshold: it adds nothing. Points come back for free, never below the start.
+  const ATTRS = Object.freeze({
+    ids: Object.freeze(['str', 'agi', 'int', 'spi']),
+    job: Object.freeze({ str: 'pioneer', agi: 'lookout', int: 'stargazer', spi: 'lamplighter' }),
+    NEED: 10,
+    PCT: 1,
   });
 
   const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
@@ -357,7 +374,7 @@
     return level * GROWTH.perLevel;
   }
 
-  /** Attribute points a level gives (0 a level for now: the room is kept, nothing uses it yet). */
+  /** Stat points a level gives, all told. */
   function attrPoints(level) {
     return level * GROWTH.attrPerLevel;
   }
@@ -428,6 +445,107 @@
     return out;
   }
 
+  // ---------------------------------------------------------------- stats (素質)
+
+  /** The stat a job leans on, or null. */
+  function attrOf(job) {
+    return ATTRS.ids.find(function (id) { return ATTRS.job[id] === job; }) || null;
+  }
+
+  /** What a character of this job starts with: NEED in its own stat, 0 in the others. */
+  function attrStart(job) {
+    const out = {};
+    for (const id of ATTRS.ids) out[id] = ATTRS.job[id] === job ? ATTRS.NEED : 0;
+    return out;
+  }
+
+  /** Points put into stats as they are kept: known stats only, whole points above 0, in table order. */
+  function cleanAttrs(put) {
+    const out = {};
+    const src = put && typeof put === 'object' ? put : {};
+    for (const id of ATTRS.ids) {
+      const n = has(src, id) ? Number(src[id]) : 0;
+      if (Number.isInteger(n) && n > 0) out[id] = n;
+    }
+    return out;
+  }
+
+  /** Points put into stats, all told. */
+  function attrSpent(put) {
+    const p = cleanAttrs(put);
+    let n = 0;
+    for (const id of ATTRS.ids) n += p[id] || 0;
+    return n;
+  }
+
+  /** A copy of put that costs at most `points`: points come back from the last stat in table order first. */
+  function fitAttrs(put, points) {
+    const out = cleanAttrs(put);
+    let over = attrSpent(out) - Math.max(0, Math.floor(Number(points) || 0));
+    for (let i = ATTRS.ids.length - 1; i >= 0 && over > 0; i--) {
+      const id = ATTRS.ids[i], take = Math.min(over, out[id] || 0);
+      if (!take) continue;
+      if (out[id] === take) delete out[id];
+      else out[id] -= take;
+      over -= take;
+    }
+    return out;
+  }
+
+  /** A character's stats: its job's start plus the points put in. */
+  function attrValues(job, put) {
+    const out = attrStart(job), p = cleanAttrs(put);
+    for (const id of ATTRS.ids) out[id] += p[id] || 0;
+    return out;
+  }
+
+  // s below is a character's stats as save.js hands them out: { ap: points not put in yet, put: points put in }.
+
+  /** One more point into a stat (changes s). Returns true when it did. */
+  function attrUp(s, id) {
+    if (ATTRS.ids.indexOf(id) === -1 || !(s.ap >= 1)) return false;
+    s.put[id] = (s.put[id] || 0) + 1;
+    s.ap -= 1;
+    return true;
+  }
+
+  /** One point back out of a stat, for free (changes s); never below the start. Returns true when it did. */
+  function attrDown(s, id) {
+    if (!(s.put[id] > 0)) return false;
+    if (s.put[id] === 1) delete s.put[id];
+    else s.put[id] -= 1;
+    s.ap += 1;
+    return true;
+  }
+
+  /** 推薦 for stats (changes s): every point left into the job's own stat. Returns the points put in. */
+  function attrAuto(job, s) {
+    const id = attrOf(job), n = Math.floor(s.ap);
+    if (!id || n <= 0) return 0;
+    s.put[id] = (s.put[id] || 0) + n;
+    s.ap -= n;
+    return n;
+  }
+
+  /** Every point back out (changes s). Returns the points given back. */
+  function attrReset(s) {
+    const back = attrSpent(s.put);
+    s.put = {};
+    s.ap += back;
+    return back;
+  }
+
+  /** What the points put in add, per stat id of game-core.js ('slash.dmg': % and so on). */
+  function attrTotals(put) {
+    const p = cleanAttrs(put), out = {};
+    for (const id of ATTRS.ids) {
+      if (!p[id]) continue;
+      const k = JOBS[ATTRS.job[id]].power.stat;
+      out[k] = Math.round(((out[k] || 0) + p[id] * ATTRS.PCT) * 100) / 100;
+    }
+    return out;
+  }
+
   /**
    * Where each slot sits on screen: col is its depth inside its tier (0 when it needs nothing
    * from the same tier), row follows the table with children right after their parent.
@@ -466,6 +584,7 @@
     SHARED: SHARED,
     JOBS: JOBS,
     ACTIVE: ACTIVE,
+    ATTRS: ATTRS,
     tree: tree,
     activeSlot: activeSlot,
     val: val,
@@ -502,6 +621,17 @@
     amount: amount,
     amountText: amountText,
     statTotals: statTotals,
+    attrOf: attrOf,
+    attrStart: attrStart,
+    cleanAttrs: cleanAttrs,
+    attrSpent: attrSpent,
+    fitAttrs: fitAttrs,
+    attrValues: attrValues,
+    attrUp: attrUp,
+    attrDown: attrDown,
+    attrAuto: attrAuto,
+    attrReset: attrReset,
+    attrTotals: attrTotals,
     layout: layout,
   };
 });

@@ -4,7 +4,7 @@
  *
  * Fields: v, mode, buzz, tickets, weapons, chars, charSeq, pets, cards, cardPity, jars, receipts,
  * rare, items, found, runs, stats. This build uses chars (the characters on the desk, at most
- * MAX_CHARS, each with its job, name, look, experience, skill tree, the gear it has on, its
+ * MAX_CHARS, each with its job, name, look, experience, skill tree, stats, the gear it has on, its
  * sack count and the places it made it to dawn in), items (every piece of gear, worn or not: items.js), found (which rarities of each
  * piece were ever got, for the collection book later), runs, and stats (the record, 戰績); every other
  * field keeps its default until something needs it. A save from a newer version is refused,
@@ -27,7 +27,7 @@
   'use strict';
 
   const KEY = 'trending-defense.save.v1'; // the first name stays, so saves made before 12/6 still load
-  const VERSION = 6;
+  const VERSION = 7;
   // Before version 4 changes a save, game.js keeps its whole text here (version 4 takes off the
   // characters version 3 made by itself).
   const BEFORE_V4_KEY = KEY + '.before-v4';
@@ -182,8 +182,23 @@
     return out; // the runs stay as they were: one without a place was on Bone Beach (lastStage)
   }
 
+  /**
+   * Version 6 to 7 (12/6, stats): each character gets its stats (素質). Its job's start (the
+   * threshold, skills.js ATTRS) comes from its job, so every character meets its own job's need
+   * at once; the stat points of its level wait to be put in, by its player (nothing is put in
+   * for them).
+   */
+  function v6to7(s) {
+    const out = clone(s);
+    out.v = 7;
+    for (const c of Array.isArray(out.chars) ? out.chars : []) {
+      if (isObj(c) && has(Skills.JOBS, c.job)) c.attrs = {}; // a job from later is kept untouched
+    }
+    return out;
+  }
+
   // One step per old version: MIGRATIONS[n] turns a version n save into version n + 1.
-  const MIGRATIONS = Object.freeze({ 1: v1to2, 2: v2to3, 3: v3to4, 4: v4to5, 5: v5to6 });
+  const MIGRATIONS = Object.freeze({ 1: v1to2, 2: v2to3, 3: v3to4, 4: v4to5, 5: v5to6, 6: v6to7 });
 
   /** A look with only the names world-art.js knows. */
   function cleanLook(look) {
@@ -206,14 +221,15 @@
   /**
    * A character. name: what it is called (shown over its head, on its map and in the corner);
    * exp: experience (its level comes from it); runPts: points earned run by run, the way they came
-   * before levels (used when Skills.LEVELS is off); skills: its tree; runs, fullAt, afterFull: runs
+   * before levels (used when Skills.LEVELS is off); skills: its tree; attrs: the points put into its
+   * stats (素質; its job's start comes from the job, skills.js ATTRS); runs, fullAt, afterFull: runs
    * played, the run its tree filled up, runs since; gear: the pieces it has on (item ids or null);
    * pity: its empty elite sacks in a row, per place (items.js); dawns: place id -> nights it made
    * it to dawn there (one is enough to light the place on the map and open the next, stages.md).
    */
   function freshChar(id, job, look, name) {
     return {
-      id: id, job: job, name: cleanName(name), look: cleanLook(look), exp: 0, runPts: 0, skills: {}, runs: 0, fullAt: null, afterFull: 0,
+      id: id, job: job, name: cleanName(name), look: cleanLook(look), exp: 0, runPts: 0, skills: {}, attrs: {}, runs: 0, fullAt: null, afterFull: 0,
       gear: { hand: null, body: null, head: null }, pity: {}, dawns: {},
     };
   }
@@ -306,12 +322,24 @@
     return Math.max(0, points(c) - Skills.spent(c.job, c.skills));
   }
 
+  /** Every stat point a character has, put in or not: its level's. */
+  function attrPoints(c) {
+    return Skills.attrPoints(level(c));
+  }
+
+  /** Stat points not put in yet. */
+  function attrSpare(c) {
+    return Math.max(0, attrPoints(c) - Skills.attrSpent(c.attrs));
+  }
+
   /**
-   * A character's tree the way skills.js works on it: { sp: points not learned, skills }. Learning
-   * changes the skills object (the character's own) and sp; nothing writes sp back, it is counted.
+   * A character's tree and stats the way skills.js works on them: { sp: points not learned, skills,
+   * ap: stat points not put in, put: the points put into stats }. Learning changes the skills object
+   * (the character's own) and sp, a stat point the put object and ap; nothing writes sp or ap back,
+   * they are counted.
    */
   function treeView(c) {
-    return { sp: spare(c), skills: c.skills };
+    return { sp: spare(c), skills: c.skills, ap: attrSpare(c), put: c.attrs };
   }
 
   function normChar(c, id) {
@@ -325,6 +353,7 @@
     // Levels that are not valid any more (a hand-edited save, a later change to the grid) or that
     // its points no longer cover (levels switched off) are taken back; their points are free again.
     out.skills = Skills.fit(c.job, c.skills, points(out));
+    out.attrs = Skills.fitAttrs(c.attrs, attrPoints(out)); // the same for stat points
     if (isObj(c.gear)) for (const s of GEAR_SLOTS) out.gear[s] = typeof c.gear[s] === 'string' ? c.gear[s] : null;
     if (isObj(c.pity)) for (const k of Object.keys(c.pity).sort()) out.pity[k] = count(c.pity[k]);
     return out;
@@ -603,13 +632,14 @@
 
   /**
    * A finished run (changes save). r: { day: 'YYYY-MM-DD', char (id), hero (its job), stage (the
-   * place; none: Bone Beach), skills, luck, seal, end: win | lose | surrender, time, kills, lv (the
-   * run's own level), exp, sp }. lot and order are filled by later steps. A win is a dawn there.
+   * place; none: Bone Beach), skills, attrs (its stats: its job's start and the points put in),
+   * luck, seal, end: win | lose | surrender, time, kills, lv (the run's own level), exp, sp }. lot
+   * and order are filled by later steps. A win is a dawn there.
    */
   function recordRun(save, r) {
     const st = save.stats, stage = PLACE_ID.test(r.stage || '') ? r.stage : 'beach';
     save.runs.push({
-      n: st.runs + 1, day: r.day, char: r.char == null ? null : r.char, hero: r.hero, stage: stage, skills: clone(r.skills || {}),
+      n: st.runs + 1, day: r.day, char: r.char == null ? null : r.char, hero: r.hero, stage: stage, skills: clone(r.skills || {}), attrs: clone(r.attrs || {}),
       luck: r.luck, seal: r.seal, lot: null, order: null, end: r.end, time: r.time, kills: r.kills, lv: r.lv,
       exp: count(r.exp), sp: count(r.sp),
     });
@@ -690,6 +720,8 @@
     level: level,
     points: points,
     spare: spare,
+    attrPoints: attrPoints,
+    attrSpare: attrSpare,
     treeView: treeView,
     award: award,
     recordRun: recordRun,
