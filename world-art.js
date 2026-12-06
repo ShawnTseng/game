@@ -2,7 +2,8 @@
  * world-art.js: the new world's pictures, all drawn by code (owner, 12/6: "可以，開始換").
  *
  *   jobs      pioneer lookout stargazer lamplighter: seen from above at a slant, so the face and
- *             the clothes show; storybook ink and watercolour; each holds its own weapon
+ *             the clothes show; picture-book people about 4 heads tall (12/6), men and women;
+ *             each holds its own weapon
  *   monsters  snakelet lacedragon flyfish crab, serpent (elite), islandfish (boss): the blank's
  *             prints of old-map sea monsters, so dark printer's ink with pale cut lines; the
  *             elite and the boss peel white where the blank touched them, and look out in orange
@@ -28,7 +29,7 @@
  *     facing 1 right (default) or -1 left
  *     anim   jobs: 'idle' 'walk' 'attack' 'hurt'; at = seconds since attack or hurt began
  *     flash  white hit flash          tier  light: 0 small, 1, 2 big
- *     look   jobs: { face, hair, hairColor, skin } (char.js names)
+ *     look   jobs: { sex, face, hair, hairColor, skin } (char.js names; sex m or f, else the job's own)
  *     gear   jobs: { hand, body, head }, the look of each piece it has on (items.js BASES), or null
  *     head   jobs: true = the head alone, bare (the character maker's look choices)
  *     elder  jobs: the job's old master instead (own hair, beard, a stoop; the pioneer's scratched shield)
@@ -368,25 +369,25 @@
 
   const JOBS = {
     pioneer: {
-      look: { face: 'round', hair: 'short', hairColor: 'chestnut', skin: 'tan' },
+      look: { sex: 'm', face: 'round', hair: 'short', hairColor: 'chestnut', skin: 'tan' },
       top: ['#7f9f57', '#56763a', '#b3cf86'], vest: LEATHER, neck: ['#d0663a', '#9c4424', '#f09a72'],
       legs: ['#a08a62', '#74613f', '#c9b58c'], boots: ['#6b4226', '#45291a', '#94603c'], rest: 28,
       hand: { x: 13.5, y: 11 },
     },
     lookout: {
-      look: { face: 'sharp', hair: 'ponytail', hairColor: 'sun', skin: 'fair' },
+      look: { sex: 'f', face: 'sharp', hair: 'ponytail', hairColor: 'sun', skin: 'fair' },
       top: WHITE, stripe: '#2f4f86', vest: ['#33507f', '#20365c', '#5f7fb3'], cap: ['#e0ad3e', '#a97b1d', '#f5d58a'],
       legs: ['#4c4f5c', '#32343f', '#727687'], boots: ['#5a3a24', '#3a2416', '#84593a'], rest: 25,
       hand: { x: 19, y: 9 }, front: true,
     },
     stargazer: {
-      look: { face: 'smile', hair: 'bob', hairColor: 'silver', skin: 'fair' },
+      look: { sex: 'f', face: 'smile', hair: 'bob', hairColor: 'silver', skin: 'fair' },
       top: ['#6e4a9a', '#4a2f6c', '#9c79c8'], trim: ['#e0b84e', '#a9832a', '#f7e08e'],
       legs: ['#4a3d5c', '#2f263c', '#6c5c82'], boots: ['#4a3426', '#2e2018', '#6e5040'], rest: 8,
       hand: { x: 16.5, y: 9 },
     },
     lamplighter: {
-      look: { face: 'round', hair: 'short', hairColor: 'mint', skin: 'deep' },
+      look: { sex: 'm', face: 'round', hair: 'ponytail', hairColor: 'mint', skin: 'deep' }, // curls on a man (the review page's priest)
       top: ['#40505f', '#283440', '#677b8e'], neck: ['#f0a33a', '#b8741a', '#ffd08a'], cap: ['#3b3b42', '#24242a', '#61616b'],
       legs: ['#4a4036', '#2f2821', '#6e6152'], boots: ['#3e2a1c', '#281a10', '#5e4230'], rest: 16,
       hand: { x: 13.5, y: 11 },
@@ -398,10 +399,10 @@
   const OLD_GREY = ['#cdc9c2', '#948e85', '#f1eee8'];
   const OLD_WHITE = ['#eef0f3', '#b3b9c6', '#ffffff'];
   const ELDERS = {
-    pioneer: { look: { face: 'round', hair: 'short', skin: 'tan' }, hair: OLD_GREY, beard: 'full', tache: true },
-    lookout: { look: { face: 'sharp', hair: 'ponytail', skin: 'tan' }, hair: OLD_WHITE, beard: 'short' },
-    stargazer: { look: { face: 'smile', hair: 'bun', skin: 'fair' }, hair: OLD_WHITE },
-    lamplighter: { look: { face: 'round', hair: 'short', skin: 'deep' }, hair: OLD_WHITE, tache: true },
+    pioneer: { look: { sex: 'm', face: 'round', hair: 'short', skin: 'tan' }, hair: OLD_GREY, beard: 'full', tache: true },
+    lookout: { look: { sex: 'm', face: 'sharp', hair: 'ponytail', skin: 'tan' }, hair: OLD_WHITE, beard: 'short' },
+    stargazer: { look: { sex: 'f', face: 'smile', hair: 'bun', skin: 'fair' }, hair: OLD_WHITE },
+    lamplighter: { look: { sex: 'm', face: 'round', hair: 'short', skin: 'deep' }, hair: OLD_WHITE, tache: true },
   };
 
   // Gear on a character (items.js BASES look). A weapon recolours the job's own weapon; clothes
@@ -928,6 +929,8 @@
     }
   }
 
+  // No longer drawn since 12/6 (the picture-book people below draw the jobs); its parts still draw
+  // the bag's pieces alone, so this section goes when those are redrawn in the new style.
   function paintJob(job) {
     return function (g, S, anim, f, o) {
       const J = JOBS[job], E = o.elder ? ELDERS[job] : null;
@@ -976,6 +979,647 @@
       return P.flash;
     };
   }
+
+  // ================================================================ people, picture book (12/6)
+
+  // Shawn 12/6 picked the picture-book style (art/style-samples, BookSample) and people about 4
+  // heads tall, men and women (art/review/2026-12-06-cast): they look like people who could go
+  // adventuring, and the face still reads at the game's size. A figure is built from a few body
+  // measures in its own units (feet at 0, 38 tall, facing right at three quarters) and set so its
+  // feet and height match the figures before (soles near +31 below the point it stands on). The
+  // poses are jobPose's, carried over to the longer arms and legs. The parts above still draw the
+  // bag's pieces alone.
+  const Book = (function () {
+    const LINE = '#4a2e1f', EINK = '#2a1a14';
+    const lerp = (a, b, t) => a + (b - a) * t;
+    // light, base, shade
+    const C = {
+      skin: ['#fff0dd', '#ffd8b4', '#f0a983'], skinM: ['#ffe6c8', '#eab88e', '#c98a60'], skinD: ['#e0a676', '#b5784c', '#8a5333'],
+      tunic: ['#8cc6ff', '#4b92e3', '#2f64b0'], leather: ['#e6ac70', '#b77641', '#88512a'], pants: ['#f3e7cb', '#d2bd93', '#a68e66'],
+      boot: ['#a87650', '#7a4d2e', '#55341d'], steel: ['#ffffff', '#dbe5f0', '#a3b3c5'], gold: ['#fff4ae', '#f7c843', '#c98f1d'],
+      shield: ['#ffbe8f', '#ea7448', '#b94c2b'], robe: ['#e2b2f0', '#a764c6', '#7a3f98'], wood: ['#dba56c', '#a96f3e', '#7b4b26'],
+      crystal: ['#f0fffe', '#8ae9e3', '#38b6c6'], glass: ['#fffbe0', '#ffe680', '#f5b942'], iron: ['#a3a8be', '#62677c', '#43475c'],
+      cape: ['#c4ec9f', '#6cbf5f', '#468f45'], legA: ['#8a6a55', '#5e4434', '#3f2c21'], stole: ['#ffe0a0', '#f3b04a', '#c9811f'],
+      cream: ['#fffcf3', '#f4e8cf', '#d8c5a2'], star: ['#fffbe6', '#fff2b0', '#e8c25a'],
+    };
+    const bk = (c) => [c[2], c[0], c[1]]; // this file's [base, shade, light] as the book's [light, base, shade]
+    const SKIN = { fair: C.skin, tan: C.skinM, deep: C.skinD };
+    const HAIR = {
+      chestnut: ['#d08a4c', '#9c5a2b', '#6d3818'], sun: ['#fff7c2', '#f8d460', '#d9a032'], mint: ['#93e8dc', '#39b9a9', '#1e7e75'],
+      berry: ['#f9a7bd', '#e05a80', '#a13455'], plum: ['#c6a6f5', '#8b5bd8', '#5b37a0'], silver: ['#ffffff', '#dde1ea', '#a8afc2'],
+    };
+    // the eyes take a colour that goes with the hair (no choice of their own)
+    const EYE = {
+      chestnut: ['#3a2416', '#8a5a2e'], sun: ['#1d5878', '#49b3d8'], mint: ['#2f4a2a', '#6aa45c'],
+      berry: ['#5a3418', '#b07a42'], plum: ['#3e2a6e', '#8a6ad0'], silver: ['#2a3a5a', '#6a88b8'],
+    };
+    const HAT = { straw: bk(STRAW), band: bk(SEA_BLUE), fin: bk(FIN), finBand: ['#7cc4cc', '#3f8f9a', '#28626b'], rock: bk(ROCK), moss: bk(HAT_MOSS), leaf: bk(LEAF) };
+
+    // ---------------------------------------------------------------- shapes and paint
+    const E = (cx, cy, rx, ry, r) => (g) => { const a = r || 0; g.moveTo(cx + rx * Math.cos(a), cy + rx * Math.sin(a)); g.ellipse(cx, cy, rx, ry, a, 0, TAU); };
+    const P = (pts) => (g) => { g.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length; i++) g.lineTo(pts[i][0], pts[i][1]); g.closePath(); };
+    const RR = (x, y, w, h, r) => (g) => {
+      g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
+    };
+    /** A smooth closed curve through the points. */
+    const SM = (pts) => (g) => {
+      const n = pts.length, k = 1 / 6;
+      g.moveTo(pts[0][0], pts[0][1]);
+      for (let i = 0; i < n; i++) {
+        const p0 = pts[(i - 1 + n) % n], p1 = pts[i], p2 = pts[(i + 1) % n], p3 = pts[(i + 2) % n];
+        g.bezierCurveTo(p1[0] + (p2[0] - p0[0]) * k, p1[1] + (p2[1] - p0[1]) * k, p2[0] - (p3[0] - p1[0]) * k, p2[1] - (p3[1] - p1[1]) * k, p2[0], p2[1]);
+      }
+      g.closePath();
+    };
+    /** A path: a start, then [cx, cy, x, y] curved steps or [x, y] straight ones. */
+    const Q = (start, steps) => (g) => {
+      g.moveTo(start[0], start[1]);
+      for (const s of steps) if (s.length === 4) g.quadraticCurveTo(s[0], s[1], s[2], s[3]); else g.lineTo(s[0], s[1]);
+      g.closePath();
+    };
+    /** A band along points, with its own half-width at each (a ponytail, a bow's limb). */
+    function band(pts, radii) {
+      const n = pts.length, L = [], Rt = [];
+      pts.forEach((p, i) => {
+        const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)], d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, r = radii[i];
+        L.push([p[0] - (b[1] - a[1]) / d * r, p[1] + (b[0] - a[0]) / d * r]); Rt.push([p[0] + (b[1] - a[1]) / d * r, p[1] - (b[0] - a[0]) / d * r]);
+      });
+      return SM(L.concat(Rt.reverse()));
+    }
+    const taper = (pts, r0, r1) => band(pts, pts.map((p, i) => r0 + (r1 - r0) * i / (pts.length - 1)));
+    const STAR = (x, y, r0, r1) => (g) => {
+      for (let i = 0; i < 10; i++) {
+        const a = -Math.PI / 2 + i * Math.PI / 5, rr = i & 1 ? r1 : r0;
+        if (i) g.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); else g.moveTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
+      }
+      g.closePath();
+    };
+    const rotP = (p, a) => [p[0] * Math.cos(a) - p[1] * Math.sin(a), p[0] * Math.sin(a) + p[1] * Math.cos(a)];
+
+    // lineK: outlines a little thinner on big pictures; ink: the opening's line drawing on this paper
+    let lineK = 1, ink = null;
+    /** One part: the line (its outer half shows), then the colour with a light edge up-left and a shade down-right. */
+    function part(g, shape, col, o) {
+      o = o || {};
+      const c = typeof col === 'string' ? C[col] : col;
+      const hl = o.hl == null ? 0.55 : o.hl, sh = o.sh == null ? 1.1 : o.sh, lw = (o.lw == null ? 0.55 : o.lw) * lineK;
+      g.lineJoin = 'round'; g.lineCap = 'round';
+      if (ink) { g.beginPath(); shape(g); g.fillStyle = ink; g.fill(); g.lineWidth = lw * 1.3; g.strokeStyle = LINE; g.stroke(); return; }
+      if (lw) { g.beginPath(); shape(g); g.lineWidth = lw * 2; g.strokeStyle = o.line || LINE; g.stroke(); }
+      g.save();
+      g.beginPath(); shape(g); g.clip();
+      g.fillStyle = c[2]; g.fillRect(-500, -500, 1000, 1000);
+      g.save();
+      g.beginPath(); g.translate(-sh, -sh); shape(g); g.translate(sh, sh); g.fillStyle = c[0]; g.fill(); g.clip();
+      g.beginPath(); g.translate(hl, hl); shape(g); g.translate(-hl, -hl); g.fillStyle = c[1]; g.fill();
+      g.restore();
+      if (o.inside) o.inside(g);
+      g.restore();
+    }
+    function line(g, pts, col, w, curve) {
+      g.beginPath(); g.moveTo(pts[0][0], pts[0][1]);
+      if (curve) g.quadraticCurveTo(pts[1][0], pts[1][1], pts[2][0], pts[2][1]);
+      else for (let i = 1; i < pts.length; i++) g.lineTo(pts[i][0], pts[i][1]);
+      g.strokeStyle = col; g.lineWidth = w; g.lineCap = 'round'; g.lineJoin = 'round'; g.stroke();
+    }
+    const stroke = (g, pts, col, w, curve) => line(g, pts, ink ? LINE : col, w * lineK, curve);
+    /** An arm or a leg: the line, the colour, a thin light edge. */
+    function limb(g, pts, col, w) {
+      const c = typeof col === 'string' ? C[col] : col;
+      line(g, pts, LINE, w + 1.1 * lineK);
+      line(g, pts, ink || c[1], w);
+      if (!ink) { g.save(); g.translate(-w * 0.18, -w * 0.18); line(g, pts, c[0], w * 0.3); g.restore(); }
+    }
+    function dot(g, x, y, r, col) { g.beginPath(); g.arc(x, y, r, 0, TAU); g.fillStyle = col; g.fill(); }
+    function oval(g, x, y, rx, ry, col) { g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, TAU); g.fillStyle = col; g.fill(); }
+    function glowAt(g, x, y, r, rgb, a) {
+      if (ink) return;
+      const gl = g.createRadialGradient(x, y, 0.4, x, y, r);
+      gl.addColorStop(0, 'rgba(' + rgb + ',' + a.toFixed(3) + ')'); gl.addColorStop(1, 'rgba(' + rgb + ',0)');
+      g.fillStyle = gl; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill();
+    }
+    function shadow(g, x, y, w) {
+      // on the ground: twice as wide as deep, thrown a little to the right
+      g.save(); g.translate(x + w * 0.12, y); g.scale(1, 0.44);
+      const gr = g.createRadialGradient(0, 0, 0, 0, 0, w / 2);
+      gr.addColorStop(0, 'rgba(50,36,90,0.42)'); gr.addColorStop(0.7, 'rgba(50,36,90,0.24)'); gr.addColorStop(1, 'rgba(50,36,90,0)');
+      g.fillStyle = gr; g.beginPath(); g.arc(0, 0, w / 2, 0, TAU); g.fill();
+      g.restore();
+    }
+
+    // ---------------------------------------------------------------- the body's measures
+    const HEADS = 4, TALL = 38; // Shawn 12/6: about 4 heads; the one number to change
+    const RIGS = {};
+    function rig(sex) {
+      if (RIGS[sex]) return RIGS[sex];
+      const h = TALL / HEADS, f = clamp((HEADS - 3) / 2.5, 0, 1), fem = sex === 'f';
+      const top = -TALL, chin = top + h, sh = chin + h * lerp(0.12, 0.32, f), cr = -TALL * (0.3 + 0.14 * Math.pow(f, 0.7));
+      const sw = lerp(8.8, 10.2, f) * (fem ? 0.87 : 1);
+      const R = {
+        f: f, fem: fem, h: h, top: top, chin: chin, sh: sh, cr: cr, sw: sw, waist: sh + (cr - sh) * 0.58, hip: sw * (fem ? 0.98 : 0.88),
+        arm: lerp(2.6, 2, f) * (fem ? 0.92 : 1), leg: lerp(3.2, 2.5, f) * (fem ? 0.93 : 1), hw: h * lerp(1.04, 0.8, f),
+        hx: h * 0.06, hy: top + h / 2, boot: lerp(4.2, 4.8, f),
+      };
+      R.wrist = sh + (cr - sh) * lerp(0.8, 1.02, f);
+      R.nearS = [-sw / 2 + R.arm * 0.45, sh + R.arm * 0.45];
+      R.farS = [sw * 0.44 - R.arm * 0.3, sh + R.arm * 0.45];
+      const arm = R.wrist - R.nearS[1] + 0.8;
+      R.ua = arm * 0.53; R.fa = arm * 0.5;           // upper arm and forearm: a little bent when the hand hangs
+      R.hipN = -R.hip * 0.24; R.hipF = R.hip * 0.22;
+      R.legTop = cr - 0.4; R.ankle = -R.boot + 0.6;
+      R.thigh = (R.ankle - R.legTop) * 0.52; R.shin = (R.ankle - R.legTop) * 0.5;
+      return (RIGS[sex] = R);
+    }
+    /** Head units to the figure's: u across (-1 the back of the head, 1 the face side), v down (-1 the top, 1 the chin). */
+    const at = (R, u, v) => [R.hx + u * R.hw / 2, R.hy + v * R.h / 2];
+    const map = (R, pts) => pts.map((p) => at(R, p[0], p[1]));
+    const mix = (A, B, t) => A.map((p, i) => [lerp(p[0], B[i][0], t), lerp(p[1], B[i][1], t)]);
+
+    // the poses (jobPose's units: hands round shoulders at -9.2 and 8.4, an arm 14.8 long, feet at -5
+    // and 5.5) carried over to these shoulders, arms and hips
+    const ARMK = 0.7, LEGK = 0.6;
+    const WA0 = { pioneer: 12, lookout: 25, stargazer: 6, lamplighter: 10 }; // the weapons stand straighter
+    function pose(job, anim, fr, R) {
+      const O = jobPose(job, anim, fr);
+      return {
+        x: O.x * 0.5, bob: O.bob * 0.5, lean: O.lean, tilt: O.tilt, face: O.face, hair: O.hair * 0.5, glow: O.glow, front: O.front,
+        pull: O.pull, flash: O.flash, star: O.star, sweat: O.sweat, wa: O.wa - WA0[job],
+        nf: [R.hipN + (O.nf.x + 5) * LEGK, O.nf.lift * 0.55], ff: [R.hipF + (O.ff.x - 5.5) * LEGK, O.ff.lift * 0.55],
+        nh: [R.nearS[0] + (O.nh.x + 9.2) * ARMK, R.nearS[1] + (O.nh.y + 0.9) * ARMK],
+        fh: [R.farS[0] + (O.fh.x - 8.4) * ARMK, R.farS[1] + (O.fh.y + 1.3) * ARMK],
+      };
+    }
+    function joints(R, P) {
+      const L = P.lean * D, hip0 = [0, R.cr], hip = [P.x, R.cr + P.bob], c = Math.cos(L), s = Math.sin(L);
+      const T = (p) => { const x = p[0] - hip0[0], y = p[1] - hip0[1]; return [hip[0] + x * c - y * s, hip[1] + x * s + y * c]; };
+      const pt = (p) => ({ x: p[0], y: p[1] }), ar = (p) => [p.x, p.y];
+      const Sn = T(R.nearS), Sf = T(R.farS);
+      const en = reach(pt(Sn), pt([P.nh[0] + P.x, P.nh[1] + P.bob]), R.ua, R.fa, 1);
+      const ef = reach(pt(Sf), pt([P.fh[0] + P.x, P.fh[1] + P.bob]), R.ua, R.fa, 1);
+      const HjN = [P.x * 0.8 + R.hipN, R.legTop + P.bob], HjF = [P.x * 0.8 + R.hipF, R.legTop + P.bob - 0.3];
+      const kn = reach(pt(HjN), pt([P.x * 0.4 + P.nf[0], R.ankle - P.nf[1]]), R.thigh, R.shin, -1);
+      const kf = reach(pt(HjF), pt([P.x * 0.4 + P.ff[0], R.ankle - 0.6 - P.ff[1]]), R.thigh, R.shin, -1);
+      return {
+        L: L, hip0: hip0, hip: hip, T: T, ha: L * 0.6 + P.tilt * D, Sn: Sn, Sf: Sf, En: ar(en.j), nh: ar(en.b), Ef: ar(ef.j), fh: ar(ef.b),
+        HjN: HjN, Kn: ar(kn.j), An: ar(kn.b), HjF: HjF, Kf: ar(kf.j), Af: ar(kf.b),
+      };
+    }
+    function inTorso(g, J2, fn) { g.save(); g.translate(J2.hip[0], J2.hip[1]); g.rotate(J2.L); g.translate(-J2.hip0[0], -J2.hip0[1]); fn(); g.restore(); }
+    function inHead(g, J2, R, fn) { inTorso(g, J2, () => { g.translate(R.hx, R.sh); g.rotate(J2.ha - J2.L); g.translate(-R.hx, -R.sh); fn(); }); }
+
+    // ---------------------------------------------------------------- the head
+    const FACE_CUTE = [[-0.02, -1], [0.65, -0.78], [0.91, -0.1], [0.9, 0.25], [1, 0.41], [0.85, 0.55], [0.55, 0.89], [0.11, 1], [-0.53, 0.9], [-0.91, 0.5], [-1, -0.1], [-0.74, -0.78]];
+    const FACE_REAL = [[0, -1], [0.62, -0.84], [0.88, -0.26], [0.9, 0.12], [0.99, 0.28], [0.86, 0.5], [0.54, 0.86], [0.16, 1.02], [-0.36, 0.92], [-0.76, 0.6], [-0.95, 0], [-0.72, -0.8]];
+    // the hair's cap: over the top and the back, the hairline wavy across the forehead, behind the near ear
+    const CAP = [[-1.12, 0.42], [-1.2, -0.2], [-1.0, -0.84], [-0.45, -1.2], [0.3, -1.2], [0.86, -0.92], [1.08, -0.42], [1.02, -0.06], [0.82, -0.3],
+      [0.52, -0.42], [0.18, -0.38], [-0.18, -0.5], [-0.5, -0.32], [-0.72, 0.04], [-0.84, 0.3]];
+
+    // the three hair choices, drawn for each sex as on the review page (Shawn 12/6: he must be able
+    // to pick a man or a woman, and see it): men spiky, curly or swept; women a bob, a ponytail or long
+    // hair. The masters keep their own.
+    const STYLE = { m: { short: 'spiky', ponytail: 'curls', bob: 'swept' }, f: { short: 'bob', ponytail: 'ponytail', bob: 'long' } };
+    const CURLS = [[-1.0, -0.15, 0.3], [-0.86, -0.66, 0.34], [-0.42, -1.02, 0.36], [0.16, -1.1, 0.36], [0.66, -0.88, 0.33], [1.0, -0.42, 0.28],
+      [-0.56, -0.38, 0.27], [0, -0.48, 0.27], [0.55, -0.36, 0.26], [0.96, -0.08, 0.2]];
+
+    function hairBack(g, R, L, sway) {
+      const col = L.hair;
+      if (L.style === 'ponytail') {
+        const c = at(R, -0.32, -1.06), k = lerp(1, 0.72, R.f), s = sway || 0;
+        part(g, band([[c[0], c[1]], [c[0] - 3.6 * k, c[1] + 1 * k], [c[0] - 6.4 * k + s * 0.3, c[1] + 4.4 * k], [c[0] - 7.2 * k + s * 0.6, c[1] + 9 * k],
+          [c[0] - 6.2 * k + s, c[1] + 13.2 * k], [c[0] - 4.6 * k + s * 1.3, c[1] + 15 * k]], [1.3, 2, 2.4, 2.2, 1.4, 0.4].map((r) => r * k)), col, { sh: 0.9 });
+      } else if (L.style === 'long') {
+        const end = R.sh + (R.cr - R.sh) * 0.5 + (sway || 0) * 0.2, l = at(R, -1.18, 0)[0], r = at(R, 1.12, 0)[0];
+        part(g, SM([[R.hx, R.top - 0.6], [r, R.hy - R.h * 0.1], [r + 0.2, R.chin], [r - 0.4, end - 1.2], [r - 2.2, end], [R.hx - 1, end + 0.6], [l + 1, end + 0.4], [l - 0.6, R.chin + 2], [l - 0.4, R.hy]]), col, { sh: 1.1 });
+      } else if (L.style === 'bob') {
+        part(g, SM(map(R, [[-1.16, 0.1], [-1.2, 0.8], [-0.9, 1.2], [-0.3, 1.18], [0.2, 0.9], [-0.2, 0.2]])), col, { sh: 0.8 });
+      } else if (L.style === 'bun') {
+        // the stargazer's master: the hair up in a bun with a brass pin through it
+        const b = at(R, -0.62, -0.92), r = Math.max(1.9, R.h * 0.2);
+        part(g, E(b[0], b[1], r, r * 0.92), col, { sh: 0.7, inside: (h) => stroke(h, [[b[0] - r * 0.6, b[1] + r * 0.1], [b[0], b[1] - r * 0.5], [b[0] + r * 0.6, b[1]]], col[0], 0.4, true) });
+        limb(g, [[b[0] - r * 1.5, b[1] + r * 0.7], [b[0] + r * 1.4, b[1] - r * 0.6]], 'gold', 0.42);
+      }
+    }
+
+    function hairFront(g, R, L, hat) {
+      const col = L.hair;
+      if (L.style === 'curls') {
+        for (const c of CURLS) { const p = at(R, c[0], c[1]), r = c[2] * R.hw / 2; part(g, E(p[0], p[1], r, r * 0.92), col, { sh: 0.6, hl: 0.4, lw: 0.45 }); }
+        return;
+      }
+      let cap = CAP;
+      if (L.style === 'spiky' && !hat) {
+        cap = [];
+        for (let i = 0; i <= 12; i++) {
+          const a = Math.PI * (1.04 + 0.8 * i / 12) - (i & 1 ? 0.12 : 0), r = i & 1 ? 1.4 : 1.12;
+          cap.push([Math.cos(a) * r * 1.02, Math.sin(a) * r * 1.02 - 0.08]);
+        }
+        cap = cap.concat(CAP.slice(7));
+      } else if (L.style === 'short' && !hat) {
+        cap = CAP.map((p) => [p[0] * 1.02, p[1] < -0.6 ? p[1] * 1.05 : p[1]]);
+        cap.splice(4, 0, [0.0, -1.34], [0.16, -1.22]);
+        cap.splice(3, 0, [-0.6, -1.3], [-0.3, -1.22]);
+      } else if (L.style === 'swept') {
+        cap = CAP.slice(0, 7).concat([[1.06, -0.1], [0.9, 0.06], [0.6, -0.16], [0.3, -0.12], [0, -0.3], [-0.36, -0.22], [-0.62, 0.02], [-0.84, 0.34]]);
+      }
+      part(g, SM(map(R, cap)), col, { sh: lerp(0.9, 0.6, R.f) });
+      if (L.style === 'bob' || L.style === 'long') {
+        // locks down past the cheeks: the near one over the ear, the far one by the far cheek
+        const down = L.style === 'long' ? Math.min(R.sh + 3.4, R.chin + 7) : R.chin - R.h * 0.02, a1 = at(R, -0.98, -0.3), a2 = at(R, L.style === 'bob' ? -0.78 : -0.66, 0)[0];
+        part(g, SM([[a1[0], a1[1]], [a2, a1[1] + R.h * 0.12], [a2 + 0.2, down - 1.4], [a2 - 0.4, down], [a1[0] - 0.4, down - 0.6], [a1[0] - 0.5, a1[1] + R.h * 0.3]]), col, { sh: 0.6 });
+        const c1 = at(R, 0.86, -0.4), c2 = at(R, 1.08, 0)[0];
+        part(g, SM([[c1[0], c1[1]], [c2, c1[1] + R.h * 0.1], [c2 + 0.2, down - 1.6], [c2 - 0.5, down - 0.4], [c1[0] + 0.1, down - 2], [c1[0] - 0.2, c1[1] + R.h * 0.3]]), col, { sh: 0.6 });
+      }
+      if (L.style === 'ponytail' && !hat) {
+        // where the tail is tied: a ribbon on a woman, a leather cord on the old archer
+        const c = at(R, -0.32, -1.06), k = lerp(1, 0.66, R.f);
+        if (R.fem) {
+          part(g, E(c[0] - 1.2 * k, c[1] - 0.2, 1.2 * k, 0.75 * k, -0.5), 'shield', { sh: 0.4, lw: 0.4 });
+          part(g, E(c[0] + 1 * k, c[1] - 0.3, 1.2 * k, 0.75 * k, 0.5), 'shield', { sh: 0.4, lw: 0.4 });
+          part(g, E(c[0], c[1] - 0.1, 0.55 * k, 0.55 * k), 'shield', { sh: 0.3, lw: 0.35 });
+        } else part(g, E(c[0] - 0.9 * k, c[1] + 0.1, 0.6 * k, 1 * k, 0.5), 'leather', { sh: 0.3, lw: 0.35 });
+      }
+    }
+
+    function features(g, R, L, expr, elder) {
+      const f = R.f;
+      const ey = R.h * lerp(0.115, 0.064, f), ex = ey * lerp(0.74, 1.12, f), vy = lerp(0.42, 0.12, f);
+      const eyes = [at(R, -0.24, vy).concat([ex, ey, -1]), at(R, 0.5, vy - 0.02).concat([ex * 0.78, ey * 0.96, 1])];
+      // brows: level and soft (friendly), a little heavier on the men; a master's bushy, in the hair's colour
+      for (const e of eyes) {
+        const x = e[0], y = e[1], rx = e[2], ry = e[3], by = y - ry * lerp(1.7, 2.3, f), w = rx * 1.25;
+        if (elder) stroke(g, [[x - w * 1.15, by + 0.25], [x, by - 0.55], [x + w * 1.15, by + 0.15]], L.hair[2], 1.0, true);
+        else stroke(g, [[x - w, by + 0.15], [x, by - lerp(0.35, 0.25, f)], [x + w, by + 0.1]], R.fem ? '#4a2c1c' : '#3a2214', R.fem ? 0.45 : lerp(0.75, 0.55, f), true);
+      }
+      for (const e of eyes) {
+        const x = e[0], y = e[1], rx = e[2], ry0 = e[3], s = e[4];
+        if (expr === 'hurt') {
+          const w = rx * 1.05, h = ry0 * 0.85, d = s < 0 ? 1 : -1; // > on the near eye, < on the far one
+          stroke(g, [[x - d * w, y - h], [x + d * w * 0.8, y], [x - d * w, y + h]], EINK, 0.5);
+        } else if (expr === 'blink') {
+          stroke(g, [[x - rx * 1.05, y - ry0 * 0.05], [x, y + ry0 * 0.75], [x + rx * 1.05, y - ry0 * 0.05]], EINK, 0.45, true);
+        } else if (L.face === 'smile') {
+          const up = expr === 'focus' ? 0.45 : 0.9;
+          stroke(g, [[x - rx * 1.05, y + ry0 * 0.35], [x, y - ry0 * up], [x + rx * 1.05, y + ry0 * 0.35]], EINK, 0.5, true);
+        } else {
+          const sharp = L.face === 'sharp';
+          const ry = ry0 * (expr === 'focus' ? 0.7 : 1) * (sharp ? 0.78 : 1), rw = rx * (sharp ? 1.1 : 1), ix = sharp ? x + rw * 0.12 : x, iw = sharp ? rw * 0.74 : rw;
+          if (ink) { oval(g, ix, y, iw, ry, EINK); continue; }
+          if (sharp) oval(g, x, y, rw * 1.05, ry * 1.02, '#fffaf2'); // the white shows round a sharp eye
+          oval(g, ix, y, iw, ry, EINK);
+          const ir = g.createLinearGradient(0, y - ry, 0, y + ry);
+          ir.addColorStop(0, L.eye[0]); ir.addColorStop(1, L.eye[1]);
+          oval(g, ix + iw * 0.08, y + ry * 0.18, iw * 0.74, ry * 0.76, ir);
+          dot(g, ix - iw * 0.3, y - ry * 0.38, Math.max(0.16, iw * 0.36), '#ffffff');
+          if (f < 0.7) dot(g, ix + iw * 0.38, y + ry * 0.42, Math.max(0.1, iw * 0.16), '#ffffff');
+          // the upper lid: a firmer line; a flick of lash on the women, a lifted end on a sharp eye
+          g.beginPath(); g.moveTo(x - rw * 1.1, y - ry * 0.35); g.quadraticCurveTo(x, y - ry * 1.35, x + rw * 1.15, y - ry * 0.4);
+          if (R.fem || sharp) g.lineTo(x + rw * 1.15 + s * rw * 0.5 + 0.25, y - ry * (sharp ? 1.05 : 0.8));
+          g.strokeStyle = EINK; g.lineWidth = lerp(0.5, 0.36, f) * lineK; g.lineCap = 'round'; g.lineJoin = 'round'; g.stroke();
+        }
+      }
+      // the nose on the face side, the mouth, the blush
+      const n = at(R, 0.9, lerp(0.62, 0.42, f));
+      stroke(g, [[n[0] - 0.3 - f * 0.4, n[1] - f * 0.9], n, [n[0] - 0.5, n[1] + 0.25]], L.skin[2], lerp(0.35, 0.32, f), f > 0.3);
+      const m = at(R, 0.36, lerp(0.8, 0.68, f)), mx = m[0], my = m[1], mw = lerp(1.4, 1, f);
+      if (expr === 'hurt') oval(g, mx, my + 0.15, mw * 0.42, mw * 0.36, ink ? LINE : '#7a3428');
+      else if (expr === 'focus') stroke(g, [[mx - mw * 0.8, my], [mx + mw * 0.8, my - 0.1]], '#7a3a2a', 0.4);
+      else if (!R.fem && !elder && !ink) {
+        g.beginPath(); g.moveTo(mx - mw, my - 0.1); g.quadraticCurveTo(mx, my - 0.3, mx + mw, my - 0.1); g.quadraticCurveTo(mx + 0.2, my + mw * 1.1, mx - mw, my - 0.1); g.closePath();
+        g.fillStyle = '#7a3428'; g.fill(); oval(g, mx, my + mw * 0.45, mw * 0.45, mw * 0.2, '#e08a7a');
+      } else stroke(g, [[mx - mw, my - 0.1], [mx, my + mw * 0.35], [mx + mw, my - 0.15]], R.fem ? '#b04a5a' : '#7a3a2a', 0.4, true);
+      const a = lerp(0.42, 0.14, f);
+      if (!ink && a > 0.05) { const b = at(R, -0.5, lerp(0.66, 0.5, f)); oval(g, b[0], b[1], R.hw * 0.1, R.hw * 0.05, 'rgba(240,120,110,' + a.toFixed(2) + ')'); }
+    }
+
+    /** A master's beard and moustache, in the hair's colour. */
+    function beard(g, R, L, EL) {
+      if (EL.beard === 'full') {
+        part(g, SM(map(R, [[-0.82, 0.26], [-0.66, 0.9], [-0.16, 1.42], [0.48, 1.4], [0.92, 0.96], [1.0, 0.56], [0.72, 0.68], [0.42, 0.62], [0.1, 0.72], [-0.32, 0.54]])), L.hair, {
+          sh: 0.6, inside: (h) => { for (const u of [-0.3, 0.12, 0.52]) { const a = at(R, u, 0.9), b = at(R, u + 0.06, 1.24); line(h, [a, b], 'rgba(60,50,40,0.35)', 0.3); } } });
+      } else if (EL.beard === 'short') {
+        part(g, SM(map(R, [[-0.6, 0.6], [-0.32, 1.06], [0.3, 1.2], [0.8, 0.98], [0.94, 0.66], [0.62, 0.78], [0.3, 0.72], [0, 0.8]])), L.hair, { sh: 0.5 });
+      }
+      if (EL.tache) part(g, SM(map(R, [[0.1, 0.66], [0.5, 0.54], [0.98, 0.62], [0.86, 0.74], [0.52, 0.66], [0.22, 0.78]])), L.hair, { sh: 0.3, lw: 0.4 });
+    }
+
+    function mageHat(g, R, col) {
+      const b = at(R, 0.02, -0.52), bx = b[0], by = b[1], rx = R.hw * 0.8 + lerp(1.8, 1.1, R.f), ch = R.h * 0.55 + lerp(3.4, 2.4, R.f);
+      part(g, Q([bx - rx * 0.52, by - 0.2], [[bx - rx * 0.36, by - ch * 0.55, bx - rx * 0.1, by - ch * 0.78], [bx + rx * 0.3, by - ch * 1.02, bx + rx * 0.82, by - ch * 1.12],
+        [bx + rx * 0.4, by - ch * 0.84, bx + rx * 0.32, by - ch * 0.5], [bx + rx * 0.42, by - ch * 0.2, bx + rx * 0.5, by - 0.2]]), col, { sh: 0.9 });
+      part(g, P([[bx - rx * 0.5, by - ch * 0.22], [bx + rx * 0.46, by - ch * 0.24], [bx + rx * 0.5, by - 0.4], [bx - rx * 0.52, by - 0.4]]), 'gold', { sh: 0.4, lw: 0.4 });
+      part(g, E(bx, by, rx, rx * 0.22), col, { sh: 0.8 });
+      const sr = Math.max(0.9, rx * 0.12);
+      if (!ink) { g.beginPath(); STAR(bx + rx * 0.18, by - ch * 0.5, sr, sr * 0.42)(g); g.fillStyle = '#fff4ae'; g.fill(); }
+    }
+
+    /** A hat from the bag (GEAR's head pieces), over the hair; it takes the mage's own hat off. */
+    function gearHat(g, R, kind) {
+      const A = (u, v) => at(R, u, v);
+      if (kind === 'straw') {
+        const c = A(0.04, -0.62);
+        part(g, E(c[0], c[1], R.hw * 1.02, R.h * 0.15, -0.06), HAT.straw, { sh: 0.5, inside: (h) => { h.globalAlpha = 0.4; h.beginPath(); h.ellipse(c[0], c[1], R.hw * 0.74, R.h * 0.1, -0.06, 0, TAU); h.strokeStyle = HAT.straw[2]; h.lineWidth = 0.3; h.stroke(); h.globalAlpha = 1; } });
+        part(g, SM(map(R, [[-0.68, -0.64], [-0.64, -1.08], [-0.28, -1.4], [0.26, -1.4], [0.64, -1.1], [0.72, -0.66]])), HAT.straw, {
+          sh: 0.6, inside: (h) => { h.globalAlpha = 0.4; for (const u of [-0.36, 0, 0.36]) line(h, [A(u, -0.7), A(u + 0.06, -1.32)], HAT.straw[2], 0.3); h.globalAlpha = 1; } });
+        part(g, SM(map(R, [[-0.7, -0.66], [0.73, -0.7], [0.72, -0.9], [-0.68, -0.86]])), HAT.band, { sh: 0.3, lw: 0.4 });
+      } else if (kind === 'fincrest') {
+        // three fins along the top, the sea serpent's own, and the band that holds them
+        for (const fn of [[-0.5, -0.94, 1.0], [0.02, -1.06, 1.3], [0.52, -0.96, 1.1]]) {
+          const b = A(fn[0], fn[1]), ht = fn[2] * R.h * 0.34;
+          part(g, Q([b[0] - 1.1, b[1] + 0.7], [[b[0] - 1.3, b[1] - ht * 0.7, b[0] + 0.5, b[1] - ht], [b[0] + 0.2, b[1] - ht * 0.45, b[0] + 1.2, b[1] + 0.6]]), HAT.fin, {
+            sh: 0.4, lw: 0.4, inside: (h) => line(h, [[b[0] - 0.2, b[1] + 0.4], [b[0] + 0.1, b[1] - ht * 0.6]], 'rgba(20,70,70,0.4)', 0.25) });
+        }
+        part(g, SM(map(R, [[-1.04, -0.3], [-0.4, -0.94], [0.5, -0.88], [1.04, -0.5], [1.02, -0.28], [0.5, -0.62], [-0.4, -0.7], [-1.02, -0.06]])), HAT.finBand, { sh: 0.4, lw: 0.45 });
+        const bd = A(0.8, -0.5);
+        part(g, E(bd[0], bd[1], 0.55, 0.55), 'cream', { sh: 0.2, lw: 0.3 });
+      } else if (kind === 'treehat') {
+        // a mossy stone cap with a sapling on it, like the island's back
+        const s0 = A(0.42, -1.26), s1 = [s0[0] + 0.8, s0[1] - 2.2], s2 = [s0[0] + 1.6, s0[1] - 3.4];
+        part(g, taper([s0, s1, s2], 0.42, 0.26), 'wood', { sh: 0.3, lw: 0.35 });
+        part(g, E(s2[0] - 1.1, s2[1] - 0.2, 1.3, 0.62, -0.5), HAT.leaf, { sh: 0.3, lw: 0.35 });
+        part(g, E(s2[0] + 1.0, s2[1] + 0.2, 1.3, 0.62, 0.4), HAT.leaf, { sh: 0.3, lw: 0.35 });
+        part(g, SM(map(R, [[-1.06, -0.1], [-1.02, -0.8], [-0.5, -1.3], [0.3, -1.34], [0.9, -0.98], [1.06, -0.5], [0.4, -0.68], [-0.4, -0.52]])), HAT.rock, {
+          sh: 0.6, inside: (h) => { line(h, [A(-0.5, -1.0), A(-0.36, -0.78)], 'rgba(70,70,60,0.45)', 0.3); line(h, [A(0.56, -1.02), A(0.44, -0.8)], 'rgba(70,70,60,0.45)', 0.3); } });
+        part(g, SM(map(R, [[-0.86, -0.92], [-0.34, -1.28], [0.18, -1.32], [-0.08, -1.1], [-0.52, -0.94]])), HAT.moss, { sh: 0.3, lw: 0.3 });
+        const m2 = A(0.82, -0.78);
+        part(g, E(m2[0], m2[1], 0.9, 0.5, 0.5), HAT.moss, { sh: 0.2, lw: 0.3 });
+      }
+    }
+
+    function head(g, R, L, job, o) {
+      part(g, SM(map(R, mix(FACE_CUTE, FACE_REAL, R.f))), L.skin, { sh: lerp(0.9, 0.6, R.f) });
+      const e = at(R, -0.86, 0.14);
+      part(g, E(e[0], e[1], R.h * 0.085, R.h * 0.125), L.skin, { sh: 0.4, lw: 0.4 });
+      const mage = !o.hat && job === 'stargazer' && !o.bare && !o.elder;
+      hairFront(g, R, L, o.hat || mage);
+      if (o.hat) gearHat(g, R, o.hat);
+      else if (mage) mageHat(g, R, o.hatCol || 'robe');
+      features(g, R, L, o.expr || 'normal', !!o.elder);
+      if (o.elder) beard(g, R, L, o.elder);
+    }
+    function neck(g, R, L) {
+      const nw = lerp(0.22, 0.3, R.f) * R.hw;
+      part(g, RR(R.hx - nw * 0.7, R.chin - R.h * 0.15, nw * 1.3, R.sh - R.chin + R.h * 0.15 + 0.6, 0.6), L.skin, { sh: 0.5, lw: 0.4 });
+    }
+
+    // ---------------------------------------------------------------- clothes
+    /** The colours a job wears; clothes from the bag (GEAR's body pieces) recolour the top and the vest. */
+    const OUTFIT = {
+      pioneer: { top: 'tunic', vest: 'leather', legs: 'pants' },
+      lookout: { top: 'pants', vest: 'cape', legs: 'legA' },
+      stargazer: { top: 'robe', vest: 'gold', legs: null },
+      lamplighter: { top: 'cream', vest: 'stole', legs: null },
+    };
+    // (GEAR's byJob was for the old lookout, who was striped already; this one is not)
+    function outfit(job, Gb) {
+      const O = OUTFIT[job], W = { top: C[O.top], vest: C[O.vest], legs: O.legs && C[O.legs], stripe: null, cape: null };
+      if (Gb) { W.top = bk(Gb.top); if (Gb.vest) W.vest = bk(Gb.vest); W.stripe = Gb.stripe || null; W.cape = Gb.cape ? bk(Gb.cape) : null; }
+      return W;
+    }
+    function stripes(R, col) {
+      return (h) => {
+        h.fillStyle = col;
+        for (let y = R.sh + 1.4; y < 0; y += 2.4) {
+          h.beginPath(); h.moveTo(-14, y); h.quadraticCurveTo(0, y + 0.7, 14, y - 0.2); h.lineTo(14, y + 0.9); h.quadraticCurveTo(0, y + 1.8, -14, y + 1.1); h.closePath(); h.fill();
+        }
+      };
+    }
+    function tunicShape(R) {
+      const sw = R.sw, sh = R.sh, ww = sw * (R.fem ? 0.74 : 0.84), hem = R.hip * 1.14, hy = R.cr + lerp(1.3, 2.4, R.f);
+      return SM([[-sw / 2, sh + 1.3], [-sw * 0.3, sh + 0.1], [sw * 0.26, sh + 0.1], [sw * 0.45, sh + 1.2], [ww * 0.46, R.waist], [hem * 0.52, hy], [0.2, hy + 0.9], [-hem * 0.56, hy], [-ww * 0.52, R.waist]]);
+    }
+    function robe(g, R, col, hemCol, stripe) {
+      const sw = R.sw, sh = R.sh, hip = R.hip, fl = lerp(3.4, 2.6, R.f);
+      part(g, SM([[-sw / 2, sh + 1.3], [-sw * 0.3, sh + 0.1], [sw * 0.26, sh + 0.1], [sw * 0.45, sh + 1.2], [hip * 0.5, R.cr], [hip * 0.5 + fl, -2], [0, -1], [-hip * 0.52 - fl, -2], [-hip * 0.56, R.cr]]), col, {
+        inside: (h) => {
+          if (stripe) stripes(R, stripe)(h);
+          h.beginPath(); h.moveTo(-hip - fl, -3.2); h.quadraticCurveTo(0, -1.8, hip + fl, -3.2); h.strokeStyle = hemCol; h.lineWidth = 1; h.stroke();
+        } });
+    }
+    function belt(g, R, col, buckle) {
+      const w = R.sw * (R.fem ? 0.78 : 0.88);
+      part(g, RR(-w * 0.56, R.waist - 0.8, w * 1.06, 1.6, 0.6), col, { sh: 0.5, lw: 0.45 });
+      if (buckle) part(g, RR(w * 0.06, R.waist - 1.1, 2, 2.2, 0.5), 'gold', { sh: 0.5, lw: 0.4 });
+    }
+    function capelet(g, R, col) {
+      const sw = R.sw, sh = R.sh, d = (R.cr - sh) * lerp(0.42, 0.3, R.f), o = lerp(1.4, 0.9, R.f);
+      part(g, SM([[-sw / 2 - 0.3, sh + 0.1], [sw * 0.48, sh + 0.1], [sw * 0.48 + o, sh + d * 0.5], [sw * 0.4, sh + d], [0.4, sh + d + 0.6], [-sw / 2 + 0.2, sh + d], [-sw / 2 - o, sh + d * 0.5]]), col, {
+        inside: (h) => line(h, [[-sw / 2, sh + d - 0.6], [0.4, sh + d + 0.2], [sw * 0.42, sh + d - 0.6]], 'rgba(0,0,0,0.16)', 0.35, true) });
+      part(g, E(sw * 0.3, sh + 0.6, lerp(0.95, 0.7, R.f), lerp(0.95, 0.7, R.f)), 'gold', { sh: 0.4, lw: 0.4 });
+    }
+    /** The cape from the bag: from the shoulders down the back, a ragged hem. */
+    function cape(g, R, col) {
+      const sw = R.sw, sh = R.sh, y1 = R.cr + 5.5, pts = [[-sw * 0.46, sh + 0.4], [-sw * 0.64, R.waist], [-sw * 0.74, y1 - 0.8]];
+      for (const p of [[-sw * 0.52, y1 + 0.9], [-sw * 0.3, y1 - 0.4], [-sw * 0.08, y1 + 0.9], [sw * 0.14, y1 - 0.3], [sw * 0.34, y1 + 0.6]]) pts.push(p);
+      pts.push([sw * 0.42, R.waist], [sw * 0.32, sh + 0.4]);
+      part(g, P(pts), col, { sh: 0.8 });
+    }
+    /** The archer's quiver on the hip at the back, slanted, the flights out of the top. */
+    function quiver(g, R) {
+      const qx = -R.sw / 2 - 1.2, qy = R.waist - 1.6;
+      for (const f of [[-1.6, -0.6, -0.35], [0.3, -1.2, -0.15]]) part(g, E(qx + f[0], qy + f[1], 0.95, 2, f[2]), 'shield', { sh: 0.5, lw: 0.4 });
+      part(g, P([[qx - 2.4, qy + 1.4], [qx + 1.6, qy + 0.4], [qx + 3.2, R.cr + 4.6], [qx - 0.2, R.cr + 5.4]]), 'leather', { inside: (h) => line(h, [[qx - 2.4, qy + 2.6], [qx + 1.8, qy + 1.6]], C.leather[0], 0.6) });
+    }
+    /** Everything on the trunk, in the trunk's own frame (it leans round the hips). */
+    function body(g, job, R, W, L) {
+      neck(g, R, L);
+      const sw = R.sw, sh = R.sh;
+      if (job === 'pioneer') {
+        part(g, tunicShape(R), W.top, { inside: W.stripe ? stripes(R, W.stripe) : null });
+        part(g, RR(-sw * 0.28, sh + 0.8, sw * 0.74, (R.waist - sh) * 0.72, 1.4), W.vest, { inside: (h) => { dot(h, -sw * 0.14, sh + 2, 0.4, C.gold[1]); dot(h, sw * 0.32, sh + 2, 0.4, C.gold[1]); } });
+        belt(g, R, 'leather', true);
+        part(g, E(R.farS[0] + 0.6, sh + 0.6, 2.2 * lerp(1, 0.8, R.f), 1.7 * lerp(1, 0.8, R.f)), W.vest, { sh: 0.6 });
+      } else if (job === 'lookout') {
+        part(g, tunicShape(R), W.top, { inside: W.stripe ? stripes(R, W.stripe) : null });
+        belt(g, R, 'leather', true);
+        part(g, E(R.hx - R.hw * 0.42, sh - 0.2, R.hw * 0.24 + 1.5, 1.7 + R.h * 0.04), W.vest, { sh: 0.6 }); // the hood folded behind the neck
+        capelet(g, R, W.vest);
+      } else if (job === 'stargazer') {
+        robe(g, R, W.top, C.gold[1], W.stripe);
+        part(g, P([[-sw * 0.4, R.waist - 0.7], [sw * 0.42, R.waist - 0.7], [sw * 0.44, R.waist + 0.8], [-sw * 0.42, R.waist + 0.8]]), W.vest, { sh: 0.5, lw: 0.4 });
+        part(g, P([[R.hx - 1.6, sh + 0.1], [R.hx + 2.4, sh + 0.1], [R.hx + 0.4, sh + 2.6]]), L.skin, { sh: 0.4, lw: 0.4 });
+        part(g, E(R.hx + 0.4, sh + 3, 0.85, 0.95), 'crystal', { sh: 0.4, lw: 0.4 });
+      } else {
+        robe(g, R, W.top, W.vest[1], W.stripe);
+        const knee = R.cr + lerp(1.6, 2.6, R.f);
+        part(g, P([[-sw * 0.42, R.waist - 0.7], [sw * 0.44, R.waist - 0.7], [sw * 0.46, R.waist + 0.7], [-sw * 0.44, R.waist + 0.7]]), 'pants', { sh: 0.5, lw: 0.4 });
+        limb(g, [[sw * 0.2, R.waist + 0.6], [sw * 0.24, R.waist + 3.4]], 'pants', 0.55);
+        limb(g, [[sw * 0.28, R.waist + 0.6], [sw * 0.36, R.waist + 3]], 'pants', 0.55);
+        for (const x of [[-sw * 0.28, -sw * 0.1], [sw * 0.18, sw * 0.34]]) {
+          part(g, P([[x[0], sh + 0.6], [x[1], sh + 0.6], [x[1] + 0.2, knee], [x[0] + 0.2, knee]]), W.vest, { sh: 0.6, inside: (h) => { h.fillStyle = C.gold[1]; h.fillRect(x[0] - 0.4, knee - 1.5, x[1] - x[0] + 1, 1.5); } });
+        }
+        part(g, E(R.hx + 0.6, sh + 3.2, 1.05, 1.05), 'gold', { sh: 0.4, lw: 0.35, inside: (h) => dot(h, R.hx + 0.35, sh + 2.95, 0.4, '#ffffff') });
+      }
+    }
+
+    function boot(g, R, lx, y0, cuff) {
+      const w = R.leg * 0.62, toe = 1.5 + R.leg * 0.3, b = R.boot;
+      part(g, Q([lx - w, -b + y0], [[lx + w, -b + y0], [lx + w + toe * 0.6, -b * 0.45 + y0, lx + w + toe, -0.6 + y0], [lx - w - 0.2, -0.6 + y0], [lx - w - 0.3, -b * 0.4 + y0, lx - w, -b + y0]]), 'boot', { sh: 0.7 });
+      if (cuff) part(g, RR(lx - w - 0.2, -b - 0.5 + y0, w * 2 + 0.6, 1.4, 0.5), 'leather', { sh: 0.4, lw: 0.4 });
+    }
+    /** The far leg, then the near one; under a robe only the boots' toes show. */
+    function legs(g, R, J2, W) {
+      for (const s of [[J2.HjF, J2.Kf, J2.Af], [J2.HjN, J2.Kn, J2.An]]) {
+        const A = s[2], y0 = A[1] - R.ankle;
+        if (!W.legs) { part(g, E(A[0] + 0.8, -0.9 + y0, 2.1, 1.1), 'boot', { sh: 0.5, lw: 0.45 }); continue; }
+        limb(g, [s[0], s[1], A], W.legs, R.leg);
+        boot(g, R, A[0], y0, true);
+      }
+    }
+
+    // ---------------------------------------------------------------- arms and what they hold
+    function hand(g, R, L, p) { part(g, E(p[0], p[1] + 0.3, R.arm * 0.6, R.arm * 0.56), L.skin, { sh: 0.5 }); }
+    /** A wide sleeve from the shoulder to the hand, opening at the hand. */
+    function bell(g, R, s, h, col) {
+      const dx = h[0] - s[0], dy = h[1] - s[1], len = Math.hypot(dx, dy) || 1, w0 = R.arm * 0.62, w1 = R.arm * 1.15;
+      g.save(); g.translate(s[0], s[1]); g.rotate(Math.atan2(dy, dx) - Math.PI / 2);
+      part(g, Q([-w0, 0], [[-w0 * 1.1, len * 0.5, -w1, len + 0.2], [0, len + w1 * 0.55, w1, len + 0.2], [w0 * 1.1, len * 0.5, w0, 0], [0, -w0 * 0.8, -w0, 0]]), col, { sh: 0.9 });
+      g.restore();
+    }
+    function sword(g, Gw) {
+      const BL = 15, blade = Gw.blade ? bk(Gw.blade) : 'steel';
+      part(g, P([[-0.9, -1.8], [0.9, -1.8], [0.9, -BL + 2.2], [0, -BL], [-0.9, -BL + 2.2]]), blade, { sh: 0.7, hl: 0.4, inside: (h) => line(h, [[0, -2.8], [0, -BL + 2.2]], 'rgba(255,255,255,0.8)', 0.35) });
+      part(g, RR(-3.2, -2.4, 6.4, 1.4, 0.6), 'gold', { sh: 0.5, lw: 0.45 });
+      part(g, RR(-0.7, -1.2, 1.4, 3.4, 0.4), 'wood', { sh: 0.4, lw: 0.4 });
+      part(g, E(0, 2.6, 0.95, 0.95), 'gold', { sh: 0.4, lw: 0.4 });
+    }
+    const STAFF = [-26, 12], POLE = [-29, 13];
+    function staff(g, Gw, glow) {
+      const top = STAFF[0], bot = STAFF[1], wood = Gw.staff ? bk(Gw.staff) : 'wood';
+      if (Gw.branch) {
+        // two coral twigs, one near the head and one below the hand
+        part(g, taper([[0.3, top + 6.4], [2.2, top + 4.8], [2.9, top + 2.6]], 0.5, 0.28), bk(Gw.branch), { sh: 0.3, lw: 0.35 });
+        part(g, taper([[0.3, bot - 5], [2.4, bot - 6.6], [3.1, bot - 8.8]], 0.5, 0.28), bk(Gw.branch), { sh: 0.3, lw: 0.35 });
+      }
+      part(g, RR(-0.6, top, 1.2, bot - top, 0.5), wood, { sh: 0.4, lw: 0.45 });
+      glowAt(g, 0, top - 2.6, 4 + 3 * glow, '255,240,160', 0.6 * Math.min(1, glow));
+      part(g, Q([-2.3, top], [[-2.1, top + 1.8], [0, top + 2.8, 2.1, top + 1.8], [2.3, top], [0, top + 1.2, -2.3, top]]), 'gold', { sh: 0.4, lw: 0.4 });
+      part(g, STAR(0, top - 2.8, 3.6, 1.6), 'glass', { sh: 0.6, hl: 0.4, inside: (k) => dot(k, -0.4, top - 3.3, 0.6, '#ffffff') });
+    }
+    function pole(g, Gw) {
+      const top = POLE[0], bot = POLE[1], wood = Gw.pole ? bk(Gw.pole) : 'wood';
+      part(g, RR(-0.6, top, 1.2, bot - top, 0.5), wood, { sh: 0.4, lw: 0.45 });
+      // the curl at the top turns forward, so the lantern hangs out away from the face
+      part(g, taper([[0, top + 0.4], [0.4, top - 1.8], [2, top - 3], [3.8, top - 2.6], [4.6, top - 1.2]], 0.6, 0.45), wood, { sh: 0.4, hl: 0.3, lw: 0.4 });
+    }
+    function lantern(g, fh, a, Gw, glow) {
+      // it hangs straight down from the curl's end, however the pole leans
+      const k = rotP([4.6, POLE[0] - 1.2], a), lx = fh[0] + k[0], hy = fh[1] + k[1], ly = hy + 5;
+      stroke(g, [[lx, hy], [lx, ly - 3.8]], '#43475c', 0.35);
+      glowAt(g, lx, ly, 3.5 + 2.6 * glow, '255,226,140', 0.6 * Math.min(1, glow));
+      part(g, P([[lx - 2, ly - 2.6], [lx + 2, ly - 2.6], [lx + 1.2, ly - 3.8], [lx - 1.2, ly - 3.8]]), 'iron', { sh: 0.4, lw: 0.4 });
+      part(g, RR(lx - 2.3, ly - 2.6, 4.6, 5.4, 1), 'iron', { sh: 0.5, lw: 0.45 });
+      part(g, RR(lx - 1.5, ly - 2, 3, 4.2, 0.6), Gw.glass ? bk(Gw.glass) : 'glass', { sh: 0.5, hl: 0.3, lw: 0.3, inside: (h) => oval(h, lx, ly + 0.2, 0.7, 1.1, '#ffffff') });
+      part(g, RR(lx - 1.6, ly + 2.5, 3.2, 1, 0.4), 'iron', { sh: 0.3, lw: 0.35 });
+    }
+    /** The longbow in the far hand; while it is drawn, the string goes back to the near hand with an arrow on it. */
+    function bow(g, J2, P2, Gw) {
+      const fh = J2.fh, a = P2.wa * D;
+      const W = (x, y) => { const r = rotP([x, y], a); return [fh[0] + r[0], fh[1] + r[1]]; };
+      const A = W(-3.3, -16), K2 = W(4.5, -0.2), B = W(-4.5, 15.8);
+      const q = (t) => { const u = 1 - t; return [u * u * A[0] + 2 * u * t * K2[0] + t * t * B[0], u * u * A[1] + 2 * u * t * K2[1] + t * t * B[1]]; };
+      const mid = q(0.5), nock = P2.pull > 0 ? [J2.nh[0] + 0.4, J2.nh[1] - 0.2] : null;
+      stroke(g, nock ? [A, nock, B] : [A, B], '#5a4838', 0.32);
+      if (nock) {
+        const dx = mid[0] - nock[0], dy = mid[1] - nock[1], d = Math.hypot(dx, dy) || 1, ux = dx / d, uy = dy / d, tip = [mid[0] + ux * 4.5, mid[1] + uy * 4.5];
+        limb(g, [nock, tip], 'wood', 0.45);
+        part(g, P([[tip[0] + ux * 1.6, tip[1] + uy * 1.6], [tip[0] - uy * 0.8, tip[1] + ux * 0.8], [tip[0] + uy * 0.8, tip[1] - ux * 0.8]]), 'steel', { sh: 0.3, lw: 0.35 });
+        part(g, P([[nock[0], nock[1]], [nock[0] + ux * 2.2 - uy * 1.1, nock[1] + uy * 2.2 + ux * 1.1], [nock[0] + ux * 2.6, nock[1] + uy * 2.6], [nock[0] + ux * 2.2 + uy * 1.1, nock[1] + uy * 2.2 - ux * 1.1]]), 'shield', { sh: 0.3, lw: 0.35 });
+      }
+      const wood = Gw.bow ? bk(Gw.bow) : 'wood';
+      for (const half of [[0, 0.5], [1, 0.5]]) {
+        const pts = []; for (let i = 0; i <= 10; i++) pts.push(q(half[0] + (half[1] - half[0]) * i / 10));
+        part(g, taper(pts, 0.32, 0.72), wood, { sh: 0.4, hl: 0.3, lw: 0.4 });
+      }
+      const grip = Gw.grip ? bk(Gw.grip) : 'leather';
+      if (Gw.grip) part(g, taper([mid, [mid[0] + 0.7, mid[1] + 2.2], [mid[0] + 0.2, mid[1] + 4.2]], 0.45, 0.22), grip, { sh: 0.3, lw: 0.3 }); // the wrap's loose end
+      part(g, E(mid[0], mid[1], 1, 1.7, a), grip, { sh: 0.4, lw: 0.4 });
+    }
+    /** The far arm with the weapon in its hand (behind the trunk, or in front of it while it strikes). */
+    function farArm(g, job, R, J2, P2, L, W, Gw, unarmed) {
+      const fh = J2.fh;
+      if (job === 'stargazer' || job === 'lamplighter') bell(g, R, J2.Sf, fh, W.top); else limb(g, [J2.Sf, J2.Ef, fh], W.top, R.arm);
+      if (!unarmed) {
+        if (job === 'lookout') bow(g, J2, P2, Gw);
+        else {
+          g.save(); g.translate(fh[0], fh[1]); g.rotate(P2.wa * D);
+          if (job === 'pioneer') sword(g, Gw); else if (job === 'stargazer') staff(g, Gw, P2.glow); else pole(g, Gw);
+          g.restore();
+          if (job === 'lamplighter') lantern(g, fh, P2.wa * D, Gw, P2.glow);
+        }
+      }
+      hand(g, R, L, fh);
+    }
+    // the old pioneer's shield (jobs.md): every scratch a dark cut with a bright edge
+    const SCRATCH = [[-0.7, -0.5, -0.2, -0.85], [-0.85, 0.15, -0.3, -0.3], [0.15, 0.5, 0.75, -0.15], [-0.4, 0.7, 0.3, 0.9], [0.4, -0.8, 0.8, -0.4], [-0.75, 0.5, -0.5, 0.85]];
+    function nearArm(g, job, R, J2, L, W, elder) {
+      if (job === 'stargazer' || job === 'lamplighter') bell(g, R, J2.Sn, J2.nh, W.top); else limb(g, [J2.Sn, J2.En, J2.nh], W.top, R.arm);
+      hand(g, R, L, J2.nh);
+      if (job === 'pioneer') {
+        // the round shield on the near arm, and the shoulder's pad over the arm
+        const cx = J2.nh[0] - 0.4, cy = J2.nh[1] - 1.4, rx = lerp(3.9, 3.5, R.f), ry = lerp(5.5, 5.1, R.f);
+        part(g, E(cx, cy, rx, ry), 'steel', { sh: 0.9, inside: (h) => [[0, -ry * 0.82], [rx * 0.8, 0], [0, ry * 0.82], [-rx * 0.8, 0]].forEach((d) => dot(h, cx + d[0], cy + d[1], 0.4, '#ffffff')) });
+        part(g, E(cx + 0.4, cy, rx * 0.72, ry * 0.75), 'shield', { lw: 0.4, inside: elder ? (h) => {
+          for (const s of SCRATCH) line(h, [[cx + s[0] * rx * 0.7, cy + s[1] * ry * 0.7], [cx + s[2] * rx * 0.7, cy + s[3] * ry * 0.7]], 'rgba(60,30,20,0.75)', 0.35);
+          for (const s of SCRATCH) line(h, [[cx + s[0] * rx * 0.7 + 0.2, cy + s[1] * ry * 0.7 + 0.2], [cx + s[2] * rx * 0.7 + 0.2, cy + s[3] * ry * 0.7 + 0.2]], 'rgba(255,240,220,0.6)', 0.22);
+        } : null });
+        part(g, E(cx + 0.9, cy, rx * 0.3, ry * 0.29), 'gold', { sh: 0.5, lw: 0.4 });
+        part(g, E(J2.Sn[0] + 0.4, J2.Sn[1] - 0.36, 2.8 * lerp(1, 0.8, R.f), 1.9 * lerp(1, 0.8, R.f)), W.vest, { sh: 0.7 });
+      }
+    }
+
+    // ---------------------------------------------------------------- one picture
+    const FEET = 31.4, K = 1.95;                  // the soles below the point a figure stands on; its scale
+    const HEAD_AT = [-1, -25.5], HEAD_K = 3.4, HEAD_C = [0.5, -32.4]; // the bare head fills the box the maker's choices use
+    function paint(job) {
+      return function (g, St, anim, fr, o) {
+        const J = JOBS[job], EL = o.elder ? ELDERS[job] : null;
+        const look = Object.assign({}, J.look, EL ? EL.look : o.look || {});
+        const R = rig(look.sex === 'f' ? 'f' : 'm');
+        const P2 = pose(job, anim, fr, R);
+        if (EL) P2.lean += 3; // a master stoops a little
+        const nod = clamp(o.nod | 0, 0, 2);
+        if (nod) { P2.tilt += nod * 7; P2.lean += nod; if (nod === 2) P2.face = 'blink'; }
+        const L = { skin: SKIN[look.skin] || SKIN.tan, hair: EL ? bk(EL.hair) : HAIR[look.hairColor] || HAIR.chestnut,
+          eye: (!EL && EYE[look.hairColor]) || EYE.chestnut, style: EL ? look.hair : STYLE[R.fem ? 'f' : 'm'][look.hair] || 'spiky', face: look.face };
+        ink = o.lines ? PAPER[0] : null;
+        lineK = clamp(0.8 * Math.pow(St.u / 0.76, 0.6) / (0.55 * (o.head ? HEAD_K : K) * St.u), 0.25, 1.6);
+        g.save();
+        try {
+          if (o.head) {
+            // the head alone and bare (no hat, nothing carried), so a look reads the same on every job
+            g.translate(HEAD_AT[0], HEAD_AT[1]); g.scale(HEAD_K, HEAD_K); g.translate(-HEAD_C[0], -HEAD_C[1]);
+            hairBack(g, R, L, 0); neck(g, R, L); head(g, R, L, job, { bare: true });
+            return 0;
+          }
+          g.translate(0, FEET); g.scale(K, K);
+          const J2 = joints(R, P2), G = EL ? gearOf(null) : gearOf(o), W = outfit(job, G.body), Gw = G.hand || {};
+          if (!ink) shadow(g, P2.x * 0.4, 0, 20);
+          if (W.cape) inTorso(g, J2, () => cape(g, R, W.cape));
+          inHead(g, J2, R, () => hairBack(g, R, L, P2.hair));
+          if (job === 'lookout') inTorso(g, J2, () => quiver(g, R));
+          if (!P2.front) farArm(g, job, R, J2, P2, L, W, Gw, o.unarmed);
+          legs(g, R, J2, W);
+          inTorso(g, J2, () => body(g, job, R, W, L));
+          inHead(g, J2, R, () => head(g, R, L, job, { expr: P2.face, hat: G.head && G.head.hat, elder: EL, hatCol: W.top }));
+          nearArm(g, job, R, J2, L, W, !!EL);
+          if (P2.front) farArm(g, job, R, J2, P2, L, W, Gw, o.unarmed);
+          if (P2.star && !ink) {
+            const s = job === 'stargazer' && anim === 'attack' ? (() => { const k = rotP([0, STAFF[0] - 2.8], P2.wa * D); return [J2.fh[0] + k[0], J2.fh[1] + k[1]]; })() : J2.T([R.hx - R.hw * 0.85, R.top + 0.4]);
+            part(g, STAR(s[0], s[1], anim === 'attack' ? 4.6 : 2.8, anim === 'attack' ? 1.9 : 1.2), 'star', { sh: 0.3, lw: 0.4 });
+          }
+          if (P2.sweat && !ink) {
+            const s = J2.T([R.hx + R.hw * 0.66, R.hy - R.h * 0.22]);
+            part(g, Q([s[0], s[1] - 1.7], [[s[0] + 1.3, s[1] + 0.3, s[0], s[1] + 0.8], [s[0] - 1.3, s[1] + 0.3, s[0], s[1] - 1.7]]), ['#e8f6ff', '#bfe2f6', '#86bfe0'], { sh: 0.2, lw: 0.3 });
+          }
+          return P2.flash;
+        } finally {
+          g.restore();
+          lineK = 1; ink = null;
+        }
+      };
+    }
+    return { paint: paint };
+  })();
 
   // ================================================================ monsters (prints)
 
@@ -3634,7 +4278,7 @@
   const LOOP8 = { frames: 8, fps: 8, loop: true, still: 0 };
   const SPEC = {};
   function job(code) {
-    SPEC[code] = { size: 76, box: { x0: -46, y0: -92, x1: 62, y1: 40 }, anims: JOB_ANIMS, paint: paintJob(code), texture: paperGrain, alpha: 0.2,
+    SPEC[code] = { size: 76, box: { x0: -46, y0: -92, x1: 62, y1: 40 }, anims: JOB_ANIMS, paint: Book.paint(code),
       key: (o) => lookKey(code, o.look) + (o.head ? '.head' : gearKey(o)) + (o.elder ? '.elder' : '') + (o.lines ? '.ink' : '') + (o.unarmed ? '.bare' : '') + (o.nod ? '.nod' + clamp(o.nod | 0, 0, 2) : '') };
   }
   ['pioneer', 'lookout', 'stargazer', 'lamplighter'].forEach(job);
@@ -3657,7 +4301,7 @@
 
   function lookKey(code, look) {
     if (!look) return '';
-    return (look.face || '') + '.' + (look.hair || '') + '.' + (look.hairColor || '') + '.' + (look.skin || '');
+    return (look.sex || '') + '.' + (look.face || '') + '.' + (look.hair || '') + '.' + (look.hairColor || '') + '.' + (look.skin || '');
   }
 
   const NONE = {};
@@ -3757,7 +4401,7 @@
     MONSTERS: ['snakelet', 'lacedragon', 'flyfish', 'crab', 'serpent', 'islandfish'],
     SIZE: Object.keys(SPEC).reduce(function (m, k) { m[k] = SPEC[k].size; return m; }, {}),
     ANIMS: JOB_ANIMS,
-    LOOKS: { face: ['round', 'smile', 'sharp'], hair: ['short', 'ponytail', 'bob'], hairColor: Object.keys(HAIRS), skin: Object.keys(SKINS) },
+    LOOKS: { sex: ['m', 'f'], face: ['round', 'smile', 'sharp'], hair: ['short', 'ponytail', 'bob'], hairColor: Object.keys(HAIRS), skin: Object.keys(SKINS) },
     jobLook: function (code) { return Object.assign({}, JOBS[code] && JOBS[code].look); },
     /** The picture's box around (x, y) in world units at a size: for culling and layout. */
     box: function (code, size) {

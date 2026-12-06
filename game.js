@@ -907,7 +907,7 @@
   // its level; the blank map makes a new one. A map's 🗑 deletes it on the second press within DEL_MS.
   const DEL_MS = 4000;
   const TILTS = [-1.6, 1.2, -0.7, 1.7, -1.2, 0.8, -1.9, 1.4]; // maps lie a little crooked on the desk
-  const LOOK_ROWS = [['face', 'makeFace'], ['hair', 'makeHair'], ['hairColor', 'makeHairColor'], ['skin', 'makeSkin']];
+  const LOOK_ROWS = [['sex', 'makeSex'], ['face', 'makeFace'], ['hair', 'makeHair'], ['hairColor', 'makeHairColor'], ['skin', 'makeSkin']];
   let armed = null;         // { id, timer } while a 🗑 waits for its second press
   let figs = [];            // the character pictures on the open screen (see drawFigs)
   // the character maker: { job, look, touched (a look was picked by hand), named (the name was typed in) }
@@ -1082,7 +1082,8 @@
       row.textContent = '';
       row.setAttribute('aria-label', t('look.' + part));
       Save.LOOKS[part].forEach((v, i) => {
-        const b = pickEl(t('look.' + part) + ' ' + (i + 1), () => pickLook(part, v));
+        // a man or a woman (Shawn 12/6) is a head too, the same look on each; read aloud as 男 or 女
+        const b = pickEl(part === 'sex' ? t('look.sex.' + v) : t('look.' + part) + ' ' + (i + 1), () => pickLook(part, v));
         b.dataset.part = part;
         b.dataset.v = v;
         // the head alone and bare, on one job's pose, so the choices stay put when the job changes
@@ -1259,7 +1260,7 @@
     }
   }
   function lookKeyOf(look) {
-    return '|' + look.face + '|' + look.hair + '|' + look.hairColor + '|' + look.skin;
+    return '|' + look.sex + '|' + look.face + '|' + look.hair + '|' + look.hairColor + '|' + look.skin;
   }
 
   // ------------------------------------------------------------ run lifecycle

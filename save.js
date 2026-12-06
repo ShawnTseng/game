@@ -48,8 +48,10 @@
   const RENAMED = Object.freeze({ blade: 'pioneer', rocketeer: 'stargazer', crisp: 'lamplighter' });
 
   // What a character can look like: the names world-art.js draws (WorldArt.LOOKS; test-skills.mjs
-  // checks they match). A look keeps only these; one left out is the job's own.
+  // checks they match). A look keeps only these; one left out is the job's own (a character made
+  // before 12/6 has no sex, so it is drawn as its job's own man or woman).
   const LOOKS = Object.freeze({
+    sex: Object.freeze(['m', 'f']),
     face: Object.freeze(['round', 'smile', 'sharp']),
     hair: Object.freeze(['short', 'ponytail', 'bob']),
     hairColor: Object.freeze(['chestnut', 'sun', 'mint', 'berry', 'plum', 'silver']),
