@@ -12,7 +12,7 @@
  *   ground    the first night's beach, foggy sand: WorldArt.ground; the town's plaza: townFloor,
  *             townWall; the opening's quay: quay, quayEdge
  *   effects   WorldArt.fx: the four jobs' attacks and the boss's shot (drawn live)
- *   small     every attack, boost, crate prize, skill slot, card number and job, the settings cog (WorldArt.ICONS), and the
+ *   small     every attack, boost, crate prize, skill slot, card number and job, the settings cog, the bag (WorldArt.ICONS), and the
  *             world codes, as stickers 14 to 46 CSS px square: WorldArt.icon, iconURL
  *   opening   five pictures when a character is made (world-full.md): the old map in a bookshop at
  *             night, the touch, the ink drawing you, Fog Harbor and your job's master, the blank
@@ -2364,6 +2364,21 @@
     }], S);
   }
 
+  /** The bag: a leather satchel, its flap down and shut with a brass buckle, the strap over the top. */
+  const SATCHEL = ['#9a6238', '#6b4120', '#c48e62'];
+  function iconBag(g, S) {
+    const strap = (q) => { q.moveTo(-28, -12); q.bezierCurveTo(-30, -52, 30, -52, 28, -12); q.lineTo(19, -12); q.bezierCurveTo(20, -40, -20, -40, -19, -12); q.closePath(); };
+    const body = (q) => { q.moveTo(-41, -6); q.quadraticCurveTo(-41, -16, -31, -16); q.lineTo(31, -16); q.quadraticCurveTo(41, -16, 41, -6); q.lineTo(43, 31); q.quadraticCurveTo(43, 41, 33, 41); q.lineTo(-33, 41); q.quadraticCurveTo(-43, 41, -43, 31); q.closePath(); };
+    const flap = (q) => { q.moveTo(-41, -6); q.quadraticCurveTo(-41, -16, -31, -16); q.lineTo(31, -16); q.quadraticCurveTo(41, -16, 41, -6); q.lineTo(40, 11); q.quadraticCurveTo(0, 25, -40, 11); q.closePath(); };
+    figure(g, [
+      { path: strap, col: LEATHER },
+      { path: body, col: LEATHER, detail: (q) => { q.globalAlpha = 0.5; q.setLineDash([3.5, 4.5]); q.beginPath(); q.moveTo(-36, 34); q.lineTo(36, 34); q.stroke(); q.setLineDash([]); q.globalAlpha = 1; } },
+      { path: flap, col: SATCHEL, light: (q) => { q.fillStyle = 'rgba(255,236,206,0.35)'; q.beginPath(); ell(q, 18, -8, 14, 5, -0.15); q.fill(); },
+        detail: (q) => { q.globalAlpha = 0.5; q.setLineDash([3.5, 4.5]); q.beginPath(); q.moveTo(-36, -10); q.lineTo(36, -10); q.stroke(); q.setLineDash([]); q.globalAlpha = 1; } },
+      { path: (q) => q.rect(-9, 9, 18, 16), col: BRASS, detail: (q) => { q.beginPath(); q.rect(-4, 13.5, 8, 7); q.stroke(); } },
+    ], S);
+  }
+
   const ICON = {
     slash: iconSlash, arrow: iconArrow, star: iconStar, lamp: iconLamp,
     stew: iconStew, tailwind: iconTailwind, courage: iconCourage, lodestone: iconLodestone,
@@ -2372,7 +2387,7 @@
     'slot.power': iconPower, 'slot.area': iconArea, 'slot.speed': iconSpeed, 'slot.hp': iconHp, 'slot.move': iconMove, 'slot.pickup': iconLodestone,
     'stat.dmg': iconPower, 'stat.arc': iconArea, 'stat.blast': iconArea, 'stat.radius': iconArea, 'stat.cd': iconTime, 'stat.heal': iconHeal,
     'stat.pierce': iconPierce,
-    pioneer: iconPioneer, lookout: iconLookout, stargazer: iconStargazer, lamplighter: iconLamplighter, gear: iconGear,
+    pioneer: iconPioneer, lookout: iconLookout, stargazer: iconStargazer, lamplighter: iconLamplighter, gear: iconGear, bag: iconBag,
   };
   // World pictures as small pictures: the part that says who it is, fitted to the square.
   const FIT = {

@@ -6,7 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>地圖外（暫名）</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="style.css?v=45d8f3e">
+<link rel="stylesheet" href="style.css?v=26456cc">
 </head>
 <body>
 <canvas id="game"></canvas>
@@ -53,7 +53,8 @@
 </section>
 
 <!-- Lobby: the plaza is drawn on the canvas and fills the screen. In its top left corner, you: your
-     head, name and level, and a number when skill points wait; it opens your skills. -->
+     head, name and level, and a number when skill points wait; it opens your skills. Beside you,
+     the bag (its picture, its name read aloud) opens your gear. -->
 <div id="lobbyUi" class="lobby-ui hidden">
   <div class="corner-left">
     <button type="button" id="btnSkills" class="me-btn" data-i18n-label="menu.skills">
@@ -64,6 +65,7 @@
       </span>
       <span id="skillsBadge" class="badge hidden"></span>
     </button>
+    <button type="button" id="btnBag" class="bag-btn" data-i18n-label="bag.label"></button>
   </div>
 </div>
 
@@ -235,6 +237,30 @@
   </div>
 </section>
 
+<!-- The bag (items.md), opened from the bag beside you in the corner or I in the plaza. You in what
+     you have on: the three numbers a run starts with over you, your three slots beside you (head,
+     body, hand, top to bottom). Every piece nobody has on, by slot and level. The piece picked shows
+     big along the bottom, against the one it would replace (▲ ▼), with 穿上. -->
+<section id="bagOv" class="overlay hidden">
+  <div class="panel bag-panel" role="dialog" aria-modal="true">
+    <div class="bag-me">
+      <div id="bagNums" class="bag-nums"></div>
+      <div class="bag-body">
+        <div id="bagSlots" class="bag-slots"></div>
+        <canvas id="bagFig" class="bag-fig"></canvas>
+      </div>
+    </div>
+    <div id="bagGrid" class="bag-grid"></div>
+    <div id="bagPick" class="bag-pick none">
+      <span id="pickGlow" class="pick-glow"><span id="pickFrame" class="tile-frame pick-frame"><span id="pickMark" class="tile-mark" aria-hidden="true"></span><canvas id="pickFig" class="pick-fig"></canvas></span></span>
+      <span id="pickStat" class="pick-stat"></span>
+      <span id="pickLock" class="pick-lock hidden"></span>
+      <button type="button" id="btnBagWear" class="primary"></button>
+    </div>
+    <button type="button" id="btnBagClose" class="icon-btn panel-x" data-i18n="panel.close" data-i18n-label="panel.closeLabel"></button>
+  </div>
+</section>
+
 <!-- Skill tree, opened from your picture in the corner or K in the plaza (only while its switch in
      skills.js is on). Every change is a plan until 確定; 取消 leaves the tree as it was. -->
 <section id="skillsOv" class="overlay hidden">
@@ -315,18 +341,18 @@
   </div>
 </section>
 
-<script src="fair.js?v=45d8f3e"></script>
-<script src="i18n.js?v=45d8f3e"></script>
-<script src="skills.js?v=45d8f3e"></script>
-<script src="game-core.js?v=45d8f3e"></script>
-<script src="items.js?v=45d8f3e"></script>
-<script src="lobby.js?v=45d8f3e"></script>
-<script src="save.js?v=45d8f3e"></script>
-<script src="world-art.js?v=45d8f3e"></script>
-<script src="stage-art.js?v=45d8f3e"></script>
-<script src="map.js?v=45d8f3e"></script>
-<script src="sound/sounds.js?v=45d8f3e"></script>
-<script src="sound/engine.js?v=45d8f3e"></script>
-<script src="game.js?v=45d8f3e"></script>
+<script src="fair.js?v=26456cc"></script>
+<script src="i18n.js?v=26456cc"></script>
+<script src="skills.js?v=26456cc"></script>
+<script src="game-core.js?v=26456cc"></script>
+<script src="items.js?v=26456cc"></script>
+<script src="lobby.js?v=26456cc"></script>
+<script src="save.js?v=26456cc"></script>
+<script src="world-art.js?v=26456cc"></script>
+<script src="stage-art.js?v=26456cc"></script>
+<script src="map.js?v=26456cc"></script>
+<script src="sound/sounds.js?v=26456cc"></script>
+<script src="sound/engine.js?v=26456cc"></script>
+<script src="game.js?v=26456cc"></script>
 </body>
 </html>

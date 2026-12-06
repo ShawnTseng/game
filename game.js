@@ -119,6 +119,7 @@
     document.title = t('doc.title');
     document.querySelectorAll('[data-i18n]').forEach((node) => { node.textContent = t(node.dataset.i18n); });
     if (PICS.has('gear')) $('gearMenu').firstElementChild.replaceChildren(pic('gear', 'gear', t('gear.icon'))); // ⚙️ drawn, its text the alt
+    $('btnBag').replaceChildren(pic('bag', 'me', '')); // its name is read aloud (data-i18n-label)
     document.querySelectorAll('[data-i18n-label]').forEach((node) => {
       const s = t(node.dataset.i18nLabel);
       node.setAttribute('aria-label', s);
@@ -131,6 +132,7 @@
       b.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
     if (visible('skillsOv')) renderSkills();
+    if (visible('bagOv')) renderBag();
     if (visible('statsOv')) renderStats();
     if (visible('keysOv')) renderKeys();
     if (visible('saveOv')) showRestoreMsg('', ''); // a message in the other language goes
@@ -165,7 +167,7 @@
     vinesnake: { emoji: '🐍', stage: true }, walnut: { emoji: '🪲', stage: true }, ripegiant: { emoji: '🍑', stage: true },
     eldertree: { emoji: '🌳', stage: true },
     light: { glyph: '✦', world: true }, crate: { emoji: '📦', world: true }, dawn: { emoji: '🌅' },
-    gate: { emoji: '🚪', world: true }, fallen: { emoji: '🏮' }, retreat: { emoji: '🚶' },
+    gate: { emoji: '🚪', world: true }, fallen: { emoji: '🏮' }, retreat: { emoji: '🚶' }, bag: { emoji: '🎒' },
     'slot.whirl': { emoji: '🌀' }, 'slot.multi': { glyph: '⇶' }, 'slot.freeze': { emoji: '❄️' }, 'slot.pillar': { emoji: '🔦' },
     'slot.power': { emoji: '⚔️' }, 'slot.area': { emoji: '⭕' }, 'slot.speed': { emoji: '⏩' },
     'slot.hp': { emoji: '🧥' }, 'slot.move': { emoji: '👟' }, 'slot.pickup': { emoji: '🕸️' },
@@ -201,7 +203,7 @@
     slot: [17, 17, 14], card: [46, 40, 40], line: [18, 18, 18], title: [44, 44, 40], bar: [20, 20, 17], boss: [40, 40, 36],
     table: [18, 18, 18], why: [17, 17, 17], hero: [24, 24, 21], prize: [56, 56, 48], outcome: [76, 76, 60],
     node: [18, 18, 18], need: [14, 14, 14], detail: [22, 22, 22], block: [15, 15, 15], msg: [17, 17, 17],
-    stat: [30, 30, 26], gear: [18, 18, 18], dmg: [22, 22, 20],
+    stat: [30, 30, 26], gear: [18, 18, 18], dmg: [22, 22, 20], me: [26, 26, 24], tile: [15, 15, 14],
   };
   const NARROW = matchMedia('(max-width: 600px)'), MID = matchMedia('(max-width: 760px)');
   function picPx(where) {
@@ -424,6 +426,8 @@
   let lootTimer = null;
   let lootFigs = [];        // the loot window's pictures of the character in each piece
   let lootSounds = [];      // the card sounds still to come while the cards turn
+  let bagFigs = [];         // the bag's pictures: you, each piece and the one picked
+  let bagPick = null;       // the id of the piece picked in the bag
 
   // UI-only effects. These use Math.random: looks only, never game results.
   let dmgNums = [], booms = [], slashes = [], trails = [], heals = [], puffs = [], frosts = [], pillars = [];
@@ -442,9 +446,9 @@
   const media = (q) => !!(window.matchMedia && window.matchMedia(q).matches);
   const reduceMotion = media('(prefers-reduced-motion: reduce)');
   const touchFirst = media('(hover: none) and (pointer: coarse)');
-  // One window at a time: the skill tree, and from ⚙️ the save file, the record and the keys. A
-  // question (askOv) sits over them.
-  const PANELS = ['skillsOv', 'saveOv', 'statsOv', 'keysOv'];
+  // One window at a time: the skill tree, the bag, and from ⚙️ the save file, the record and the
+  // keys. A question (askOv) sits over them.
+  const PANELS = ['skillsOv', 'bagOv', 'saveOv', 'statsOv', 'keysOv'];
   let hintOn = !storageGet(SEEN_KEY); // on a touch screen, how to move shows under you until you first move
   let labelHits = [];                  // screen boxes of the plaza labels, so a tap on a label counts
   let drawnBoxes = [];                 // every label drawn on the plaza last frame (the test page checks overlaps)
@@ -483,22 +487,29 @@
     PANELS.forEach(hide);
     dropAsk();
     plan = null;
+    bagFigs = [];
   }
   function openPanel(id) {
-    if (id === 'skillsOv' && (!SKILLS_ON || !curChar())) return;
+    if ((id === 'skillsOv' && !SKILLS_ON) || ((id === 'skillsOv' || id === 'bagOv') && !curChar())) return;
     closePanels();
     closeGear();
     keys.clear();
     stick = null;
     if (id === 'skillsOv') openSkills();
+    if (id === 'bagOv') openBag();
     if (id === 'statsOv') renderStats();
     if (id === 'keysOv') renderKeys();
     show(id);
+    if (id === 'bagOv') {
+      requestAnimationFrame(() => drawFigs(0, bagFigs)); // once it is laid out
+      const at = document.querySelector('#bagOv .bag-tile[aria-pressed="true"]');
+      if (at) at.focus({ preventScroll: true }); // the picked piece: Tab goes on to 穿上
+    }
     sfx('panel');
   }
   /**
-   * Esc, K (the skill tree) or a press beside a window: a question only closes; the skill tree asks
-   * first when its plan is not applied.
+   * Esc, K (the skill tree), I (the bag) or a press beside a window: a question only closes; the
+   * skill tree asks first when its plan is not applied.
    */
   function closeByUser() {
     if (visible('askOv')) dropAsk();
@@ -675,6 +686,7 @@
   function renderLobby(nowSec) {
     renderMe();
     drawFigs(nowSec, meFigs);
+    if (bagFigs.length && visible('bagOv')) drawFigs(nowSec, bagFigs); // drawn again only when one is new or its size changed
     const v = lobbyView(), s = v.scale, tm = reduceMotion ? 0 : nowSec;
     const ui = clamp(s, 0.85, 1.35); // labels grow and shrink with the plaza, within reason
     const spots = lobby.plaza.spots;
@@ -1185,6 +1197,12 @@
         o.size = Math.min(w, h) * (f.zoom || 1.75);
         const u = o.size / 100;
         World.draw(g, src.job, w / 2 + 1 * u, h / 2 + 25.5 * u, o);
+      } else if (f.focus) {
+        // one part of the figure filling the square (the bag's pieces): focus is [x, y, across]
+        // in figure units at size 100, from the point it stands on
+        o.size = (Math.min(w, h) * 100) / f.focus[2];
+        const u = o.size / 100;
+        World.draw(g, src.job, w / 2 - f.focus[0] * u, h / 2 - f.focus[1] * u, o);
       } else {
         o.size = Math.min(h * 1.07, w * 1.3);
         const u = o.size / 100;
@@ -2850,9 +2868,13 @@
     [['key.enter'], 'keys.ok'],
     [['key.esc', 'key.pause'], 'keys.pause'],
     [['key.skills'], 'menu.skills'],
+    [['key.bag'], 'bag.label'],
     [['key.cards'], 'keys.cards'],
     [['key.mute'], 'keys.mute'],
   ];
+  // What a row does as a picture, its word read aloud: moving is the boot (the hat's picture too),
+  // the bag the one in the corner. 12/6: the boot made room for I (a screen's words only go down).
+  const KEY_PIC = { 'keys.move': 'slot.move', 'bag.label': 'bag' };
   function renderKeys() {
     const body = $('keysBody');
     body.textContent = '';
@@ -2864,7 +2886,9 @@
         for (const face of t(k).split(' ')) group.append(el('kbd', 'key', face));
         caps.append(group);
       }
-      tr.append(caps, el('td', 'keys-what', t(what)));
+      const cell = el('td', 'keys-what', KEY_PIC[what] ? null : t(what));
+      if (KEY_PIC[what]) cell.append(pic(KEY_PIC[what], 'line', t(what)));
+      tr.append(caps, cell);
       body.append(tr);
     }
   }
@@ -2999,6 +3023,157 @@
     (btns[focusAt] || $('btnLootOk')).focus();
   }
 
+  // ------------------------------------------------------------ the bag: you and every piece
+
+  // The part of a figure a piece's picture shows, in figure units at size 100 from the point it
+  // stands on: [x, y, across]. A hat: the head; clothes: the body; a weapon: the whole figure.
+  const SLOT_FOCUS = { head: [0, -30, 70], body: [-2, 8, 60], hand: [6, -8, 80] };
+  const pickFig = { cv: $('pickFig'), kind: 'body', still: true, drawn: '', focus: null, src: null };
+
+  /** What a piece adds, as shown: +16 (health) or +8%. */
+  function pieceV(slot, v) {
+    return '+' + v + (slot === 'body' ? '' : '%');
+  }
+  /** A piece's picture: on you, alone, when you can wear it; a weapon of another job in that job's hands. */
+  function pieceSrc(c, it) {
+    const b = Items.BASES[it.base], mine = Items.canWear(c.job, it);
+    const src = { job: mine ? c.job : b.job || c.job, look: mine ? c.look : {}, wear: { [b.slot]: b.look } };
+    return () => src;
+  }
+  /** ⚔ ♥ 💨: what a run would start with, from the run's own sums (GameCore.heroNumbers), gear included. */
+  function bagNumbers(c) {
+    const n = Core.heroNumbers(c.job, SKILLS_ON ? c.skills : null, Items.gearTotals(save, c));
+    const pct = (v) => '+' + Math.round(v * 10) / 10 + '%';
+    return [['slot.power', pct(n.dmg)], ['slot.hp', String(Math.round(n.hp))], ['slot.move', pct(n.speed)]];
+  }
+
+  /** The bag opens on its first piece, or on what you have on when it is empty. */
+  function openBag() {
+    const c = curChar(), on = Items.worn(save, c);
+    const first = Items.bag(save, c.job)[0] || Items.BAG_ORDER.map((s) => on[s]).find(Boolean);
+    bagPick = first ? first.id : null;
+    $('bagOv').firstElementChild.setAttribute('aria-label', t('bag.label')); // read aloud only: you and the pieces say it
+    renderBag();
+  }
+
+  /**
+   * You in what you have on, the three numbers over you and your three slots beside you (head,
+   * body, hand, top to bottom; an empty one is a dashed square); every piece nobody has on, in the
+   * bag's order (Items.bag); the picked one along the bottom.
+   */
+  function renderBag() {
+    const c = curChar();
+    if (!c) return;
+    const on = Items.worn(save, c), list = Items.bag(save, c.job);
+    if (bagPick && !save.items.some((it) => it.id === bagPick)) bagPick = null;
+    bagFigs = [{ cv: $('bagFig'), kind: 'body', still: true, drawn: '', src: () => curChar() || c }];
+    const nums = $('bagNums');
+    nums.textContent = '';
+    for (const [code, text] of bagNumbers(c)) {
+      const n = el('span', 'bag-num');
+      n.append(pic(code, 'stat'), el('b', null, text));
+      nums.append(n);
+    }
+    const slots = $('bagSlots');
+    slots.textContent = '';
+    for (const s of Items.BAG_ORDER) slots.append(on[s] ? tileEl(c, on[s]) : el('span', 'bag-tile empty'));
+    const grid = $('bagGrid');
+    grid.textContent = '';
+    for (const it of list) grid.append(tileEl(c, it));
+    grid.classList.toggle('empty', !list.length);
+    if (!list.length) grid.append(pic('bag', 'outcome', '')); // nothing in it: the bag, faint
+    renderBagPick(c);
+  }
+
+  /**
+   * A piece as a tile: its picture in its rarity's frame (the loot card's shapes and marks, never
+   * colour alone) and what it adds; 🔒 when this job cannot wear it. Its rarity and name are read aloud.
+   */
+  function tileEl(c, it) {
+    const b = Items.BASES[it.base], st = Items.statOf(it), mine = Items.canWear(c.job, it);
+    const btn = el('button', 'bag-tile' + (mine ? '' : ' off') + (it.rare === 4 ? ' glow' : ''));
+    btn.type = 'button';
+    btn.dataset.id = it.id;
+    btn.setAttribute('aria-pressed', it.id === bagPick ? 'true' : 'false');
+    btn.setAttribute('aria-label', t('bag.aria', { rare: t('rare.' + it.rare), name: t('eq.' + it.base), v: pieceV(b.slot, st.v) }));
+    const frame = el('span', 'tile-frame r' + it.rare), mark = el('span', 'tile-mark', RARE_MARK[it.rare]);
+    mark.setAttribute('aria-hidden', 'true');
+    const cv = el('canvas', 'tile-fig');
+    bagFigs.push({ cv: cv, kind: 'body', still: true, drawn: '', focus: SLOT_FOCUS[b.slot], src: pieceSrc(c, it) });
+    const v = el('span', 'tile-v');
+    v.append(pic(STAT_PIC[b.slot], 'tile', ''), pieceV(b.slot, st.v));
+    frame.append(mark, cv, v);
+    if (!mine) {
+      const lock = el('span', 'tile-lock', '🔒');
+      lock.setAttribute('aria-hidden', 'true');
+      frame.append(lock);
+    }
+    btn.append(frame);
+    btn.addEventListener('click', () => pickPiece(it.id));
+    return btn;
+  }
+
+  /** A press on a piece picks it for the bar along the bottom; 穿上 there puts it on. */
+  function pickPiece(id) {
+    bagPick = id;
+    document.querySelectorAll('#bagOv .bag-tile[data-id]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.id === id ? 'true' : 'false'));
+    const c = curChar();
+    if (c) renderBagPick(c);
+    if (pickFig.src) drawFigs(0, [pickFig]);
+  }
+
+  /**
+   * The bar along the bottom: the picked piece big, what it adds against the one on in its slot
+   * ("+8% → +12% ▲": ▲ more, ▼ less) and 穿上; ✓ 穿著 when it is on; 🔒 and the job that can wear
+   * it, by its picture, when this one cannot.
+   */
+  function renderBagPick(c) {
+    const it = bagPick ? save.items.find((x) => x.id === bagPick) : null;
+    $('bagPick').classList.toggle('none', !it); // keeps its room, so nothing moves when one is picked
+    if (!it) return;
+    const b = Items.BASES[it.base], st = Items.statOf(it), mine = Items.canWear(c.job, it);
+    const now = Items.worn(save, c)[b.slot], isOn = !!now && now.id === it.id;
+    $('pickFrame').className = 'tile-frame pick-frame r' + it.rare;
+    $('pickGlow').classList.toggle('glow', it.rare === 4);
+    $('pickMark').textContent = RARE_MARK[it.rare];
+    Object.assign(pickFig, { focus: SLOT_FOCUS[b.slot], src: pieceSrc(c, it), drawn: '' });
+    if (bagFigs.indexOf(pickFig) < 0) bagFigs.push(pickFig);
+    const stat = $('pickStat');
+    stat.textContent = '';
+    stat.append(pic(STAT_PIC[b.slot], 'detail'));
+    if (mine && !isOn) {
+      const cmp = Items.compare(save, c, it), to = el('span', 'pick-to', '→ ' + pieceV(b.slot, st.v)); // the new value and its arrow stay together
+      if (cmp) to.append(el('span', cmp > 0 ? 'loot-up' : 'loot-down', cmp > 0 ? ' ▲' : ' ▼'));
+      stat.append(' ' + pieceV(b.slot, now ? Items.statOf(now).v : 0) + ' ', to);
+    } else {
+      stat.append(' ' + pieceV(b.slot, st.v));
+    }
+    const btn = $('btnBagWear'), lock = $('pickLock');
+    btn.classList.toggle('hidden', !mine);
+    lock.classList.toggle('hidden', mine);
+    if (mine) {
+      btn.textContent = t(isOn ? 'loot.worn' : 'loot.wear');
+      btn.classList.toggle('on', isOn);
+      btn.disabled = isOn || saveLocked;
+    } else {
+      lock.replaceChildren('🔒 ', pic(b.job, 'detail', t('hero.' + b.job + '.name')));
+    }
+  }
+
+  /** 穿上: the picked piece goes on (the one it replaces goes into the bag); a number it changed bumps. */
+  function bagWear() {
+    const id = bagPick, c0 = curChar();
+    if (!id || !c0) return;
+    const before = bagNumbers(c0).map((x) => x[1]);
+    if (!changeSave((s) => Items.wear(s, curId, id))) return;
+    renderBag();
+    const c = curChar(), after = c ? bagNumbers(c).map((x) => x[1]) : before;
+    if (!reduceMotion) [...$('bagNums').children].forEach((n, i) => n.classList.toggle('bump', before[i] !== after[i]));
+    drawFigs(0, bagFigs);
+    const tile = document.querySelector('#bagSlots [data-id="' + id + '"]'); // the piece, in its slot now
+    if (tile) tile.focus();
+  }
+
   /**
    * What the run gave the character. Levels on: its level and a big bar of how far to the next
    * one, filling while "+N 經驗值" counts up (looks only, about a second, growth.md); each level it
@@ -3129,9 +3304,10 @@
       return;
     }
     if (panelOpen()) {
-      if (e.code === 'Escape' || (e.code === 'KeyK' && !typing && visible('skillsOv') && !visible('askOv'))) {
+      if (e.code === 'Escape' || (!typing && !visible('askOv') &&
+          ((e.code === 'KeyK' && visible('skillsOv')) || (e.code === 'KeyI' && !e.repeat && visible('bagOv'))))) {
         e.preventDefault();
-        closeByUser(); // K closes the skill tree it opened
+        closeByUser(); // K closes the skill tree it opened, I the bag
       }
       return;
     }
@@ -3162,6 +3338,10 @@
       if (e.code === 'KeyK' && SKILLS_ON) {
         e.preventDefault();
         openPanel('skillsOv');
+      }
+      if (e.code === 'KeyI' && !e.repeat) {
+        e.preventDefault();
+        openPanel('bagOv');
       }
       return; // another character is chosen from ⚙️, after a question: no key leaves the town
     }
@@ -3302,6 +3482,8 @@
   // You in the corner open your skills (with the tree's switch off, it only shows you).
   if (SKILLS_ON) $('btnSkills').addEventListener('click', () => openPanel('skillsOv'));
   else $('btnSkills').disabled = true;
+  $('btnBag').addEventListener('click', () => openPanel('bagOv')); // the bag beside you
+  $('btnBagWear').addEventListener('click', bagWear);
   $('btnMake').addEventListener('click', makeNow);
   $('btnMakeBack').addEventListener('click', showDesk);
   $('makeName').addEventListener('input', (e) => {
@@ -3339,7 +3521,7 @@
   document.addEventListener('click', (e) => {
     if ($('gearMenu').open && !$('gearMenu').contains(e.target)) closeGear();
   });
-  ['btnSaveClose', 'btnStatsClose', 'btnKeysClose'].forEach((id) => $(id).addEventListener('click', closePanels));
+  ['btnSaveClose', 'btnStatsClose', 'btnKeysClose', 'btnBagClose'].forEach((id) => $(id).addEventListener('click', closePanels));
   $('btnBackup').addEventListener('click', downloadBackup);
   $('btnRestore').addEventListener('click', () => {
     $('fileIn').value = '';
@@ -3358,6 +3540,7 @@
       else showCreate();
     }
     if (visible('skillsOv')) renderSkills();
+    if (visible('bagOv')) renderBag();
     if (visible('statsOv')) renderStats();
   });
   $('tamperToggle').addEventListener('change', (e) => {

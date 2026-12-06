@@ -271,6 +271,24 @@
     return out;
   }
 
+  /** One sum per stat: a hero's skills and gear (both cleaned) added, never multiplied. */
+  function statTotals(hero, skills, gear) {
+    const tot = Object.assign({}, Object.keys(skills).length ? Skills.statTotals(hero.id, skills) : {});
+    for (const k of Object.keys(gear)) tot[k] = (tot[k] || 0) + gear[k];
+    return tot;
+  }
+
+  /**
+   * What a hero starts a run with, as the bag shows it (items.md: the numbers people see come from
+   * the run's own sums, gear included): { dmg: its own attack +%, hp: max HP, speed: moving +% }.
+   * skills and gear as createGame takes them.
+   */
+  function heroNumbers(heroId, skills, gear) {
+    const hero = HEROES.find(function (h) { return h.id === heroId; }) || HEROES[0];
+    const tot = statTotals(hero, Skills.ON && skills ? Skills.clean(hero.id, skills) : {}, cleanGear(gear));
+    return { dmg: tot[hero.weapon + '.dmg'] || 0, hp: PLAYER_HP + (tot['player.hp'] || 0), speed: tot['player.speed'] || 0 };
+  }
+
   // Each job's own skill (skills.js ACTIVE, read with Skills.val): whirl, freeze and pillar go off
   // on their own clock (st.act) once something is in reach; multi rides on every shot. Nothing
   // here draws a random number, and without the skill none of it runs, so a run without it plays
@@ -342,8 +360,7 @@
     const hero = HEROES.find(function (h) { return h.id === opts.heroId; }) || HEROES[0];
     const skills = Skills.ON && opts.skills ? Skills.clean(hero.id, opts.skills) : {};
     const gear = cleanGear(opts.gear);
-    const tot = Object.assign({}, Object.keys(skills).length ? Skills.statTotals(hero.id, skills) : {});
-    for (const k of Object.keys(gear)) tot[k] = (tot[k] || 0) + gear[k];
+    const tot = statTotals(hero, skills, gear);
     const mods = Object.keys(tot).length ? skillMods(tot) : NO_MODS;
     const own = Skills.activeSlot(hero.id), ownLv = own && skills[own] ? skills[own] : 0;
     const S = Fair.toBytes(opts.serverSeed);
@@ -1783,6 +1800,7 @@
     ACTIVE_SKILLS: ACTIVE_SKILLS,
     DEALT_BY: DEALT_BY,
     skillMods: skillMods,
+    heroNumbers: heroNumbers,
     createGame: createGame,
     update: update,
     chooseLevelUp: chooseLevelUp,

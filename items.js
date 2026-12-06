@@ -225,6 +225,26 @@
     return st.v > was ? 1 : st.v < was ? -1 : 0;
   }
 
+  // The bag's order of slots: top to bottom on a character (items.md: by slot, then level).
+  const BAG_ORDER = Object.freeze(['head', 'body', 'hand']);
+
+  /**
+   * The bag: every piece nobody has on, in its order. By slot (BAG_ORDER); then the ones a
+   * character of job can put on; then the higher level, the rarer, the more it adds; newest first.
+   * A piece this build does not know stays out (it stays in the save).
+   */
+  function bag(save, job) {
+    const on = wornIds(save);
+    return (save.items || []).map(function (it, i) { return { it: it, i: i, st: statOf(it) }; })
+      .filter(function (x) { return x.st && !on.has(x.it.id); })
+      .sort(function (a, b) {
+        return BAG_ORDER.indexOf(BASES[a.it.base].slot) - BAG_ORDER.indexOf(BASES[b.it.base].slot) ||
+          (canWear(job, b.it) ? 1 : 0) - (canWear(job, a.it) ? 1 : 0) ||
+          (b.it.lv || 1) - (a.it.lv || 1) || b.it.rare - a.it.rare || b.st.v - a.st.v || b.i - a.i;
+      })
+      .map(function (x) { return x.it; });
+  }
+
   /** Whether rarity rare of a piece (its base) was ever got: the collection book's light. */
   function gotRare(save, base, rare) {
     const f = save && save.found && has(save.found, base) ? save.found[base] : null;
@@ -294,6 +314,7 @@
     HOLES: HOLES,
     SURE_AFTER: SURE_AFTER,
     BAG_MAX: BAG_MAX,
+    BAG_ORDER: BAG_ORDER,
     STATS: STATS,
     BASES: BASES,
     STAGES: STAGES,
@@ -308,6 +329,7 @@
     gearTotals: gearTotals,
     gearLooks: gearLooks,
     compare: compare,
+    bag: bag,
     receive: receive,
     gotRare: gotRare,
     wear: wear,
