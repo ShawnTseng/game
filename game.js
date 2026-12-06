@@ -166,7 +166,7 @@
     wailfruit: { emoji: '🍑', stage: true }, wailet: { emoji: '🍒', stage: true }, spitbloom: { emoji: '🌼', stage: true },
     vinesnake: { emoji: '🐍', stage: true }, walnut: { emoji: '🪲', stage: true }, ripegiant: { emoji: '🍑', stage: true },
     eldertree: { emoji: '🌳', stage: true },
-    light: { glyph: '✦', world: true }, crate: { emoji: '📦', world: true }, dawn: { emoji: '🌅' },
+    light: { glyph: '✦', world: true }, crate: { emoji: '📦', world: true }, dawn: { emoji: '🌤️' },
     gate: { emoji: '🚪', world: true }, fallen: { emoji: '🏮' }, retreat: { emoji: '🚶' }, bag: { emoji: '🎒' },
     'slot.whirl': { emoji: '🌀' }, 'slot.multi': { glyph: '⇶' }, 'slot.freeze': { emoji: '❄️' }, 'slot.pillar': { emoji: '🔦' },
     'slot.power': { emoji: '⚔️' }, 'slot.area': { emoji: '⭕' }, 'slot.speed': { emoji: '⏩' },

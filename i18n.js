@@ -20,7 +20,7 @@
   const LANGS = ['zh', 'en'];
 
   const zh = {
-    'doc.title': '地圖外（暫名）',
+    'doc.title': '無影島',
     // ⚙️ 語言: each language by its own name
     'lang.zh': '中文',
     'lang.en': 'English',
@@ -78,7 +78,7 @@
     'create.go': '開始',
     // the maker's name field (read aloud); a new character starts with one of charNames, ready to use
     'make.name': '名字',
-    'open.line': '撐到天亮。',
+    'open.line': '撐到霧散。',
     'look.job': '職業',
     'look.face': '臉',
     'look.hair': '髮型',
@@ -150,7 +150,7 @@
 
     // The end screen: how it ended in big words over its own picture, the night's two numbers, and
     // what the character got (experience, a level).
-    'end.win': '撐到天亮',
+    'end.win': '撐到霧散',
     'end.lose': '倒下',
     'end.surrender': '撤退',
     'end.time': '⏱ {time}',
@@ -282,13 +282,13 @@
     // ⚙️ 戰績: four numbers, each under its picture
     'stats.title': '📊 戰績',
     'stats.runs': '局數',
-    'stats.wins': '撐到天亮',
+    'stats.wins': '撐到霧散',
     'stats.best': '最久',
     'stats.most': '最多打倒',
   };
 
   const en = {
-    'doc.title': 'Beyond the Map (working title)',
+    'doc.title': 'Nusquamia',
     // ⚙️ Language: each language by its own name
     'lang.zh': '中文',
     'lang.en': 'English',
@@ -346,7 +346,7 @@
     'create.go': 'Start',
     // the maker's name field (read aloud); a new character starts with one of charNames, ready to use
     'make.name': 'Name',
-    'open.line': 'Make it to dawn.',
+    'open.line': 'Lift the fog.',
     'look.job': 'Job',
     'look.face': 'Face',
     'look.hair': 'Hair',
@@ -418,7 +418,7 @@
 
     // The end screen: how it ended in big words over its own picture, the night's two numbers, and
     // what the character got (experience, a level).
-    'end.win': 'Made it to dawn',
+    'end.win': 'Fog lifted',
     'end.lose': 'Defeated',
     'end.surrender': 'Retreated',
     'end.time': '⏱ {time}',
@@ -550,7 +550,7 @@
     // ⚙️ Record: four numbers, each under its picture
     'stats.title': '📊 Record',
     'stats.runs': 'Runs',
-    'stats.wins': 'Dawns',
+    'stats.wins': 'Wins',
     'stats.best': 'Longest',
     'stats.most': 'Most defeated',
   };
