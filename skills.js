@@ -7,13 +7,16 @@
  *
  * The numbers are jobs.md's first-job table (6 slots, the same numbers as before the jobs) plus
  * one skill of each job's own (ACTIVE: a new move in the run, not a bigger number), 7 slots a
- * job; test-skills.mjs checks they still equal it. Skills never touch a draw: no odds table, no
- * level-up options, no crate. Points come from the character's level (growth.md: GROWTH and
+ * job; test-skills.mjs checks they still equal it. Skills never touch the odds: no odds table,
+ * no weight, no crate. One thing reaches the level-up options, on purpose (7d, 12/6): the job's
+ * own move is not there at the start of a run but drawn in it like an attack, a level a card up to
+ * its level here (moveCap). Points come from the character's level (growth.md: GROWTH and
  * the functions under "character levels"), or with LEVELS off from each run (POINTS).
  *
  * Stats (素質, ATTRS and the functions under "stats"): four, one per job. A character starts with
  * its job's threshold in its job's stat, each level gives a stat point to put in any of the four,
- * and each point put into a stat adds to the attack of that stat's job, in one sum with skills and gear.
+ * and each point put into the stat of a job it has adds to that job's attack, in one sum with
+ * skills and gear (another job's stat waits for that job).
  *
  * Browser: plain <script> before game-core.js; sets globalThis.Skills.  Node: require or import it.
  */
@@ -119,9 +122,12 @@
   // Stats (素質, jobs.md "第 11 塊"): four, each the one a job leans on. Every job needs NEED of
   // its own stat (its threshold), and a character starts with exactly that in its job's stat and
   // 0 in the others. Each level gives stat points (GROWTH.attrPerLevel) to put where its player
-  // likes; each point put into a stat adds PCT % to the damage of that stat's job's attack (and so
-  // to the job's own skill, a percent of that attack), the same sum as the skills and gear. The
-  // start only meets the threshold: it adds nothing. Points come back for free, never below the start.
+  // likes; each point put into the stat of a job the character has adds PCT % to the damage of
+  // that job's attack (and so to the job's own skill, a percent of that attack), the same sum as
+  // the skills and gear. Another job's stat adds nothing until the character has that job: a
+  // job's four attacks are all its own (第 11b 塊), so agility never helps a swordsman's sword
+  // wave. The start only meets the threshold: it adds nothing. Points come back for free, never
+  // below the start.
   const ATTRS = Object.freeze({
     ids: Object.freeze(['str', 'agi', 'int', 'spi']),
     job: Object.freeze({ str: 'pioneer', agi: 'lookout', int: 'stargazer', spi: 'lamplighter' }),
@@ -152,6 +158,17 @@
   function activeSlot(job) {
     const s = SLOTS.find(function (x) { return x.active && x.job === job; });
     return s ? s.slot : null;
+  }
+
+  /**
+   * How far cards take the job's own move in a run (7d): its level in these skills, cleaned as a
+   * run cleans them; 0 when skills are off or it was never learned (then no move card is drawn).
+   * Its first card brings level 1 and each one after a level more, as an attack's do.
+   */
+  function moveCap(job, levels) {
+    const slot = activeSlot(job);
+    if (!ON || !slot || !levels) return 0;
+    return clean(job, levels)[slot] || 0;
   }
 
   /** What game-core.js reads for a job's own skill at a level (1 to its max); 0 for anything unknown. */
@@ -535,11 +552,15 @@
     return back;
   }
 
-  /** What the points put in add, per stat id of game-core.js ('slash.dmg': % and so on). */
-  function attrTotals(put) {
-    const p = cleanAttrs(put), out = {};
+  /**
+   * What the points put in add, per stat id of game-core.js ('slash.dmg': % and so on), for a
+   * character of these jobs (one job id, or a list). Only the stat of a job it has counts: a
+   * job's attacks are its own (jobs.md 第 11b 塊), so another job's stat waits for that job.
+   */
+  function attrTotals(jobs, put) {
+    const p = cleanAttrs(put), out = {}, mine = [].concat(jobs || []);
     for (const id of ATTRS.ids) {
-      if (!p[id]) continue;
+      if (!p[id] || mine.indexOf(ATTRS.job[id]) === -1) continue;
       const k = JOBS[ATTRS.job[id]].power.stat;
       out[k] = Math.round(((out[k] || 0) + p[id] * ATTRS.PCT) * 100) / 100;
     }
@@ -587,6 +608,7 @@
     ATTRS: ATTRS,
     tree: tree,
     activeSlot: activeSlot,
+    moveCap: moveCap,
     val: val,
     node: node,
     nameKey: nameKey,

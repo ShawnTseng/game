@@ -89,7 +89,7 @@
   function itemName(label) {
     if (label === 'heal30') return t('item.heal30', { pct: Math.round(Core.HEAL_FALLBACK * 100) });
     const m = /^([a-z]+)#(\d+)$/.exec(label || '');
-    if (m) return t('name.' + m[1]) + ' ' + pipText(+m[2], Core.MAX_LEVEL);
+    if (m) return thingName(m[1]) + ' ' + pipText(+m[2], Core.MAX_LEVEL);
     return label ? t('chest.' + label) : '?';
   }
   /** A level out of max as dots, for tables and copied text: ●●○○○. */
@@ -154,11 +154,18 @@
   const World = window.WorldArt || null;
   // stage: drawn by stage-art.js, the places past Bone Beach (stand-ins until the new art style, stages.md)
   const Stage = window.StageArt || null;
+  // jobs: each job's own attacks past its first (job-art.js; stand-ins until the new art style, jobs.md 第 11b 塊)
+  const Job = window.JobArt || null;
   const PlaceMap = window.PlaceMap || null; // the guild's map (map.js), opened by 出發
   const ART = {
     pioneer: { emoji: '🛡️', world: true }, lookout: { emoji: '🏹', world: true },
     stargazer: { emoji: '🔭', world: true }, lamplighter: { emoji: '🏮', world: true },
     slash: { emoji: '🗡️' }, arrow: { emoji: '🎯' }, star: { emoji: '🌠' }, lamp: { emoji: '🔆' },
+    // each job's own attacks past its first: the Swordsman's, the Archer's, the Mage's, the Priest's
+    wave: { emoji: '🌙' }, slam: { emoji: '🪨' }, cry: { emoji: '📣' },
+    dagger: { emoji: '🔪' }, rain: { emoji: '🌧️' }, gale: { emoji: '🌪️' },
+    flame: { emoji: '🔥' }, bolt: { emoji: '🔮' }, ward: { glyph: '⬡' },
+    hammer: { emoji: '🔨' }, ray: { emoji: '💫' }, judge: { emoji: '⚖️' },
     stew: { emoji: '🍲' }, tailwind: { emoji: '💨' }, courage: { emoji: '💪' }, lodestone: { emoji: '🧲' },
     heal: { emoji: '🩹' }, vacuum: { emoji: '✨' }, bomb: { emoji: '💥' }, legend: { emoji: '🌟' }, heal30: { emoji: '🩹' },
     snakelet: { emoji: '🐍', world: true }, lacedragon: { emoji: '🦎', world: true }, flyfish: { emoji: '🐟', world: true },
@@ -186,14 +193,33 @@
   function slotCode(job, slot) {
     return ART['slot.' + job + '.' + slot] ? 'slot.' + job + '.' + slot : 'slot.' + slot;
   }
+  // A run names every attack as its job's own (jobs.md 第 11b 塊): the weapon's id picks the
+  // numbers, the job picks the name and the picture; the job's move goes by its skill slot.
+  function runJob() {
+    return state && state.hero ? state.hero.id : curJob();
+  }
+  /** The picture code of an attack, the job's move or a boost in a run. */
+  function thingCode(id) {
+    if (Core.WEAPON_IDS.includes(id)) return Core.attackOf(runJob(), id);
+    if (Core.ACTIVE_SKILLS.includes(id)) return slotCode(runJob(), id);
+    return id;
+  }
+  /** Its name, the same way. */
+  function thingName(id) {
+    if (Core.WEAPON_IDS.includes(id)) return t('name.' + Core.attackOf(runJob(), id));
+    if (Core.ACTIVE_SKILLS.includes(id)) return t(Skills.nameKey(runJob(), id));
+    return t('name.' + id);
+  }
 
   // Small pictures on the page: world-art.js draws a code as a sticker the size of the text beside
   // it (every attack, boost, prize, skill slot, card number and job, the monsters, the crate, the
-  // glimmer, the gate, and the pictures that end a night). A string carries a picture as a
+  // glimmer, the gate, and the pictures that end a night), stage-art.js the grove's monsters and
+  // job-art.js the jobs' own attacks past their first. A string carries a picture as a
   // mark (picMark), so a dictionary line can place it, and setRich turns the marks into pictures.
   // Copied text keeps the text form (icon).
   const STAGE_PICS = new Set(Stage && Stage.iconURL ? Stage.MONSTERS : []);
-  const PICS = new Set((World && World.iconURL ? World.ICONS.concat(World.MONSTERS, ['crate', 'light', 'gate']) : []).concat([...STAGE_PICS]));
+  const JOB_PICS = new Set(Job && Job.iconURL ? Job.CODES : []);
+  const PICS = new Set((World && World.iconURL ? World.ICONS.concat(World.MONSTERS, ['crate', 'light', 'gate']) : []).concat([...STAGE_PICS], [...JOB_PICS]));
   const PIC_MARK = /\uE000([^\uE001]*)\uE001/;
   function picMark(code) {
     return PICS.has(code) ? '\uE000' + code + '\uE001' : icon(code);
@@ -215,7 +241,7 @@
   }
   /** A code's small picture where it sits: an img with its text form as alt, or that text where there is no picture. */
   function pic(code, where, alt) {
-    const px = picPx(where), url = STAGE_PICS.has(code) ? Stage.iconURL(code, px) : PICS.has(code) ? World.iconURL(code, px) : '';
+    const px = picPx(where), url = JOB_PICS.has(code) ? Job.iconURL(code, px) : STAGE_PICS.has(code) ? Stage.iconURL(code, px) : PICS.has(code) ? World.iconURL(code, px) : '';
     const text = alt == null ? icon(code) : alt;
     if (!url) return document.createTextNode(text);
     const img = new Image(px, px);
@@ -810,12 +836,12 @@
   /** The page's small pictures a run can show, at their sizes on this screen. */
   function runPics() {
     const at = (codes, where) => codes.map((c) => [c, picPx(where)]);
-    const items = Core.WEAPON_IDS.concat(Core.PASSIVE_IDS), prizes = Fair.CHEST_TABLE.map((c) => c.id);
-    return [].concat(at(items, 'slot'), at(items.concat(['heal30']), 'card'), at(Core.WEAPON_IDS, 'line'),
+    const attacks = Core.WEAPON_IDS.map(thingCode), items = attacks.concat(Core.PASSIVE_IDS), prizes = Fair.CHEST_TABLE.map((c) => c.id);
+    return [].concat(at(items, 'slot'), at(items.concat(['heal30']), 'card'), at(attacks, 'line'),
       at(Object.keys(ART).filter((k) => k.startsWith('stat.')), 'line'), at([Core.BOSS_TYPE], 'boss'),
       at(['light', 'crate'], 'title'), at(prizes, 'prize'), at(Object.values(OUTCOME_PIC), 'outcome'),
       ODDS_ON ? at(items.concat(prizes), 'table') : [], at([Core.BOSS_TYPE], 'why'))
-      .filter((q) => PICS.has(q[0]));
+      .filter((q) => PICS.has(q[0]) && !JOB_PICS.has(q[0])); // job-art.js draws its own when asked
   }
 
   // Top left in the town, you: your head, name and level with how far to the next one, and how
@@ -1766,12 +1792,22 @@
     }
   }
 
-  /** The lantern's light: a warm ring going out from you, as far as it reaches. */
+  /**
+   * How a way to hit looks in this run: the job's own attack from job-art.js (a crescent of light,
+   * a fan of flames, arrows dropping...), or the world's first one when it is the job's first attack.
+   */
+  const WORLD_FX = { slash: 'slash', arrow: 'arrow', star: 'star', lamp: 'ring' };
+  function fxOf(w) {
+    const a = Core.attackOf(state.hero.id, w);
+    return (a !== w && Job && Job.fx[a]) || World.fx[WORLD_FX[w]];
+  }
+
+  /** The ring from you (the lantern's light, or the job's own), going out as far as it reaches. */
   function drawPulses() {
     if (!World) return;
-    const p = state.player;
+    const p = state.player, fx = fxOf('lamp');
     const life = Core.WEAPONS.lamp.expand + 0.25;
-    for (const pu of state.pulses) World.fx.ring(ctx, p.x, p.y, Math.max(1, pu.r), Math.min(1, pu.age / life));
+    for (const pu of state.pulses) fx(ctx, p.x, p.y, Math.max(1, pu.r), Math.min(1, pu.age / life));
   }
 
   /**
@@ -1897,16 +1933,18 @@
     }
   }
 
-  /** Arrows in flight, pointing where they fly, with a short dashed line behind each. */
+  /** Shots in flight (arrows, or the job's own), pointing where they fly. */
   function drawArrows() {
     if (!World) return;
+    const fx = fxOf('arrow');
     for (const ar of state.arrows) {
-      World.fx.arrow(ctx, ar.x, ar.y, Math.atan2(ar.vy, ar.vx), Math.min(90, Math.hypot(ar.x - ar.sx, ar.y - ar.sy)));
+      fx(ctx, ar.x, ar.y, Math.atan2(ar.vy, ar.vx), Math.min(90, Math.hypot(ar.x - ar.sx, ar.y - ar.sy)));
     }
   }
 
-  /** The dashed line an arrow leaves behind, fading fast. */
+  /** The dashed line an arrow leaves behind, fading fast (the jobs' other shots draw their own). */
   function drawTrails() {
+    if (Core.attackOf(state.hero.id, 'arrow') !== 'arrow') return;
     ctx.setLineDash([10, 8]);
     ctx.lineWidth = 2;
     for (const tr of trails) {
@@ -1926,11 +1964,11 @@
     for (const s of state.stars) World.fx.mark(ctx, s.x, s.y, s.r, 1 - Math.max(0, s.t) / fall);
   }
 
-  /** The stars themselves, dropping onto their circles at the last moment. */
+  /** The stars themselves (or the job's own strike), dropping onto their circles at the last moment. */
   function drawFallingStars() {
     if (!World) return;
-    const drop = Math.min(0.32, Core.WEAPONS.star.fall);
-    for (const s of state.stars) if (s.t <= drop) World.fx.star(ctx, s.x, s.y, 1 - Math.max(0, s.t) / drop, 13);
+    const drop = Math.min(0.32, Core.WEAPONS.star.fall), fx = fxOf('star');
+    for (const s of state.stars) if (s.t <= drop) fx(ctx, s.x, s.y, 1 - Math.max(0, s.t) / drop, 13);
   }
 
   function drawPlayer(nowSec, tm) {
@@ -2010,11 +2048,11 @@
     return side;
   }
 
-  /** The broadsword's cuts: a crescent around you toward each cut, as wide and as far as it reaches. */
+  /** The cuts (the broadsword's crescent, or the job's own) toward each cut, as wide and as far as it reaches. */
   function drawSlashes() {
     if (!World) return;
-    const p = state.player;
-    for (const sl of slashes) World.fx.slash(ctx, p.x, p.y - 4, sl.a, sl.r * 0.9, sl.age / LIFE.slash, sl.arc);
+    const p = state.player, fx = fxOf('slash');
+    for (const sl of slashes) fx(ctx, p.x, p.y - 4, sl.a, sl.r * 0.9, sl.age / LIFE.slash, sl.arc);
   }
 
   /** Healing in the light: plus marks rising from you. */
@@ -2156,7 +2194,7 @@
 
   function updateSlots() {
     const p = state.player;
-    let sig = lang + picPx('slot'); // a phone turned on its side gets its pictures at the new size
+    let sig = lang + picPx('slot') + (state.act ? 'm' + state.act.lv : ''); // a phone turned on its side gets its pictures at the new size
     for (const id of Core.WEAPON_IDS) sig += p.weapons[id];
     for (const id of Core.PASSIVE_IDS) sig += p.passives[id];
     if (sig === slotSig) return;
@@ -2165,11 +2203,12 @@
     box.textContent = '';
     const add = (id, lv, kind) => {
       const s = el('span', 'slot ' + kind);
-      s.title = t('pips.aria', { name: t('name.' + id), lv: lv, max: Core.MAX_LEVEL });
-      s.append(richEl('span', 'slot-icon', picMark(id), 'slot'), pipsEl('slot-dots', lv, Core.MAX_LEVEL));
+      s.title = t('pips.aria', { name: thingName(id), lv: lv, max: Core.MAX_LEVEL });
+      s.append(richEl('span', 'slot-icon', picMark(thingCode(id)), 'slot'), pipsEl('slot-dots', lv, Core.MAX_LEVEL));
       box.append(s);
     };
     for (const id of Core.WEAPON_IDS) if (p.weapons[id]) add(id, p.weapons[id], 'weapon');
+    if (state.act) add(state.act.slot, state.act.lv, 'weapon'); // the job's move, once drawn (7d)
     for (const id of Core.PASSIVE_IDS) if (p.passives[id]) add(id, p.passives[id], 'passive');
   }
 
@@ -2178,15 +2217,24 @@
   function cardLines(card) {
     if (card.kind === 'heal') return []; // its name already says how much
     if (card.kind === 'passive') return [t('pdesc.' + card.target, Core.PASSIVES[card.target])];
-    if (card.from === 0) return [t('intro.' + card.target)];
+    if (card.kind === 'move') return [moveLine(card)];
+    if (card.from === 0) return [t('intro.' + thingCode(card.target))]; // the job's own attack's line
     return card.changes.map((c) => t('stat.change', {
       stat: statLabel(card.target, c.stat), from: fmtStat(c.from), to: fmtStat(c.to),
     }));
   }
 
+  /** The job's move on a card, as the skill tree says it: what it does at the level it comes at, or the change. */
+  function moveLine(card) {
+    const job = runJob(), nd = Skills.node(job, card.target);
+    return t(Skills.effectKey(job, card.target), {
+      v: card.from === 0 ? Skills.amountText(nd, card.to) : t('skills.change', { a: Skills.amountText(nd, card.from), b: Skills.amountText(nd, card.to) }),
+    });
+  }
+
   /** How many uses the attack's own picture; every other change has a picture of its own. */
   function statLabel(weapon, stat) {
-    if (stat === 'count') return picMark(weapon);
+    if (stat === 'count') return picMark(thingCode(weapon));
     return picMark('stat.' + stat) || t('stat.' + stat);
   }
 
@@ -2196,9 +2244,9 @@
     const top = el('div', 'card-top');
     if (card.pinned) { b.classList.add('pinned'); top.append(el('span', 'card-pin', TOOL_MARK.pin)); } // 📌: it comes first while it can
     top.append(el('span', 'card-tag tag-' + card.category, icon('cat.' + card.category))); // 1 2 3 pick it too: see ⚙️ 快捷鍵
-    b.append(top, richEl('div', 'card-icon', picMark(card.target) || '?', 'card'));
-    const m = /^([a-z]+)#(\d+)$/.exec(card.label || ''); // an attack or a boost: its dots after this card
-    b.append(el('div', 'card-name', m ? t('name.' + m[1]) : itemName(card.label)));
+    b.append(top, richEl('div', 'card-icon', picMark(thingCode(card.target)) || '?', 'card'));
+    const m = /^([a-z]+)#(\d+)$/.exec(card.label || ''); // an attack, the job's move or a boost: its dots after this card
+    b.append(el('div', 'card-name', m ? thingName(m[1]) : itemName(card.label)));
     if (m) b.append(pipsEl('card-dots', +m[2], Core.MAX_LEVEL, true));
     const ul = el('ul', 'card-desc');
     for (const line of cardLines(card)) ul.append(richEl('li', null, line, 'line'));
@@ -2213,10 +2261,10 @@
     return tr;
   }
 
-  /** An odds row's picture: the last part of its id is the code. */
+  /** An odds row's picture: the last part of its id is the thing. */
   function iconOf(itemId) {
     const parts = String(itemId).split(':');
-    return picMark(parts[parts.length - 1]);
+    return picMark(thingCode(parts[parts.length - 1]));
   }
 
   /** The odds tables (behind ⓘ) name a card's kind in words, after the card's own mark. */
@@ -2471,14 +2519,14 @@
       const own = Core.ACTIVE_SKILLS.includes(s);
       const mark = el('span', 'dmg-pic');
       mark.setAttribute('aria-hidden', 'true'); // its name stands beside it
-      mark.append(pic(own ? slotCode(job, s) : s, 'dmg'));
+      mark.append(pic(own ? slotCode(job, s) : s === 'bomb' ? s : Core.attackOf(job, s), 'dmg'));
       const bar = el('span', 'dmg-bar');
       bar.setAttribute('aria-hidden', 'true');
       bar.append(el('i'));
       bar.firstChild.style.width = (st.dealt[s] / st.dealt[by[0]] * 100).toFixed(1) + '%';
       const li = el('li', 'dmg-row');
       li.dataset.src = s;
-      li.append(mark, el('span', 'dmg-name', t(own ? Skills.nameKey(job, s) : s === 'bomb' ? 'chest.bomb' : 'name.' + s)),
+      li.append(mark, el('span', 'dmg-name', t(own ? Skills.nameKey(job, s) : s === 'bomb' ? 'chest.bomb' : 'name.' + Core.attackOf(job, s))),
         bar, el('span', 'dmg-n', fmtNum(st.dealt[s])));
       box.append(li);
     }
@@ -2613,7 +2661,7 @@
     // draw, the draw total, and a replay of every level-up pool from the hero's start.
     const res = Core.verifyRun({
       commitment: proof.commitment, serverSeed: proof.serverSeed, playerSeed: proof.playerSeed,
-      heroId: proof.heroId, draws: proof.draws, log: currentLog(),
+      heroId: proof.heroId, draws: proof.draws, log: currentLog(), skills: proof.skills,
     });
     const box = $('verifyResult');
     box.textContent = '';
@@ -2873,8 +2921,16 @@
       const pct = (n) => '+' + Math.round(n * Skills.ATTRS.PCT * 100) / 100 + '%', put = h.put[selAttr] || 0;
       setRich($('sdIcon'), picMark(job), 'detail');
       $('sdName').textContent = t('attr.' + selAttr);
-      setRich($('sdFx'), picMark(weapon) + ' ' + picMark('stat.dmg') + ' ' +
-        (h.ap >= 1 ? t('skills.change', { a: pct(put), b: pct(put + 1) }) : pct(put)), 'detail');
+      // its own job's stat adds to its attack; another job's counts toward that job's need, and adds
+      // nothing until the character has that job (jobs.md 第 11b 塊): the one big 🔒 of what waits,
+      // that job's picture and its points out of the need
+      if (job === id) {
+        setRich($('sdFx'), picMark(weapon) + ' ' + picMark('stat.dmg') + ' ' +
+          (h.ap >= 1 ? t('skills.change', { a: pct(put), b: pct(put + 1) }) : pct(put)), 'detail');
+      } else {
+        setRich($('sdFx'), picMark(job) + ' ' + Skills.attrValues(id, h.put)[selAttr] + '/' + Skills.ATTRS.NEED, 'detail');
+        $('sdFx').prepend(lockMark(), ' ');
+      }
       $('btnMinus').disabled = saveLocked || put === 0; // never below its start
       $('btnPlus').textContent = t('skills.plus');
       $('btnPlus').disabled = saveLocked || h.ap < 1;

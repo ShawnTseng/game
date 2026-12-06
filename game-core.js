@@ -51,13 +51,24 @@
   const HEAL_FALLBACK = 0.3;
   const MAX_EVENTS = 900;
 
-  // The four first jobs (jobs.md). Each starts its run with its own attack.
+  // The four first jobs (jobs.md). Each starts its run with its own attack (weapon). The other
+  // three ways to hit (WEAPONS below: a cut in front, a shot that flies, a strike where they crowd,
+  // a ring from you) come in its run as attacks of its own (jobs.md 第 11b 塊, 12/6: a job never
+  // draws another job's attack): `attacks` names each one for the job, by the weapon whose numbers
+  // it uses. Only the name and the look are the job's; the numbers, the draws and the save keep
+  // the weapon's id.
   const HEROES = Object.freeze([
-    Object.freeze({ id: 'pioneer', weapon: 'slash' }),
-    Object.freeze({ id: 'lookout', weapon: 'arrow' }),
-    Object.freeze({ id: 'stargazer', weapon: 'star' }),
-    Object.freeze({ id: 'lamplighter', weapon: 'lamp' }),
+    Object.freeze({ id: 'pioneer', weapon: 'slash', attacks: Object.freeze({ slash: 'slash', arrow: 'wave', star: 'slam', lamp: 'cry' }) }),
+    Object.freeze({ id: 'lookout', weapon: 'arrow', attacks: Object.freeze({ slash: 'dagger', arrow: 'arrow', star: 'rain', lamp: 'gale' }) }),
+    Object.freeze({ id: 'stargazer', weapon: 'star', attacks: Object.freeze({ slash: 'flame', arrow: 'bolt', star: 'star', lamp: 'ward' }) }),
+    Object.freeze({ id: 'lamplighter', weapon: 'lamp', attacks: Object.freeze({ slash: 'hammer', arrow: 'ray', star: 'judge', lamp: 'lamp' }) }),
   ]);
+
+  /** The job's own attack that uses a weapon's numbers (its name and look): attackOf('pioneer', 'arrow') is 'wave'. */
+  function attackOf(heroId, weapon) {
+    const h = HEROES.find(function (x) { return x.id === heroId; });
+    return h && h.attacks[weapon] ? h.attacks[weapon] : weapon;
+  }
 
   const WEAPON_IDS = Object.freeze(['slash', 'arrow', 'star', 'lamp']);
   const PASSIVE_IDS = Object.freeze(['stew', 'tailwind', 'courage', 'lodestone']);
@@ -264,8 +275,10 @@
 
   // The stats a skill may change, and how: '%' stats multiply the run's value where it is read
   // (next to the passives), player.hp adds to the starting max HP. Each job's three own slots
-  // change its own attack only (jobs.md). No skill reaches a draw: levelUpPool, Fair's tables
-  // and verifyRun never see them.
+  // change its own attack only (jobs.md). One skill reaches the draws, on purpose (7d, 12/6): the
+  // job's own move is drawn in the run, a level a card up to its level in the tree (moveCap), so
+  // levelUpPool offers it and verifyRun counts it from the skills in the proof. Fair's tables and
+  // the weights never see skills.
   const SKILL_STATS = Object.freeze([
     'slash.dmg', 'slash.reach', 'slash.cd',
     'arrow.dmg', 'arrow.range', 'arrow.cd',
@@ -308,7 +321,7 @@
   function statTotals(hero, skills, gear, put) {
     const tot = Object.assign({}, Object.keys(skills).length ? Skills.statTotals(hero.id, skills) : {});
     for (const k of Object.keys(gear)) tot[k] = (tot[k] || 0) + gear[k];
-    const pt = Skills.attrTotals(put);
+    const pt = Skills.attrTotals(hero.id, put);
     for (const k of Object.keys(pt)) tot[k] = Math.round(((tot[k] || 0) + pt[k]) * 100) / 100;
     return tot;
   }
@@ -426,7 +439,13 @@
       gear: Object.freeze(gear),
       attrs: Object.freeze(Skills.attrValues(hero.id, put)),
       mods: mods,
-      act: ownLv ? { slot: own, lv: ownLv, t: Skills.val(own, 'cd', ownLv) } : null, // the job's own skill and its clock
+      // The job's own move (7d): none at the start, and only a move learned in the tree is drawn. Its
+      // first card brings level 1, each one after a level more up to its level in the tree (moveCap);
+      // the legend chest can take it past that, to MAX_LEVEL. Taking its card does not use up the
+      // level-up (chooseLevelUp). act: { slot, lv, t: its clock } once drawn.
+      act: null,
+      moveSlot: own,
+      moveCap: ownLv,
       player: {
         x: 0, y: 0, r: PLAYER_R, hp: PLAYER_HP + mods.hp, maxHp: PLAYER_HP + mods.hp, inv: 0,
         level: 1, xp: 0, xpNext: xpNeed(1),
@@ -1498,8 +1517,9 @@
   // ---------------------------------------------------------------- level-ups and crates
 
   /**
-   * The current level-up pool, in a fixed order. label = "<id>#<level after picking>". Cards
-   * banished this run (st.banned) are not in it.
+   * The current level-up pool, in a fixed order: the four attacks (w:), the job's own move (m:, 7d)
+   * and the boosts (p:). label = "<id>#<level after picking>". Cards banished this run (st.banned)
+   * are not in it.
    */
   function levelUpPool(st) {
     const p = st.player, PW = Fair.PUBLIC_WEIGHTS, pool = [], out = st.banned || [];
@@ -1509,12 +1529,25 @@
       if (lv === 0) pool.push({ id: 'w:' + id, label: id + '#1', category: 'weapon_new', w: PW.weapon_new });
       else if (lv < MAX_LEVEL) pool.push({ id: 'w:' + id, label: id + '#' + (lv + 1), category: 'weapon_up', w: PW.weapon_up });
     }
+    if (st.moveCap > 0 && out.indexOf('m:' + st.moveSlot) === -1) {
+      // the job's own move (7d): drawn as an attack is, with an attack's weight, up to its level in the tree
+      const lv = st.act ? st.act.lv : 0;
+      if (lv === 0) pool.push({ id: 'm:' + st.moveSlot, label: st.moveSlot + '#1', category: 'weapon_new', w: PW.weapon_new });
+      else if (lv < st.moveCap) pool.push({ id: 'm:' + st.moveSlot, label: st.moveSlot + '#' + (lv + 1), category: 'weapon_up', w: PW.weapon_up });
+    }
     for (let i = 0; i < PASSIVE_IDS.length; i++) {
       const id = PASSIVE_IDS[i], lv = p.passives[id];
       if (out.indexOf('p:' + id) !== -1) continue;
       if (lv < MAX_LEVEL) pool.push({ id: 'p:' + id, label: id + '#' + (lv + 1), category: 'passive', w: PW.passive });
     }
     return pool;
+  }
+
+  /** The job's own move from a card or the legend chest (changes st): the first brings level 1, each one after a level more. */
+  function moveUp(st) {
+    if (!(st.moveCap > 0)) return;
+    if (!st.act) st.act = { slot: st.moveSlot, lv: 1, t: Skills.val(st.moveSlot, 'cd', 1) };
+    else st.act.lv = Math.min(MAX_LEVEL, st.act.lv + 1);
   }
 
   /** The pinned cards that come first in an offer from this pool: those still in it, in pin order. */
@@ -1534,9 +1567,9 @@
 
   function makeCard(st, step) {
     const parts = step.id.split(':');
-    const kind = parts[0] === 'w' ? 'weapon' : 'passive';
+    const kind = parts[0] === 'w' ? 'weapon' : parts[0] === 'm' ? 'move' : 'passive';
     const target = parts[1];
-    const from = kind === 'weapon' ? st.player.weapons[target] : st.player.passives[target];
+    const from = kind === 'weapon' ? st.player.weapons[target] : kind === 'move' ? (st.act ? st.act.lv : 0) : st.player.passives[target];
     return {
       id: step.id, label: step.label, category: step.category, w: step.w, W: step.W, n: step.n,
       kind: kind, target: target, from: from, to: from + 1,
@@ -1637,6 +1670,8 @@
       p.hp = Math.min(p.maxHp, p.hp + p.maxHp * HEAL_FALLBACK);
     } else if (card.kind === 'weapon') {
       p.weapons[card.target] = Math.min(MAX_LEVEL, p.weapons[card.target] + 1);
+    } else if (card.kind === 'move') {
+      moveUp(st);
     } else {
       p.passives[card.target] = Math.min(MAX_LEVEL, p.passives[card.target] + 1);
       if (card.target === 'stew') {
@@ -1658,7 +1693,9 @@
     if (!card) return false;
     applyCard(st, card);
     if (st.offer.entryIndex >= 0) st.fair.log[st.offer.entryIndex].chosenId = card.id;
-    st.pendingLevelUps = Math.max(0, st.pendingLevelUps - 1);
+    // The job's own move does not use up the level-up (11b): another offer follows, so drawing it
+    // never costs an attack a level (jobs-sim: one pick spent on it cost 13 to 20 points at Lv 1).
+    if (card.kind !== 'move') st.pendingLevelUps = Math.max(0, st.pendingLevelUps - 1);
     st.offer = null;
     st.phase = 'play';
     nextPrompt(st);
@@ -1667,7 +1704,7 @@
 
   function anyWeaponUpgradable(st) {
     const w = st.player.weapons;
-    return WEAPON_IDS.some(function (id) { return w[id] > 0 && w[id] < MAX_LEVEL; });
+    return WEAPON_IDS.some(function (id) { return w[id] > 0 && w[id] < MAX_LEVEL; }) || (!!st.act && st.act.lv < MAX_LEVEL);
   }
 
   function openChest(st) {
@@ -1720,6 +1757,7 @@
           const id = WEAPON_IDS[i];
           if (p.weapons[id] > 0) p.weapons[id] = Math.min(MAX_LEVEL, p.weapons[id] + 1);
         }
+        if (st.act) moveUp(st); // the job's move is an attack too, once drawn: this can take it past its level in the tree
         break;
     }
   }
@@ -1772,7 +1810,10 @@
     }
     const hero = HEROES.find(function (h) { return h.id === pr.heroId; });
     if (!hero) return fail('hero');
-    const sim = { player: { weapons: {}, passives: {} }, banned: [] };
+    // The job's move is drawn up to its level in the tree (7d), so the proof's skills say what its
+    // cards are; without them no move card was in any pool.
+    const sim = { player: { weapons: {}, passives: {} }, banned: [], act: null,
+      moveSlot: Skills.activeSlot(hero.id), moveCap: Skills.moveCap(hero.id, pr.skills) };
     const p = sim.player;
     for (let k = 0; k < WEAPON_IDS.length; k++) p.weapons[WEAPON_IDS[k]] = 0;
     for (let k = 0; k < PASSIVE_IDS.length; k++) p.passives[PASSIVE_IDS[k]] = 0;
@@ -1793,6 +1834,7 @@
             const id = WEAPON_IDS[k];
             if (p.weapons[id] > 0) p.weapons[id] = Math.min(MAX_LEVEL, p.weapons[id] + 1);
           }
+          if (sim.act) moveUp(sim);
         }
         continue;
       }
@@ -1816,6 +1858,7 @@
       if (e.pickedIds.indexOf(e.chosenId) === -1) return fail('chosen', { entry: i });
       const parts = String(e.chosenId).split(':');
       if (parts[0] === 'w') p.weapons[parts[1]] = Math.min(MAX_LEVEL, p.weapons[parts[1]] + 1);
+      else if (parts[0] === 'm') moveUp(sim);
       else p.passives[parts[1]] = Math.min(MAX_LEVEL, p.passives[parts[1]] + 1);
     }
     return base;
@@ -1856,6 +1899,7 @@
     ELITE_EVERY: ELITE_EVERY,
     MAX_LEVEL: MAX_LEVEL,
     HEROES: HEROES,
+    attackOf: attackOf,
     WEAPON_IDS: WEAPON_IDS,
     PASSIVE_IDS: PASSIVE_IDS,
     WEAPONS: WEAPONS,
