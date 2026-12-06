@@ -29,8 +29,8 @@
     'map.go': '▶',
     'map.goLabel': '出發',
     'map.suggest': '建議 {lv}',
-    'map.lifted': '霧散 {n} 次',
-    'map.lifted.one': '霧散 {n} 次',
+    'map.lifted': '贏 {n} 次',
+    'map.lifted.one': '贏 {n} 次',
     'map.boss': '王',
     'place.town': '霧邊鎮',
     'place.beach': '巨骨灘',
@@ -83,7 +83,7 @@
     'create.go': '開始',
     // the maker's name field (read aloud); a new character starts with one of charNames, ready to use
     'make.name': '名字',
-    'open.line': '撐到霧散。',
+    'open.line': '打倒王，霧就會散。',
     'look.job': '職業',
     'look.sex': '性別',
     'look.sex.m': '男',
@@ -158,7 +158,7 @@
 
     // The end screen: how it ended in big words over its own picture, the night's two numbers, and
     // what the character got (experience, a level).
-    'end.win': '撐到霧散',
+    'end.win': '勝利',
     'end.lose': '倒下',
     'end.surrender': '撤退',
     'end.time': '⏱ {time}',
@@ -299,7 +299,7 @@
     // ⚙️ 戰績: four numbers, each under its picture
     'stats.title': '📊 戰績',
     'stats.runs': '局數',
-    'stats.wins': '撐到霧散',
+    'stats.wins': '勝利',
     'stats.best': '最久',
     'stats.most': '最多打倒',
   };
@@ -314,8 +314,8 @@
     'map.go': '▶',
     'map.goLabel': 'Start',
     'map.suggest': 'Suggested {lv}',
-    'map.lifted': 'Fog lifted {n} times',
-    'map.lifted.one': 'Fog lifted {n} time',
+    'map.lifted': '{n} wins',
+    'map.lifted.one': '{n} win',
     'map.boss': 'Boss',
     'place.town': 'Fogside',
     'place.beach': 'Bone Beach',
@@ -368,7 +368,7 @@
     'create.go': 'Start',
     // the maker's name field (read aloud); a new character starts with one of charNames, ready to use
     'make.name': 'Name',
-    'open.line': 'Lift the fog.',
+    'open.line': 'Beat the boss to lift the fog.',
     'look.job': 'Job',
     'look.sex': 'Gender',
     'look.sex.m': 'Man',
@@ -443,7 +443,7 @@
 
     // The end screen: how it ended in big words over its own picture, the night's two numbers, and
     // what the character got (experience, a level).
-    'end.win': 'Fog lifted',
+    'end.win': 'Victory',
     'end.lose': 'Defeated',
     'end.surrender': 'Retreated',
     'end.time': '⏱ {time}',
