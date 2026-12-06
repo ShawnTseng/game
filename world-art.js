@@ -12,7 +12,8 @@
  *   ground    the first night's beach, foggy sand: WorldArt.ground; the town's plaza: townFloor,
  *             townWall; the opening's quay: quay, quayEdge
  *   effects   WorldArt.fx: the four jobs' attacks and the boss's shot (drawn live)
- *   small     every attack, boost, crate prize, skill slot, card number and job, the settings cog, the bag (WorldArt.ICONS), and the
+ *   small     every attack, boost, crate prize, skill slot, card number and job, the settings cog, the bag, each
+ *             piece of gear by itself and the slots' grey outlines (WorldArt.ICONS), and the
  *             world codes, as stickers 14 to 46 CSS px square: WorldArt.icon, iconURL
  *   opening   five pictures when a character is made (world-full.md): the old map in a bookshop at
  *             night, the touch, the ink drawing you, Fog Harbor and your job's master, the blank
@@ -2379,6 +2380,79 @@
     ], S);
   }
 
+  // ---------------------------------------------------------------- a piece alone (items.md 4a2)
+
+  // The bag shows each piece by itself, so a hat reads as a hat: made from the same parts the
+  // figures wear (hatParts, the top, weaponParts) with no one in them. piece.<look> is a piece in
+  // its colours; part.head, part.body and part.hand are the slots' grey outlines, for an empty
+  // slot and the start of each row of the bag: a hat, a shirt and a sword, the shapes that say
+  // hat, clothes and weapon even small (a bow or a staff in outline is only a thin line).
+  const WEAPON_KEY = { blade: 'pioneer', bow: 'lookout', staff: 'stargazer', pole: 'lamplighter' };
+  // [middle along the weapon from the hand, how much to grow it]: the sword is short, the staff long
+  const WEAPON_FIT = { pioneer: [-12.3, 2.15], lookout: [-1.2, 1.7], stargazer: [-24, 1.22], lamplighter: [-19, 1.4] };
+  const HAT_FIT = { straw: [1.4, -19.5, 1.45], fincrest: [0, -17.3, 1.85], treehat: [0.3, -19.2, 1.7] };
+  const PART_GREY = ['#6b7391', '#434a61'];
+  /** Lines as thick on the page when the parts are grown k times. */
+  function grownStyle(S, k) {
+    return Object.assign({}, S, { u: S.u * k, lw: S.lw / k, il: S.il / k, sh: S.sh / k, cut: S.cut / k, off: S.off / k });
+  }
+  /** A weapon leaning right as its job holds it, with no hand or sleeve: [parts, middle x, y, grow]. */
+  function weaponAlone(job, G) {
+    const P = { wa: 38, glow: 0, pull: 0 }, z = { x: 0, y: 0 }, list = [];
+    weaponParts(list, job, JOBS[job], P, { fh: z, Sf: z, Ef: z, nh: z }, SKINS.tan, false, G);
+    list.shift(); // the sleeve before it
+    list.pop();   // the hand after it
+    const f = WEAPON_FIT[job], c = on(z, 0, f[0], P.wa * D);
+    return [list, c.x, c.y, f[1]];
+  }
+  /** The clothes as a top with short sleeves, the vest panels over it, the cape (when it has one) behind. */
+  function clothesAlone(G) {
+    const J = Object.assign({}, JOBS.pioneer, G ? { top: G.top, vest: G.vest || JOBS.pioneer.vest } : {});
+    const T = (fn) => fn, list = [];
+    if (G && G.cape) list.push({ path: (q) => {
+      q.moveTo(-9.6, -18.4); q.quadraticCurveTo(-16.6, -4, -16, 13.6);
+      for (const p of [[-12.6, 10.4], [-9.6, 15.6], [-6.4, 10.8], [-3.2, 16.2], [0.2, 11], [3.6, 15.8], [6.8, 10.6], [10.2, 15.4], [13.4, 10.6]]) q.lineTo(p[0], p[1]);
+      q.lineTo(16, 13.6); q.quadraticCurveTo(16.6, -4, 8.6, -18.4); q.closePath();
+    }, col: G.cape });
+    list.push(sleevePart({ x: -8.2, y: -15.4 }, { x: -14, y: -8.4 }, { x: -15.8, y: -6 }, J.top, false));
+    list.push(sleevePart({ x: 7.4, y: -15.4 }, { x: 13.2, y: -8.4 }, { x: 15, y: -6 }, J.top, false));
+    const top = list.length;
+    torsoParts(list, 'pioneer', J, null, { H: { x: 0, y: 0 }, L: 0 });
+    list.length = top + (G ? 3 : 1); // the top and its vest panels; not the pioneer's own belt and scarf
+    if (G && G.stripe) list.splice(top + 1, 0, stripesPart(T, 4.6, 0.6, G.stripe));
+    return [list, 0, -2, 2.2];
+  }
+  function pieceAlone(look) {
+    const G = GEAR[look];
+    if (G.hat) { const f = HAT_FIT[G.hat], list = []; hatParts(list, (fn) => fn, G.hat); return [list, f[0], f[1], f[2]]; }
+    for (const k of Object.keys(WEAPON_KEY)) if (G[k]) return weaponAlone(WEAPON_KEY[k], G);
+    return clothesAlone(G);
+  }
+  function drawAlone(g, S, it, grey) {
+    const k = it[3];
+    g.save(); g.scale(k, k); g.translate(-it[1], -it[2]);
+    if (grey) {
+      // one flat shape with its outline: the slot waits for a piece
+      const parts = it[0].filter((p) => p.path && (p.col || p.fill));
+      g.lineJoin = 'round'; g.lineCap = 'round'; g.lineWidth = (S.lw * 1.6) / k; g.strokeStyle = PART_GREY[1];
+      for (const p of parts) { g.beginPath(); p.path(g); g.stroke(); }
+      g.fillStyle = PART_GREY[0];
+      for (const p of parts) { g.beginPath(); p.path(g); g.fill(); }
+    } else {
+      figure(g, it[0], grownStyle(S, k));
+    }
+    g.restore();
+  }
+  const PIECE_ICONS = {};
+  for (const look of Object.keys(GEAR)) PIECE_ICONS['piece.' + look] = (g, S) => drawAlone(g, S, pieceAlone(look), false);
+  // a hat with a tall crown and a wide brim
+  const HAT_OUTLINE = [{ path: (q) => ell(q, 0, 10, 40, 10, 0), col: PART_GREY },
+    { path: (q) => { q.moveTo(-21, 10); q.bezierCurveTo(-23, -14, -16, -27, 0, -27); q.bezierCurveTo(16, -27, 23, -14, 21, 10); q.closePath(); }, col: PART_GREY }];
+  PIECE_ICONS['part.head'] = (g, S) => drawAlone(g, S, [HAT_OUTLINE, 0, -6, 1.05], true);
+  PIECE_ICONS['part.body'] = (g, S) => drawAlone(g, S, clothesAlone(null), true);
+  PIECE_ICONS['part.hand'] = (g, S) => drawAlone(g, S, weaponAlone('pioneer', {}), true);
+  const FLAT = new Set(Object.keys(PIECE_ICONS).filter((k) => k.startsWith('part.'))); // no paper rim: an outline, not a sticker
+
   const ICON = {
     slash: iconSlash, arrow: iconArrow, star: iconStar, lamp: iconLamp,
     stew: iconStew, tailwind: iconTailwind, courage: iconCourage, lodestone: iconLodestone,
@@ -2389,6 +2463,7 @@
     'stat.pierce': iconPierce,
     pioneer: iconPioneer, lookout: iconLookout, stargazer: iconStargazer, lamplighter: iconLamplighter, gear: iconGear, bag: iconBag,
   };
+  Object.assign(ICON, PIECE_ICONS);
   // World pictures as small pictures: the part that says who it is, fitted to the square.
   const FIT = {
     light: { x0: -30, y0: -30, x1: 30, y1: 30 },
@@ -2466,8 +2541,10 @@
       };
     }
     draw(g, px / 2, px / 2, iconFit(draw, size, res, rim, 1.45 * iconStyle(u).lw * u * res));
-    if (own) finish(g, paperGrain, 0.14, 0); else finish(g, sp.texture, sp.alpha || 0, 0);
-    addRim(c, Math.max(1, rim * res));
+    if (!FLAT.has(code)) { // a slot's grey outline stays flat
+      if (own) finish(g, paperGrain, 0.14, 0); else finish(g, sp.texture, sp.alpha || 0, 0);
+      addRim(c, Math.max(1, rim * res));
+    }
     p = { c: c, w: size, h: size };
     cache.set(key, p);
     cacheBytes += px * px * 4;

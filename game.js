@@ -204,7 +204,9 @@
     table: [18, 18, 18], why: [17, 17, 17], hero: [24, 24, 21], prize: [56, 56, 48], outcome: [76, 76, 60],
     node: [18, 18, 18], need: [14, 14, 14], detail: [22, 22, 22], block: [15, 15, 15], msg: [17, 17, 17],
     stat: [30, 30, 26], gear: [18, 18, 18], dmg: [22, 22, 20], me: [26, 26, 24], tile: [15, 15, 14],
-    foe: [32, 32, 26], elite: [38, 38, 32], chief: [50, 50, 42], piece: [24, 24, 20],
+    foe: [32, 32, 26], elite: [38, 38, 32], chief: [50, 50, 42], bit: [24, 24, 20], // the map card's monsters (bit: a small one that pops out of a bigger one)
+    piece: [44, 44, 34], pieceBig: [76, 76, 54], partRow: [26, 26, 22], // the bag: a piece, the picked one, a row's slot
+    pieceCard: [88, 88, 76], // a loot card's piece
   };
   const NARROW = matchMedia('(max-width: 600px)'), MID = matchMedia('(max-width: 760px)');
   function picPx(where) {
@@ -426,9 +428,8 @@
   let flyTimer = null;
   let loot = null;          // the pieces the run that just ended brought: { items, shown }, or null
   let lootTimer = null;
-  let lootFigs = [];        // the loot window's pictures of the character in each piece
   let lootSounds = [];      // the card sounds still to come while the cards turn
-  let bagFigs = [];         // the bag's pictures: you, each piece and the one picked
+  let bagFigs = [];         // the bag's picture of you in what you have on
   let bagPick = null;       // the id of the piece picked in the bag
 
   // UI-only effects. These use Math.random: looks only, never game results.
@@ -683,7 +684,7 @@
     const foes = el('div', 'mc-foes');
     for (const m of p.foes) {
       const said = !m.met ? '？' : m.rank === 'boss' ? t('enemy.' + m.type) : icon(m.type);
-      const img = pic(m.type, m.rank === 'boss' ? 'chief' : m.rank === 'elite' ? 'elite' : m.piece ? 'piece' : 'foe', said);
+      const img = pic(m.type, m.rank === 'boss' ? 'chief' : m.rank === 'elite' ? 'elite' : m.piece ? 'bit' : 'foe', said);
       if (img.classList) {
         img.classList.add('mc-' + m.rank);
         if (!m.met) img.classList.add('unmet');
@@ -1217,9 +1218,8 @@
       const cv = f.cv, w = cv.clientWidth, h = cv.clientHeight;
       if (!w || !h) continue;
       const src = f.src(), look = src.look || {};
-      // a whole figure wears its gear: a saved character's own (its gear holds the pieces' ids), or
-      // the looks a picture was given (wear)
-      const gear = f.kind === 'head' ? null : src.id != null && save ? Items.gearLooks(save, src) : src.wear || null;
+      // a whole figure wears its gear: a saved character's own (its gear holds the pieces' ids)
+      const gear = f.kind === 'head' || src.id == null || !save ? null : Items.gearLooks(save, src);
       let anim = 'idle', frame = 0;
       if (!reduceMotion && !f.still) {
         const A = World.frames(src.job, 'attack'), k = nowSec % 3.2;
@@ -1251,12 +1251,6 @@
         o.size = Math.min(w, h) * (f.zoom || 1.75);
         const u = o.size / 100;
         World.draw(g, src.job, w / 2 + 1 * u, h / 2 + 25.5 * u, o);
-      } else if (f.focus) {
-        // one part of the figure filling the square (the bag's pieces): focus is [x, y, across]
-        // in figure units at size 100, from the point it stands on
-        o.size = (Math.min(w, h) * 100) / f.focus[2];
-        const u = o.size / 100;
-        World.draw(g, src.job, w / 2 - f.focus[0] * u, h / 2 - f.focus[1] * u, o);
       } else {
         o.size = Math.min(h * 1.07, w * 1.3);
         const u = o.size / 100;
@@ -3049,7 +3043,16 @@
 
   // What a piece adds, by its picture (the skill slots' own): attack, health, moving.
   const STAT_PIC = { hand: 'slot.power', body: 'slot.hp', head: 'slot.move' };
-  const RARE_MARK = { 1: '', 2: '', 3: '◆', 4: '★' }; // with the frame's shape and the word, never colour alone
+  // A star per rarity (★ 普通 to ★★★★ 傳說, more is rarer), with the frame's shape and the word: never
+  // colour alone (Shawn is red-green colour-blind, and 精良's blue and 稀有's purple look alike to him).
+  const RARE_MARK = { 1: '★', 2: '★★', 3: '★★★', 4: '★★★★' };
+  /** A piece's rarity as its stars and its word: ★★★ 稀有. */
+  function rareEl(it, cls) {
+    const box = el('span', cls), stars = el('span', 'stars', RARE_MARK[it.rare]);
+    stars.setAttribute('aria-hidden', 'true');
+    box.append(stars, el('span', 'rare-word', t('rare.' + it.rare)));
+    return box;
+  }
 
   /** When the window opens: after the experience bar has filled (the eye goes there first). */
   function lootWait() {
@@ -3059,8 +3062,8 @@
 
   /**
    * The run's pieces, one card each: face down, then turning over one by one (0.3 s each; at once
-   * with reduced motion). A card: its rarity as the frame's shape and a word, the character in the
-   * piece, its name, what it adds (▲ more than what it has on now, ▼ less), and 穿上. 收下, Esc or
+   * with reduced motion). A card: its rarity as the frame's shape, its stars and its word, the piece
+   * by itself, its name, what it adds (▲ more than what it has on now, ▼ less), and 穿上. 收下, Esc or
    * Enter closes it; every piece stays in the bag either way. A press on 再出發 or 回城 before it
    * opened opens it first, so no run's pieces go by unseen.
    */
@@ -3074,7 +3077,6 @@
     sfx('panel');
     // a card sound as each one turns (its front shows from 0.4 s, one every 0.35 s: style.css)
     if (!reduceMotion) lootSounds = loot.items.map((it, i) => setTimeout(() => sfx('pick'), 400 + 350 * i));
-    requestAnimationFrame(() => drawFigs(0, lootFigs));
     $('btnLootOk').focus({ preventScroll: true }); // a phone with many cards scrolls: start at the first ones
   }
   function lootFirst() {
@@ -3091,7 +3093,6 @@
     clearTimeout(lootTimer);
     hushLoot();
     hide('lootOv');
-    lootFigs = [];
   }
   function hushLoot() {
     lootSounds.forEach(clearTimeout);
@@ -3102,9 +3103,7 @@
     const box = $('lootCards');
     box.textContent = '';
     box.classList.toggle('turning', !!turning);
-    lootFigs = [];
     const c = runChar && Save.char(save, runChar.id);
-    const on = c ? Items.gearLooks(save, c) : {};
     loot.items.forEach((it, i) => {
       const b = Items.BASES[it.base], st = Items.statOf(it);
       const card = el('div', 'loot-card r' + it.rare);
@@ -3112,16 +3111,13 @@
       const back = el('div', 'loot-back'); // face down: the monster whose sack it was
       back.append(pic(it.src && PICS.has(it.src.from) ? it.src.from : 'crate', 'prize', ''));
       const front = el('div', 'loot-front');
-      const mark = el('span', 'loot-mark', RARE_MARK[it.rare]);
-      mark.setAttribute('aria-hidden', 'true');
-      const cv = el('canvas', 'loot-fig');
-      const wearing = Object.assign({}, on, { [b.slot]: b.look });
-      lootFigs.push({ cv: cv, kind: 'body', still: true, drawn: '', src: () => ({ job: c ? c.job : state.hero.id, look: c ? c.look : runChar.look, wear: wearing }) });
+      const art = el('span', 'loot-pic');
+      art.append(piecePic(it, 'pieceCard'));
       const stat = el('span', 'loot-stat');
       stat.append(pic(STAT_PIC[b.slot], 'gear'), ' +' + st.v + (b.slot === 'body' ? '' : '%'));
       const cmp = c ? Items.compare(save, c, it) : 0;
       if (cmp) stat.append(el('span', cmp > 0 ? 'loot-up' : 'loot-down', cmp > 0 ? ' ▲' : ' ▼'));
-      front.append(mark, el('span', 'loot-rare', t('rare.' + it.rare)), cv, el('span', 'loot-name', t('eq.' + it.base)), stat);
+      front.append(rareEl(it, 'loot-rare'), art, el('span', 'loot-name', t('eq.' + it.base)), stat);
       if (c) {
         const isOn = c.gear[b.slot] === it.id;
         const btn = el('button', 'loot-wear' + (isOn ? ' on' : ''), t(isOn ? 'loot.worn' : 'loot.wear'));
@@ -3135,32 +3131,27 @@
     });
   }
 
-  /** 穿上: the piece goes on (the one it replaces stays in the bag) and every card shows the character as it is now. */
+  /** 穿上: the piece goes on (the one it replaces stays in the bag); every card's ▲ ▼ and button follow. */
   function wearPiece(id) {
     if (!runChar || !changeSave((s) => Items.wear(s, runChar.id, id))) return;
     const focusAt = [...$('lootCards').querySelectorAll('button')].findIndex((b) => b === document.activeElement);
     renderLoot(false);
-    requestAnimationFrame(() => drawFigs(0, lootFigs));
     const btns = $('lootCards').querySelectorAll('button');
     (btns[focusAt] || $('btnLootOk')).focus();
   }
 
   // ------------------------------------------------------------ the bag: you and every piece
 
-  // The part of a figure a piece's picture shows, in figure units at size 100 from the point it
-  // stands on: [x, y, across]. A hat: the head; clothes: the body; a weapon: the whole figure.
-  const SLOT_FOCUS = { head: [0, -30, 70], body: [-2, 8, 60], hand: [6, -8, 80] };
-  const pickFig = { cv: $('pickFig'), kind: 'body', still: true, drawn: '', focus: null, src: null };
+  // Every piece shows by itself (WorldArt piece.<look>), so a hat reads as a hat; an empty slot,
+  // and the start of each of the bag's rows, shows the slot's grey outline: a hat, a shirt, a sword.
+  const PART_PIC = { head: 'part.head', body: 'part.body', hand: 'part.hand' };
+  function piecePic(it, where) {
+    return pic('piece.' + Items.BASES[it.base].look, where, '');
+  }
 
   /** What a piece adds, as shown: +16 (health) or +8%. */
   function pieceV(slot, v) {
     return '+' + v + (slot === 'body' ? '' : '%');
-  }
-  /** A piece's picture: on you, alone, when you can wear it; a weapon of another job in that job's hands. */
-  function pieceSrc(c, it) {
-    const b = Items.BASES[it.base], mine = Items.canWear(c.job, it);
-    const src = { job: mine ? c.job : b.job || c.job, look: mine ? c.look : {}, wear: { [b.slot]: b.look } };
-    return () => src;
   }
   /** ⚔ ♥ 💨: what a run would start with, from the run's own sums (GameCore.heroNumbers), gear included. */
   function bagNumbers(c) {
@@ -3180,8 +3171,10 @@
 
   /**
    * You in what you have on, the three numbers over you and your three slots beside you (head,
-   * body, hand, top to bottom; an empty one is a dashed square); every piece nobody has on, in the
-   * bag's order (Items.bag); the picked one along the bottom.
+   * body, hand, top to bottom), each with its word under it (帽子 衣服 武器: Shawn could not tell
+   * them apart by the pictures alone, 12/6); an empty one shows the slot's grey outline. Every piece
+   * nobody has on, a row per slot in the same order, each row starting with the slot's outline (a
+   * slot with none has no row), in the bag's order (Items.bag); the picked one along the bottom.
    */
   function renderBag() {
     const c = curChar();
@@ -3198,18 +3191,40 @@
     }
     const slots = $('bagSlots');
     slots.textContent = '';
-    for (const s of Items.BAG_ORDER) slots.append(on[s] ? tileEl(c, on[s]) : el('span', 'bag-tile empty'));
+    for (const s of Items.BAG_ORDER) {
+      const box = el('div', 'bag-slot');
+      if (on[s]) box.append(tileEl(c, on[s]));
+      else {
+        const empty = el('span', 'bag-tile empty');
+        empty.append(pic(PART_PIC[s], 'piece', ''));
+        box.append(empty);
+      }
+      box.append(el('span', 'slot-word', t('part.' + s)));
+      slots.append(box);
+    }
     const grid = $('bagGrid');
     grid.textContent = '';
-    for (const it of list) grid.append(tileEl(c, it));
+    for (const s of Items.BAG_ORDER) {
+      const mine = list.filter((it) => Items.BASES[it.base].slot === s);
+      if (!mine.length) continue;
+      const row = el('div', 'bag-row'), tiles = el('div', 'row-tiles');
+      row.setAttribute('role', 'group');
+      row.setAttribute('aria-label', t('part.' + s));
+      const head = el('span', 'row-pic');
+      head.append(pic(PART_PIC[s], 'partRow', ''));
+      for (const it of mine) tiles.append(tileEl(c, it));
+      row.append(head, tiles);
+      grid.append(row);
+    }
     grid.classList.toggle('empty', !list.length);
     if (!list.length) grid.append(pic('bag', 'outcome', '')); // nothing in it: the bag, faint
     renderBagPick(c);
   }
 
   /**
-   * A piece as a tile: its picture in its rarity's frame (the loot card's shapes and marks, never
-   * colour alone) and what it adds; 🔒 when this job cannot wear it. Its rarity and name are read aloud.
+   * A piece as a tile, in its rarity's frame (the loot card's shapes, never colour alone): its stars,
+   * its picture, its name and what it adds; 🔒 when this job cannot wear it. Its rarity's word is in
+   * the bar along the bottom when it is picked, and read aloud with the rest.
    */
   function tileEl(c, it) {
     const b = Items.BASES[it.base], st = Items.statOf(it), mine = Items.canWear(c.job, it);
@@ -3218,13 +3233,12 @@
     btn.dataset.id = it.id;
     btn.setAttribute('aria-pressed', it.id === bagPick ? 'true' : 'false');
     btn.setAttribute('aria-label', t('bag.aria', { rare: t('rare.' + it.rare), name: t('eq.' + it.base), v: pieceV(b.slot, st.v) }));
-    const frame = el('span', 'tile-frame r' + it.rare), mark = el('span', 'tile-mark', RARE_MARK[it.rare]);
-    mark.setAttribute('aria-hidden', 'true');
-    const cv = el('canvas', 'tile-fig');
-    bagFigs.push({ cv: cv, kind: 'body', still: true, drawn: '', focus: SLOT_FOCUS[b.slot], src: pieceSrc(c, it) });
+    const frame = el('span', 'tile-frame r' + it.rare), stars = el('span', 'tile-stars', RARE_MARK[it.rare]);
+    const art = el('span', 'tile-pic');
+    art.append(piecePic(it, 'piece'));
     const v = el('span', 'tile-v');
     v.append(pic(STAT_PIC[b.slot], 'tile', ''), pieceV(b.slot, st.v));
-    frame.append(mark, cv, v);
+    frame.append(stars, art, el('span', 'tile-name', t('eq.' + it.base)), v);
     if (!mine) {
       const lock = el('span', 'tile-lock', '🔒');
       lock.setAttribute('aria-hidden', 'true');
@@ -3235,19 +3249,18 @@
     return btn;
   }
 
-  /** A press on a piece picks it for the bar along the bottom; 穿上 there puts it on. */
+  /** A press on a piece picks it for the bar along the bottom: 穿上 there puts it on, 脫下 takes it off. */
   function pickPiece(id) {
     bagPick = id;
     document.querySelectorAll('#bagOv .bag-tile[data-id]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.id === id ? 'true' : 'false'));
     const c = curChar();
     if (c) renderBagPick(c);
-    if (pickFig.src) drawFigs(0, [pickFig]);
   }
 
   /**
-   * The bar along the bottom: the picked piece big, what it adds against the one on in its slot
-   * ("+8% → +12% ▲": ▲ more, ▼ less) and 穿上; ✓ 穿著 when it is on; 🔒 and the job that can wear
-   * it, by its picture, when this one cannot.
+   * The bar along the bottom: the picked piece big, its name, its rarity (stars and word), what it
+   * adds against the one on in its slot ("+8% → +12% ▲": ▲ more, ▼ less) and 穿上; what it adds and
+   * 脫下 when it is on; 🔒 and the job that can wear it, by its picture, when this one cannot.
    */
   function renderBagPick(c) {
     const it = bagPick ? save.items.find((x) => x.id === bagPick) : null;
@@ -3257,9 +3270,10 @@
     const now = Items.worn(save, c)[b.slot], isOn = !!now && now.id === it.id;
     $('pickFrame').className = 'tile-frame pick-frame r' + it.rare;
     $('pickGlow').classList.toggle('glow', it.rare === 4);
-    $('pickMark').textContent = RARE_MARK[it.rare];
-    Object.assign(pickFig, { focus: SLOT_FOCUS[b.slot], src: pieceSrc(c, it), drawn: '' });
-    if (bagFigs.indexOf(pickFig) < 0) bagFigs.push(pickFig);
+    $('pickPic').replaceChildren(piecePic(it, 'pieceBig'));
+    $('pickText').className = 'pick-text r' + it.rare;
+    $('pickName').textContent = t('eq.' + it.base);
+    $('pickRare').replaceChildren(rareEl(it, 'pick-rare'));
     const stat = $('pickStat');
     stat.textContent = '';
     stat.append(pic(STAT_PIC[b.slot], 'detail'));
@@ -3274,25 +3288,29 @@
     btn.classList.toggle('hidden', !mine);
     lock.classList.toggle('hidden', mine);
     if (mine) {
-      btn.textContent = t(isOn ? 'loot.worn' : 'loot.wear');
-      btn.classList.toggle('on', isOn);
-      btn.disabled = isOn || saveLocked;
+      btn.textContent = t(isOn ? 'bag.off' : 'loot.wear');
+      btn.classList.toggle('primary', !isOn); // 穿上 leads; 脫下 is the quieter one
+      btn.disabled = saveLocked;
     } else {
       lock.replaceChildren('🔒 ', pic(b.job, 'detail', t('hero.' + b.job + '.name')));
     }
   }
 
-  /** 穿上: the picked piece goes on (the one it replaces goes into the bag); a number it changed bumps. */
+  /**
+   * 穿上 or 脫下 for the picked piece: it goes on (the one it replaces goes into the bag) or back
+   * into the bag; a number it changed bumps, and the focus follows the piece to where it is now.
+   */
   function bagWear() {
-    const id = bagPick, c0 = curChar();
-    if (!id || !c0) return;
+    const id = bagPick, c0 = curChar(), it = id && save.items.find((x) => x.id === id);
+    if (!it || !c0) return;
+    const slot = Items.BASES[it.base].slot, off = c0.gear[slot] === id;
     const before = bagNumbers(c0).map((x) => x[1]);
-    if (!changeSave((s) => Items.wear(s, curId, id))) return;
+    if (!changeSave((s) => (off ? Items.takeOff(s, curId, slot) : Items.wear(s, curId, id)))) return;
     renderBag();
     const c = curChar(), after = c ? bagNumbers(c).map((x) => x[1]) : before;
     if (!reduceMotion) [...$('bagNums').children].forEach((n, i) => n.classList.toggle('bump', before[i] !== after[i]));
     drawFigs(0, bagFigs);
-    const tile = document.querySelector('#bagSlots [data-id="' + id + '"]'); // the piece, in its slot now
+    const tile = document.querySelector((off ? '#bagGrid' : '#bagSlots') + ' [data-id="' + id + '"]');
     if (tile) tile.focus();
   }
 

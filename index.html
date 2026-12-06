@@ -6,7 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>無影島</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="style.css?v=bf76bee">
+<link rel="stylesheet" href="style.css?v=5923963">
 </head>
 <body>
 <canvas id="game"></canvas>
@@ -234,7 +234,8 @@
 </section>
 
 <!-- The loot window (items.md), over the end screen: the run's pieces from elites and the boss,
-     one card each, turning over one by one; 穿上 puts one on, 收下 closes it. -->
+     one card each (its rarity's stars and word, the piece by itself, its name, what it adds),
+     turning over one by one; 穿上 puts one on, 收下 closes it. -->
 <section id="lootOv" class="overlay hidden">
   <div class="panel loot-panel" role="dialog" aria-modal="true">
     <div id="lootCards" class="loot-cards"></div>
@@ -246,8 +247,10 @@
 
 <!-- The bag (items.md), opened from the bag beside you in the corner or I in the plaza. You in what
      you have on: the three numbers a run starts with over you, your three slots beside you (head,
-     body, hand, top to bottom). Every piece nobody has on, by slot and level. The piece picked shows
-     big along the bottom, against the one it would replace (▲ ▼), with 穿上. -->
+     body, hand, top to bottom, each with its word). Every piece nobody has on, a row per slot, each
+     piece by itself with its stars and name. The piece picked shows big along the bottom with its
+     name, its rarity's stars and word, and what it adds against the one it would replace (▲ ▼),
+     with 穿上; one you have on, with 脫下. -->
 <section id="bagOv" class="overlay hidden">
   <div class="panel bag-panel" role="dialog" aria-modal="true">
     <div class="bag-me">
@@ -259,8 +262,8 @@
     </div>
     <div id="bagGrid" class="bag-grid"></div>
     <div id="bagPick" class="bag-pick none">
-      <span id="pickGlow" class="pick-glow"><span id="pickFrame" class="tile-frame pick-frame"><span id="pickMark" class="tile-mark" aria-hidden="true"></span><canvas id="pickFig" class="pick-fig"></canvas></span></span>
-      <span id="pickStat" class="pick-stat"></span>
+      <span id="pickGlow" class="pick-glow"><span id="pickFrame" class="tile-frame pick-frame"><span id="pickPic" class="pick-pic"></span></span></span>
+      <span id="pickText" class="pick-text"><span id="pickName" class="pick-name"></span><span id="pickRare"></span><span id="pickStat" class="pick-stat"></span></span>
       <span id="pickLock" class="pick-lock hidden"></span>
       <button type="button" id="btnBagWear" class="primary"></button>
     </div>
@@ -350,18 +353,18 @@
   </div>
 </section>
 
-<script src="fair.js?v=bf76bee"></script>
-<script src="i18n.js?v=bf76bee"></script>
-<script src="skills.js?v=bf76bee"></script>
-<script src="game-core.js?v=bf76bee"></script>
-<script src="items.js?v=bf76bee"></script>
-<script src="lobby.js?v=bf76bee"></script>
-<script src="save.js?v=bf76bee"></script>
-<script src="world-art.js?v=bf76bee"></script>
-<script src="stage-art.js?v=bf76bee"></script>
-<script src="map.js?v=bf76bee"></script>
-<script src="sound/sounds.js?v=bf76bee"></script>
-<script src="sound/engine.js?v=bf76bee"></script>
-<script src="game.js?v=bf76bee"></script>
+<script src="fair.js?v=5923963"></script>
+<script src="i18n.js?v=5923963"></script>
+<script src="skills.js?v=5923963"></script>
+<script src="game-core.js?v=5923963"></script>
+<script src="items.js?v=5923963"></script>
+<script src="lobby.js?v=5923963"></script>
+<script src="save.js?v=5923963"></script>
+<script src="world-art.js?v=5923963"></script>
+<script src="stage-art.js?v=5923963"></script>
+<script src="map.js?v=5923963"></script>
+<script src="sound/sounds.js?v=5923963"></script>
+<script src="sound/engine.js?v=5923963"></script>
+<script src="game.js?v=5923963"></script>
 </body>
 </html>

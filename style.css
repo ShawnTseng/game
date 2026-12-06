@@ -298,9 +298,10 @@ table.odds tr.picked td { color: var(--gold); }
 .end-num { flex: 1 1 0; padding: 10px 8px; border-radius: 14px; background: var(--panel2); border: 1px solid var(--line); font-size: 34px; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .end-go { justify-content: center; }
 
-/* The loot window (items.md): one card per piece. Rarity is the frame's shape, a mark and a word
-   at once (never colour alone): 普通 a plain rounded frame | 精良 cut corners | 稀有 cut corners and ◆
-   | 傳說 cut corners, ★ and a second line inside, with a glow. A card turns over in 0.3 s, one by one. */
+/* The loot window (items.md): one card per piece. Rarity is the frame's shape, its stars and a word
+   at once (never colour alone): 普通 ★ and a plain rounded frame | 精良 ★★ and cut corners | 稀有
+   ★★★ and cut corners | 傳說 ★★★★, cut corners and a second line inside, with a glow. The piece
+   shows by itself. A card turns over in 0.3 s, one by one. */
 .loot-panel { max-width: 760px; text-align: center; }
 .loot-panel .actions { justify-content: center; margin-bottom: 0; }
 .loot-cards { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; margin: 4px 0 8px; }
@@ -316,9 +317,12 @@ table.odds tr.picked td { color: var(--gold); }
 .loot-card:not(.r1) .loot-front { border-radius: 0; clip-path: polygon(var(--cut) 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, var(--cut) 100%, 0 calc(100% - var(--cut)), 0 var(--cut)); }
 .loot-card:not(.r1) .loot-front::before { border-radius: 0; clip-path: polygon(calc(var(--cut) - 1px) 0, calc(100% - var(--cut) + 1px) 0, 100% calc(var(--cut) - 1px), 100% calc(100% - var(--cut) + 1px), calc(100% - var(--cut) + 1px) 100%, calc(var(--cut) - 1px) 100%, 0 calc(100% - var(--cut) + 1px), 0 calc(var(--cut) - 1px)); }
 .loot-card.r4 .loot-front::before { inset: 4px; box-shadow: inset 0 0 0 2px var(--panel2), inset 0 0 0 4px var(--rc); }
-.loot-mark { height: 16px; font-size: 15px; line-height: 16px; color: var(--rc); }
-.loot-rare { padding: 1px 10px; border-radius: 999px; background: var(--rc); color: #10131f; font-size: 13px; font-weight: 800; letter-spacing: .06em; }
-.loot-fig { display: block; width: 104px; height: 108px; }
+.loot-rare { display: flex; flex-direction: column; align-items: center; gap: 3px; }
+.loot-rare .stars, .pick-rare .stars, .tile-stars { color: var(--rc); letter-spacing: 1px; white-space: nowrap; }
+.loot-rare .stars { font-size: 15px; line-height: 16px; }
+.loot-rare .rare-word, .pick-rare .rare-word { padding: 1px 10px; border-radius: 999px; background: var(--rc); color: #10131f; font-size: 13px; font-weight: 800; letter-spacing: .06em; }
+.loot-pic { display: flex; align-items: center; justify-content: center; width: 104px; height: 100px; }
+.loot-pic > img.pic { display: block; max-width: 100%; max-height: 100%; object-fit: contain; }
 .loot-name { font-size: 15px; font-weight: 800; line-height: 1.25; min-height: 1.25em; }
 .loot-stat { display: inline-flex; align-items: center; gap: 3px; font-size: 15px; font-weight: 800; font-variant-numeric: tabular-nums; }
 .loot-stat .pic { vertical-align: middle; }
@@ -331,11 +335,14 @@ table.odds tr.picked td { color: var(--gold); }
 .loot-cards.turning .loot-front { transform: rotateY(90deg); animation: lootShow .15s ease-out calc(var(--i) * .35s + .4s) forwards; }
 @keyframes lootHide { to { transform: rotateY(90deg); visibility: hidden; } }
 @keyframes lootShow { to { transform: rotateY(0deg); } }
-@media (max-width: 600px) { .loot-card { width: 136px; height: 240px; } .loot-fig { width: 92px; height: 96px; } }
+@media (max-width: 600px) { .loot-card { width: 136px; height: 240px; } .loot-pic { width: 92px; height: 86px; } }
 /* The bag (items.md): you on the left (the three numbers over you, your three slots beside you,
-   head, body and hand from the top), the pieces on the right, the picked one along the bottom. A
-   piece's frame is the loot card's: rounded (普通), cut corners (精良), cut corners and ◆ (稀有), cut
-   corners, ★, an inner line and a glow (傳說). Picked: a solid white ring; focus: a dashed one. */
+   head, body and hand from the top, each with its word under it), the pieces on the right in a row
+   per slot (the row starts with the slot's grey outline), the picked one along the bottom. Every
+   piece shows by itself (WorldArt piece.<look>) with its stars and name; the picked one's bar adds
+   its rarity's word. A piece's frame is the loot card's: ★ rounded (普通), ★★ cut corners (精良),
+   ★★★ cut corners (稀有), ★★★★ cut corners, an inner line and a glow (傳說). Picked: a solid white
+   ring; focus: a dashed one. */
 #bagOv { z-index: 12; }
 .panel.bag-panel { position: relative; max-width: 860px; display: grid; grid-template-columns: 252px minmax(0, 1fr); gap: 14px 22px; align-items: start; }
 .bag-me { display: flex; flex-direction: column; gap: 12px; }
@@ -344,59 +351,82 @@ table.odds tr.picked td { color: var(--gold); }
 .bag-num b { display: inline-block; }
 .bag-num.bump b { animation: numBump .3s ease-out; }
 @keyframes numBump { from { transform: scale(1.5); } to { transform: scale(1); } }
-.bag-body { display: flex; gap: 10px; }
-.bag-slots { display: flex; flex-direction: column; justify-content: space-between; flex: none; }
+.bag-body { display: flex; align-items: center; gap: 10px; }
+.bag-slots { display: flex; flex-direction: column; gap: 8px; flex: none; }
+.bag-slot { display: flex; flex-direction: column; align-items: center; gap: 8px; } /* the picked ring (5px) never touches the word */
+.slot-word { font-size: 12.5px; line-height: 1.1; color: var(--muted); font-weight: 700; }
 .bag-fig { display: block; flex: 1; min-width: 0; height: 252px; }
-.bag-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 10px; align-content: start; max-height: 342px; overflow: auto; margin-top: 46px; padding: 5px; }
+.bag-grid { display: flex; flex-direction: column; gap: 10px; max-height: 376px; overflow: auto; margin-top: 46px; padding: 5px; } /* three rows of tiles with their names, then it scrolls */
+.bag-row { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 8px; align-items: start; }
+.bag-row + .bag-row { padding-top: 10px; border-top: 1px solid var(--line); }
+.row-pic { display: flex; align-items: center; justify-content: center; height: 80px; }
+.row-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 10px; }
 .bag-grid.empty { display: flex; align-items: center; justify-content: center; min-height: 200px; }
 .bag-grid.empty > img.pic { opacity: .3; }
-.bag-tile { display: block; min-width: 0; padding: 0; border: 0; border-radius: 12px; background: transparent; }
+.bag-tile { display: flex; min-width: 0; padding: 0; border: 0; border-radius: 12px; background: transparent; }
+.bag-tile > .tile-frame { flex: 1 1 auto; min-width: 0; min-height: 104px; } /* fills the tile: a row's tiles are as tall as its tallest */
 .bag-slots .bag-tile { width: 72px; }
-.bag-tile.empty { height: 80px; border: 2px dashed var(--line); }
+.bag-tile.empty { align-items: center; justify-content: center; width: 72px; height: 104px; border: 2px dashed var(--line); }
 .bag-tile.glow, .pick-glow.glow { filter: drop-shadow(0 0 6px rgba(240,179,71,.55)); }
 .pick-glow { display: block; flex: none; }
 .bag-tile:focus-visible { outline: 2px dashed #ffffff; outline-offset: 4px; }
 .bag-tile[aria-pressed="true"] { outline: 3px solid #ffffff; outline-offset: 2px; }
-.tile-frame { --rc: #9a958a; --cut: 10px; position: relative; display: flex; flex-direction: column; align-items: center; height: 80px; padding: 5px 3px 4px; background: var(--rc); border-radius: 10px; }
+.tile-frame, .pick-text { --rc: #9a958a; }
+.tile-frame { --cut: 10px; position: relative; display: flex; flex-direction: column; align-items: center; padding: 5px 4px 5px; background: var(--rc); border-radius: 10px; }
 .tile-frame::before { content: ""; position: absolute; inset: 2px; z-index: 0; background: var(--panel2); border-radius: 8px; }
 .tile-frame > * { position: relative; z-index: 1; }
-.tile-frame.r2 { --rc: #5b9ae6; }
-.tile-frame.r3 { --rc: #a678e8; }
-.tile-frame.r4 { --rc: #f0b347; }
+.tile-frame.r2, .pick-text.r2 { --rc: #5b9ae6; }
+.tile-frame.r3, .pick-text.r3 { --rc: #a678e8; }
+.tile-frame.r4, .pick-text.r4 { --rc: #f0b347; }
 .tile-frame:not(.r1) { border-radius: 0; clip-path: polygon(var(--cut) 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, var(--cut) 100%, 0 calc(100% - var(--cut)), 0 var(--cut)); }
 .tile-frame:not(.r1)::before { border-radius: 0; clip-path: polygon(calc(var(--cut) - 1px) 0, calc(100% - var(--cut) + 1px) 0, 100% calc(var(--cut) - 1px), 100% calc(100% - var(--cut) + 1px), calc(100% - var(--cut) + 1px) 100%, calc(var(--cut) - 1px) 100%, 0 calc(100% - var(--cut) + 1px), 0 calc(var(--cut) - 1px)); }
 .tile-frame.r4::before { inset: 3px; box-shadow: inset 0 0 0 2px var(--panel2), inset 0 0 0 3px var(--rc); }
-/* ◆ ★ and 🔒 sit over the picture (a sword's tip reaches that corner), with a ring of the panel's colour */
-.tile-mark { position: absolute; right: 7px; top: 3px; z-index: 2; font-size: 12px; line-height: 14px; color: var(--rc);
+.tile-stars { font-size: 10px; line-height: 12px; }
+/* 🔒 sits over the picture's corner, with a ring of the panel's colour */
+.tile-lock { position: absolute; left: 6px; top: 3px; z-index: 2; font-size: 11px; line-height: 14px;
   text-shadow: 0 0 2px var(--panel2), 0 0 2px var(--panel2), 0 0 3px var(--panel2); }
-.tile-lock { position: absolute; left: 6px; top: 3px; z-index: 2; font-size: 11px; line-height: 14px; }
-.tile-fig { display: block; width: 100%; height: 52px; }
-.bag-tile.off .tile-fig { opacity: .5; }
-.tile-v { display: inline-flex; align-items: center; gap: 2px; margin-top: 1px; font-size: 12.5px; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tile-pic { display: flex; align-items: center; justify-content: center; height: 46px; margin: 1px 0; }
+.tile-name { max-width: 100%; font-size: 11px; line-height: 1.15; font-weight: 700; text-align: center; overflow-wrap: break-word; }
+.bag-tile.off .tile-pic { opacity: .5; }
+.tile-pic > img.pic, .pick-pic > img.pic, .row-pic > img.pic, .bag-tile.empty > img.pic { display: block; max-width: 100%; max-height: 100%; object-fit: contain; } /* made for the width it opened at: a phone turned upright keeps them in */
+.tile-v { display: inline-flex; align-items: center; gap: 2px; margin-top: auto; padding-top: 2px; font-size: 12.5px; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .bag-pick { grid-column: 1 / -1; display: flex; align-items: center; gap: 18px; padding: 10px 16px; border: 1px solid var(--line); border-radius: 14px; background: rgba(255,255,255,.03); }
 .bag-pick.none { visibility: hidden; }
 .tile-frame.pick-frame { flex: none; width: 104px; height: 104px; padding: 7px; justify-content: center; --cut: 14px; }
-.pick-frame .tile-mark { right: 10px; top: 5px; font-size: 15px; line-height: 16px; }
-.pick-fig { display: block; width: 88px; height: 88px; }
+.pick-pic { display: flex; align-items: center; justify-content: center; width: 88px; height: 88px; }
+.pick-text { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; }
+.pick-name { font-size: 19px; font-weight: 800; line-height: 1.2; }
+.pick-rare { display: inline-flex; align-items: center; gap: 6px; }
+.pick-rare .stars { font-size: 15px; line-height: 16px; }
 .pick-stat { display: inline-flex; align-items: center; gap: 4px; font-size: 21px; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .pick-to { white-space: nowrap; }
 .pick-lock { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; font-size: 19px; }
 #btnBagWear { margin-left: auto; min-width: 116px; padding: 10px 18px; font-size: 17px; }
-#btnBagWear.on { background: transparent; border-style: dashed; color: var(--muted); opacity: 1; cursor: default; }
 @media (prefers-reduced-motion: reduce) { .bag-num.bump b { animation: none; } }
 @media (max-width: 600px) {
   .panel.bag-panel { grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .bag-nums { justify-content: flex-start; gap: 16px; padding-right: 50px; } /* the ✕ is top right */
   .bag-num { font-size: 16px; }
   .bag-fig { height: 196px; }
+  .bag-slots { gap: 6px; }
   .bag-slots .bag-tile { width: 66px; }
-  .bag-tile.empty, .bag-slots .tile-frame { height: 62px; }
-  .bag-slots .tile-fig { height: 36px; }
-  .bag-grid { margin-top: 0; max-height: none; overflow: visible; grid-template-columns: repeat(auto-fill, minmax(70px, 1fr)); gap: 8px; padding: 4px; }
+  .bag-tile.empty { height: 92px; }
+  .bag-tile > .tile-frame { min-height: 92px; }
+  .bag-slots .tile-pic { height: 34px; }
+  .tile-name { font-size: 10.5px; }
+  .bag-grid { margin-top: 0; max-height: none; overflow: visible; gap: 8px; padding: 4px; }
+  .bag-row { grid-template-columns: 24px minmax(0, 1fr); gap: 6px; }
+  .bag-row + .bag-row { padding-top: 8px; }
+  .row-tiles { grid-template-columns: repeat(auto-fill, minmax(70px, 1fr)); gap: 8px; }
   .bag-pick { position: sticky; bottom: 0; z-index: 2; gap: 10px; padding: 8px 10px; background: var(--panel); box-shadow: 0 -10px 18px rgba(0,0,0,.4); }
   .tile-frame.pick-frame { width: 72px; height: 72px; padding: 5px; --cut: 12px; }
-  .pick-fig { width: 60px; height: 60px; }
-  .pick-stat { flex: 1; min-width: 0; flex-wrap: wrap; white-space: normal; font-size: 15px; }
+  .pick-pic { width: 60px; height: 60px; }
+  .pick-text { flex: 1; gap: 3px; }
+  .pick-name { font-size: 15px; }
+  .pick-rare { gap: 5px; }
+  .pick-rare .stars { font-size: 12px; line-height: 14px; }
+  .pick-rare .rare-word { padding: 0 8px; font-size: 11.5px; }
+  .pick-stat { flex-wrap: wrap; white-space: normal; font-size: 15px; }
   #btnBagWear { min-width: 68px; margin-left: 0; padding: 9px 10px; }
 }
 /* The damage table: picture, bar, number; one colour for every bar (only their length differs). */

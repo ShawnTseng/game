@@ -291,6 +291,14 @@
     return true;
   }
 
+  /** 脫下: what the character has on in a slot goes back into the bag. False when nothing is on there. */
+  function takeOff(save, charId, slot) {
+    const c = charOf(save, charId);
+    if (!c || SLOTS.indexOf(slot) < 0 || !c.gear || !c.gear[slot]) return false;
+    c.gear[slot] = null;
+    return true;
+  }
+
   /** The public odds of a place's sacks, for ⓘ: per sack, its results as { id, base, rare, pct } (base null for an empty sack). */
   function odds(stage, job) {
     const T = STAGES[stage || 'beach'];
@@ -333,6 +341,7 @@
     receive: receive,
     gotRare: gotRare,
     wear: wear,
+    takeOff: takeOff,
     odds: odds,
   };
 });
