@@ -461,6 +461,9 @@
       act: null,
       moveSlot: own,
       moveCap: ownLv,
+      // Its card comes first, without a draw, in the run's first level-up until a card is taken there
+      // (drawOffer), so a new player meets the move at once (jobs.md 第 11b 塊). null after that.
+      lead: ownLv > 0 ? 'm:' + own : null,
       player: {
         x: 0, y: 0, r: PLAYER_R, hp: PLAYER_HP + mods.hp, maxHp: PLAYER_HP + mods.hp, inv: 0,
         level: 1, xp: 0, xpNext: xpNeed(1),
@@ -1622,8 +1625,9 @@
 
   /**
    * The three cards of a level-up (again after a reroll or a banish): the pinned ones first, not
-   * drawn, then draws from the rest of the pool. Each offer is one log entry; with nothing left to
-   * offer, the heal card, and nothing is logged.
+   * drawn (in the run's first level-up the job's move before them: st.lead), then draws from the
+   * rest of the pool. Each offer is one log entry; with nothing left to offer, the heal card, and
+   * nothing is logged.
    */
   function drawOffer(st, level) {
     const pool = levelUpPool(st);
@@ -1637,7 +1641,8 @@
       return;
     }
     const f = st.fair, n0 = f.nextDraw;
-    const pinned = pinnedIn(st.pins, pool);
+    const lead = st.lead && st.pins.indexOf(st.lead) === -1 && pool.some(function (it) { return it.id === st.lead; }) ? [st.lead] : [];
+    const pinned = lead.concat(pinnedIn(st.pins, pool));
     const rest = pool.filter(function (it) { return pinned.indexOf(it.id) === -1; });
     const res = Fair.drawDistinct(f.serverSeed, f.playerSeed, n0, rest, Fair.LEVELUP_PICKS - pinned.length);
     f.nextDraw += res.drawNumbers.length;
@@ -1651,7 +1656,9 @@
     f.log.push(entry);
     const first = pinned.map(function (id) {
       const it = pool.find(function (x) { return x.id === id; });
-      return Object.assign(makeCard(st, { id: it.id, label: it.label, category: it.category, w: it.w, W: 0, n: -1 }), { pinned: true });
+      const card = makeCard(st, { id: it.id, label: it.label, category: it.category, w: it.w, W: 0, n: -1 });
+      if (id !== lead[0]) card.pinned = true; // 📌 only on what the player pinned
+      return card;
     });
     st.offer = {
       seq: st.offerSeq, level: level, entryIndex: f.log.length - 1, fallback: false,
@@ -1730,6 +1737,7 @@
     if (!card) return false;
     applyCard(st, card);
     if (st.offer.entryIndex >= 0) st.fair.log[st.offer.entryIndex].chosenId = card.id;
+    st.lead = null; // a card is taken: the first level-up is over
     // The job's own move does not use up the level-up (11b): another offer follows, so drawing it
     // never costs an attack a level (jobs-sim: one pick spent on it cost 13 to 20 points at Lv 1).
     if (card.kind !== 'move') st.pendingLevelUps = Math.max(0, st.pendingLevelUps - 1);
@@ -1829,8 +1837,9 @@
    * verifyRun(proof): the full check behind "Recompute & verify".
    * proof: { commitment, serverSeed (hex or bytes), playerSeed, heroId (the job), draws, log }
    *   1. Fair.verify: the seed matches the commitment shown before the run, every pick
-   *      recomputes, every weight is public, draw numbers have no gaps and the log holds
-   *      exactly `draws` draws.
+   *      recomputes, every weight is public, draw numbers have no gaps, the log holds
+   *      exactly `draws` draws, and the job's move (when learned) came first in the run's
+   *      first level-up.
    *   2. A replay of the build: start from the job's own attack, apply each chosen card and
    *      each "all attacks +1" crate in log order, and require every level-up pool to equal
    *      the pool the game offers at that point (same items, labels, weights and order; the
@@ -1840,17 +1849,18 @@
    */
   function verifyRun(proof) {
     const pr = proof || {};
-    const base = Fair.verify(pr.log, pr.serverSeed, pr.commitment, pr.playerSeed, { draws: pr.draws });
+    const hero = HEROES.find(function (h) { return h.id === pr.heroId; });
+    // The job's move is drawn up to its level in the tree (7d), so the proof's skills say what its
+    // cards are; without them no move card was in any pool. Learned, it comes first in the run's
+    // first level-up (createGame: lead), and Fair.verify holds every offer there to that.
+    const moveSlot = hero ? Skills.activeSlot(hero.id) : null, moveCap = hero ? Skills.moveCap(hero.id, pr.skills) : 0;
+    const base = Fair.verify(pr.log, pr.serverSeed, pr.commitment, pr.playerSeed, { draws: pr.draws, lead: moveCap > 0 ? 'm:' + moveSlot : null });
     if (!base.ok) return base;
     function fail(reason, details) {
       return { ok: false, checked: base.checked, firstError: Object.assign({ reason: reason }, details || {}) };
     }
-    const hero = HEROES.find(function (h) { return h.id === pr.heroId; });
     if (!hero) return fail('hero');
-    // The job's move is drawn up to its level in the tree (7d), so the proof's skills say what its
-    // cards are; without them no move card was in any pool.
-    const sim = { player: { weapons: {}, passives: {} }, banned: [], act: null,
-      moveSlot: Skills.activeSlot(hero.id), moveCap: Skills.moveCap(hero.id, pr.skills) };
+    const sim = { player: { weapons: {}, passives: {} }, banned: [], act: null, moveSlot: moveSlot, moveCap: moveCap };
     const p = sim.player;
     for (let k = 0; k < WEAPON_IDS.length; k++) p.weapons[WEAPON_IDS[k]] = 0;
     for (let k = 0; k < PASSIVE_IDS.length; k++) p.passives[PASSIVE_IDS[k]] = 0;

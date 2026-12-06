@@ -263,7 +263,9 @@
    *           it is in the pool (it leaves the pool when maxed, or when banished)
    * A level-up entry records them: tool 'reroll' or 'banish' (with toolId) when the offer was
    * closed that way instead of with a card, pinIds when a card was pinned on it, and pinned for
-   * the cards that came first without a draw (pickedIds starts with them).
+   * the cards that came first without a draw (pickedIds starts with them). The run's first
+   * level-up puts one card first that way too, before the pinned ones: the job's own move, until a
+   * card is taken there (verify: opts.lead).
    */
   const CARD_TOOLS = Object.freeze({ reroll: 3, banish: 2, pin: 1 });
 
@@ -351,16 +353,20 @@
    * LOOT_TABLES table it names, exactly, numbered 0, 1, 2, ... on its own line (drawSack),
    * that the card tools are used on level-ups only, on cards of that offer and no more often
    * than CARD_TOOLS allows, that a banished card never comes back, that a card comes first
-   * without a draw exactly while it is pinned and in the pool, and, when opts.draws is given,
-   * that the log holds exactly that many draws besides the sacks. The weights are always
-   * PUBLIC_WEIGHTS, never ones passed in. It cannot tell whether a level-up pool was the right
-   * one for the player's build: GameCore.verifyRun replays the build for that.
+   * without a draw exactly while it is pinned and in the pool (and opts.lead, when given,
+   * while it is in the pool and no level-up card has been taken yet: before the pinned ones,
+   * unless pinned itself), and, when opts.draws is given, that the log holds exactly that
+   * many draws besides the sacks. The weights are always PUBLIC_WEIGHTS, never ones passed
+   * in. It cannot tell whether a level-up pool was the right one for the player's build:
+   * GameCore.verifyRun replays the build for that.
    * Returns { ok, checked, firstError }. checked counts the draws recomputed.
    * firstError is { reason, ...details } with reason from ERROR_CODES, or null.
    */
   function verify(log, serverSeed, commitment, playerSeed, opts) {
     const weights = PUBLIC_WEIGHTS;
     const wantDraws = opts && opts.draws != null ? opts.draws : null;
+    const lead = opts && typeof opts.lead === 'string' ? opts.lead : null;
+    let leading = lead !== null; // until the first level-up card is taken
     let checked = 0;
     function fail(reason, details) {
       return { ok: false, checked: checked, firstError: Object.assign({ reason: reason }, details || {}) };
@@ -418,8 +424,10 @@
       }
       if (e.kind === 'levelup') {
         // A banished card never comes back. A card comes first without a draw exactly while it is
-        // pinned and in the pool (in pin order), so no draw can be skipped by calling a card pinned.
-        const want = pins.filter(function (id) { return e.pool.some(function (it) { return it && it.id === id; }); });
+        // pinned and in the pool (in pin order), so no draw can be skipped by calling a card pinned;
+        // in the run's first level-up the lead before them.
+        const inPool = function (id) { return e.pool.some(function (it) { return it && it.id === id; }); };
+        const want = (leading && pins.indexOf(lead) === -1 && inPool(lead) ? [lead] : []).concat(pins.filter(inPool));
         if (e.pool.some(function (it) { return it && banned.indexOf(it.id) !== -1; }) ||
             want.length !== pinned.length || !want.every(function (id, j) { return pinned[j] === id; })) {
           return fail('tool', { entry: i });
@@ -434,6 +442,7 @@
           banned.push(e.toolId);
           pins = pins.filter(function (id) { return id !== e.toolId; });
         }
+        if (e.chosenId != null) leading = false;
       }
 
       // 3. Weights must match the public table, and ids must be unique. A sack names its table,
