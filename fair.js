@@ -255,6 +255,18 @@
   const LEVELUP_CATEGORIES = Object.freeze(['weapon_new', 'weapon_up', 'passive']);
   const LEVELUP_PICKS = 3;
 
+  /**
+   * The card tools: every run, everyone gets the same uses (public, like the weights).
+   *   reroll  the offer is drawn again from the same pool
+   *   banish  one of its cards leaves the run's pool, then the offer is drawn again
+   *   pin     one of its cards comes first in every offer after this one, without a draw, while
+   *           it is in the pool (it leaves the pool when maxed, or when banished)
+   * A level-up entry records them: tool 'reroll' or 'banish' (with toolId) when the offer was
+   * closed that way instead of with a card, pinIds when a card was pinned on it, and pinned for
+   * the cards that came first without a draw (pickedIds starts with them).
+   */
+  const CARD_TOOLS = Object.freeze({ reroll: 3, banish: 2, pin: 1 });
+
   /** The driftwood crate's prize table. label is a language-neutral key (i18n.js turns it into text). */
   const CHEST_TABLE = Object.freeze([
     Object.freeze({ id: 'heal', label: 'heal', category: 'chest_heal', w: 40 }),
@@ -305,7 +317,7 @@
   const ERROR_CODES = Object.freeze([
     'seed-format', 'player-seed', 'commitment', 'log-format', 'entry-format', 'category',
     'weight', 'duplicate', 'chest-table', 'draw-number', 'count', 'pick',
-    'draw-total', 'hero', 'pool', 'chosen', 'loot-table',
+    'draw-total', 'hero', 'pool', 'chosen', 'loot-table', 'tool', 'tool-count',
   ]);
 
   // ---------------------------------------------------------------- verify
@@ -318,10 +330,13 @@
    * It also checks that draw numbers run 0, 1, 2, ... with no gaps or reuse, that no
    * level-up pool is empty, that every crate used the public prize table exactly
    * (ids, labels and categories, in order), that every sack (kind 'loot') used the
-   * LOOT_TABLES table it names, exactly, and, when opts.draws is given, that the log
-   * holds exactly that many draws. The weights are always PUBLIC_WEIGHTS, never ones
-   * passed in. It cannot tell whether a level-up pool was the right one for the player's
-   * build: GameCore.verifyRun replays the build for that.
+   * LOOT_TABLES table it names, exactly, that the card tools are used on level-ups only,
+   * on cards of that offer and no more often than CARD_TOOLS allows, that a banished card
+   * never comes back, that a card comes first without a draw exactly while it is pinned and
+   * in the pool, and, when opts.draws is given, that the log holds exactly that many draws.
+   * The weights are always PUBLIC_WEIGHTS, never ones passed in. It cannot tell whether a
+   * level-up pool was the right one for the player's build: GameCore.verifyRun replays the
+   * build for that.
    * Returns { ok, checked, firstError }. checked counts the draws recomputed.
    * firstError is { reason, ...details } with reason from ERROR_CODES, or null.
    */
@@ -351,6 +366,9 @@
     if (!Array.isArray(log)) return fail('log-format');
 
     let nextN = 0;
+    const used = { reroll: 0, banish: 0, pin: 0 };
+    const banned = [];
+    let pins = [];
     for (let i = 0; i < log.length; i++) {
       const e = log[i];
       if (!e || (e.kind !== 'levelup' && e.kind !== 'chest' && e.kind !== 'loot') || !Array.isArray(e.pool) ||
@@ -359,6 +377,46 @@
       }
       // An empty level-up pool would log a "draw" that draws nothing.
       if (e.kind === 'levelup' && e.pool.length === 0) return fail('entry-format', { entry: i });
+
+      // The card tools: level-ups only, on this offer's cards, an offer closed by one has no card.
+      const pinned = e.pinned === undefined ? [] : e.pinned;
+      const hasTool = e.tool !== undefined || e.toolId !== undefined || e.pinIds !== undefined || e.pinned !== undefined;
+      if (hasTool) {
+        const inPicked = function (id) { return typeof id === 'string' && e.pickedIds.indexOf(id) !== -1; };
+        const okTool = e.kind === 'levelup' &&
+          (e.tool === undefined ? e.toolId === undefined
+            : e.chosenId == null && (e.tool === 'reroll' ? e.toolId === undefined : e.tool === 'banish' && inPicked(e.toolId))) &&
+          (e.pinIds === undefined || (Array.isArray(e.pinIds) && e.pinIds.length > 0 && e.pinIds.every(inPicked) &&
+            new Set(e.pinIds).size === e.pinIds.length)) &&
+          Array.isArray(pinned) && pinned.length <= LEVELUP_PICKS && (e.pinned === undefined || pinned.length > 0) &&
+          new Set(pinned).size === pinned.length &&
+          pinned.every(function (id, j) { return e.pickedIds[j] === id && e.pool.some(function (it) { return it && it.id === id; }); });
+        if (!okTool) return fail('tool', { entry: i });
+        if (e.tool) used[e.tool]++;
+        if (e.pinIds) used.pin += e.pinIds.length;
+        for (const k of Object.keys(used)) {
+          if (used[k] > CARD_TOOLS[k]) return fail('tool-count', { entry: i, tool: k, expected: CARD_TOOLS[k], actual: used[k] });
+        }
+      }
+      if (e.kind === 'levelup') {
+        // A banished card never comes back. A card comes first without a draw exactly while it is
+        // pinned and in the pool (in pin order), so no draw can be skipped by calling a card pinned.
+        const want = pins.filter(function (id) { return e.pool.some(function (it) { return it && it.id === id; }); });
+        if (e.pool.some(function (it) { return it && banned.indexOf(it.id) !== -1; }) ||
+            want.length !== pinned.length || !want.every(function (id, j) { return pinned[j] === id; })) {
+          return fail('tool', { entry: i });
+        }
+        if (e.pinIds) {
+          for (let k = 0; k < e.pinIds.length; k++) {
+            if (pins.indexOf(e.pinIds[k]) !== -1) return fail('tool', { entry: i }); // pinned already
+            pins.push(e.pinIds[k]);
+          }
+        }
+        if (e.tool === 'banish') {
+          banned.push(e.toolId);
+          pins = pins.filter(function (id) { return id !== e.toolId; });
+        }
+      }
 
       // 3. Weights must match the public table, and ids must be unique. A sack names its table,
       // and its pool must be that table exactly (ids, labels, categories, weights, in order).
@@ -394,21 +452,22 @@
         if (!same) return fail('chest-table', { entry: i });
       }
 
-      // Draw numbers must continue the sequence: no skipping, no reuse.
+      // Draw numbers must continue the sequence: no skipping, no reuse. Pinned cards come first
+      // and are not drawn: the rest are drawn from what is left of the pool.
       if (e.n !== nextN) return fail('draw-number', { entry: i, expected: nextN, actual: e.n });
-      const expectedCount = e.kind === 'levelup' ? Math.min(LEVELUP_PICKS, e.pool.length) : 1;
-      if (e.pickedIds.length !== expectedCount || e.drawNumbers.length !== expectedCount) {
-        return fail('count', { entry: i, expected: expectedCount, actual: e.pickedIds.length });
+      const expectedCount = e.kind === 'levelup' ? Math.min(LEVELUP_PICKS - pinned.length, e.pool.length - pinned.length) : 1;
+      if (e.pickedIds.length !== pinned.length + expectedCount || e.drawNumbers.length !== expectedCount) {
+        return fail('count', { entry: i, expected: expectedCount, actual: e.pickedIds.length - pinned.length });
       }
 
       // 2. Recompute every pick from the logged pool.
-      const remaining = e.pool.slice();
+      const remaining = e.pool.filter(function (it) { return pinned.indexOf(it.id) === -1; });
       for (let j = 0; j < expectedCount; j++) {
         const n = e.drawNumbers[j];
         if (n !== e.n + j) return fail('draw-number', { entry: i, expected: e.n + j, actual: n });
         const res = pickIndex(S, playerSeed, n, remaining.map(function (it) { return it.w; }));
         const want = remaining[res.index];
-        const got = e.pickedIds[j];
+        const got = e.pickedIds[pinned.length + j];
         if (got !== want.id) {
           const gotItem = e.pool.find(function (it) { return it.id === got; });
           return fail('pick', {
@@ -435,11 +494,12 @@
     for (let i = 0; i < log.length; i++) {
       const e = log[i];
       counters[e.kind] = (counters[e.kind] || 0) + 1;
-      const remaining = e.pool.slice();
-      for (let j = 0; j < e.pickedIds.length; j++) {
+      const pinned = Array.isArray(e.pinned) ? e.pinned : []; // came first, not drawn: no row
+      const remaining = e.pool.filter(function (it) { return pinned.indexOf(it.id) === -1; });
+      for (let j = 0; j < e.pickedIds.length - pinned.length; j++) {
         let W = 0;
         for (let q = 0; q < remaining.length; q++) W += remaining[q].w;
-        const id = e.pickedIds[j];
+        const id = e.pickedIds[pinned.length + j];
         const idx = remaining.findIndex(function (it) { return it.id === id; });
         const item = idx >= 0 ? remaining[idx] : e.pool.find(function (it) { return it.id === id; });
         rows.push({
@@ -472,6 +532,7 @@
     PUBLIC_WEIGHTS: PUBLIC_WEIGHTS,
     LEVELUP_CATEGORIES: LEVELUP_CATEGORIES,
     LEVELUP_PICKS: LEVELUP_PICKS,
+    CARD_TOOLS: CARD_TOOLS,
     CHEST_TABLE: CHEST_TABLE,
     LOOT_TABLES: LOOT_TABLES,
     ERROR_CODES: ERROR_CODES,

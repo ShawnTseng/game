@@ -408,6 +408,10 @@
       offer: null,
       chestOffer: null,
       offerSeq: 0,
+      // The card tools (Fair.CARD_TOOLS): uses left, the cards out of this run's pool, the pinned ones.
+      tools: { reroll: Fair.CARD_TOOLS.reroll, banish: Fair.CARD_TOOLS.banish, pin: Fair.CARD_TOOLS.pin },
+      banned: [],
+      pins: [],
       fair: {
         serverSeed: S,
         commitment: opts.commitment != null ? String(opts.commitment).toLowerCase() : C,
@@ -1401,19 +1405,29 @@
 
   // ---------------------------------------------------------------- level-ups and crates
 
-  /** The current level-up pool, in a fixed order. label = "<id>#<level after picking>". */
+  /**
+   * The current level-up pool, in a fixed order. label = "<id>#<level after picking>". Cards
+   * banished this run (st.banned) are not in it.
+   */
   function levelUpPool(st) {
-    const p = st.player, PW = Fair.PUBLIC_WEIGHTS, pool = [];
+    const p = st.player, PW = Fair.PUBLIC_WEIGHTS, pool = [], out = st.banned || [];
     for (let i = 0; i < WEAPON_IDS.length; i++) {
       const id = WEAPON_IDS[i], lv = p.weapons[id];
+      if (out.indexOf('w:' + id) !== -1) continue;
       if (lv === 0) pool.push({ id: 'w:' + id, label: id + '#1', category: 'weapon_new', w: PW.weapon_new });
       else if (lv < MAX_LEVEL) pool.push({ id: 'w:' + id, label: id + '#' + (lv + 1), category: 'weapon_up', w: PW.weapon_up });
     }
     for (let i = 0; i < PASSIVE_IDS.length; i++) {
       const id = PASSIVE_IDS[i], lv = p.passives[id];
+      if (out.indexOf('p:' + id) !== -1) continue;
       if (lv < MAX_LEVEL) pool.push({ id: 'p:' + id, label: id + '#' + (lv + 1), category: 'passive', w: PW.passive });
     }
     return pool;
+  }
+
+  /** The pinned cards that come first in an offer from this pool: those still in it, in pin order. */
+  function pinnedIn(pins, pool) {
+    return pins.filter(function (id) { return pool.some(function (it) { return it.id === id; }); });
   }
 
   function weaponChanges(id, from, to) {
@@ -1439,32 +1453,90 @@
   }
 
   function startLevelUp(st) {
+    st.stats.levelUps++;
+    drawOffer(st, st.player.level - st.pendingLevelUps + 1);
+    st.phase = 'levelup';
+  }
+
+  /**
+   * The three cards of a level-up (again after a reroll or a banish): the pinned ones first, not
+   * drawn, then draws from the rest of the pool. Each offer is one log entry; with nothing left to
+   * offer, the heal card, and nothing is logged.
+   */
+  function drawOffer(st, level) {
     const pool = levelUpPool(st);
     st.offerSeq++;
-    st.stats.levelUps++;
-    const level = st.player.level - st.pendingLevelUps + 1;
     if (pool.length === 0) {
       // Everything maxed: nothing to draw, so nothing is logged.
       st.offer = {
         seq: st.offerSeq, level: level, entryIndex: -1, fallback: true,
         cards: [{ id: 'heal30', label: 'heal30', category: 'fallback', kind: 'heal', target: 'heal30', w: 0, W: 0, n: -1, changes: [] }],
       };
-    } else {
-      const f = st.fair, n0 = f.nextDraw;
-      const res = Fair.drawDistinct(f.serverSeed, f.playerSeed, n0, pool, Fair.LEVELUP_PICKS);
-      f.nextDraw += res.drawNumbers.length;
-      f.log.push({
-        n: n0, kind: 'levelup',
-        pool: pool.map(function (it) { return { id: it.id, label: it.label, category: it.category, w: it.w }; }),
-        pickedIds: res.pickedIds.slice(), drawNumbers: res.drawNumbers.slice(),
-        level: level, chosenId: null,
-      });
-      st.offer = {
-        seq: st.offerSeq, level: level, entryIndex: f.log.length - 1, fallback: false,
-        cards: res.steps.map(function (s) { return makeCard(st, s); }),
-      };
+      return;
     }
-    st.phase = 'levelup';
+    const f = st.fair, n0 = f.nextDraw;
+    const pinned = pinnedIn(st.pins, pool);
+    const rest = pool.filter(function (it) { return pinned.indexOf(it.id) === -1; });
+    const res = Fair.drawDistinct(f.serverSeed, f.playerSeed, n0, rest, Fair.LEVELUP_PICKS - pinned.length);
+    f.nextDraw += res.drawNumbers.length;
+    const entry = {
+      n: n0, kind: 'levelup',
+      pool: pool.map(function (it) { return { id: it.id, label: it.label, category: it.category, w: it.w }; }),
+      pickedIds: pinned.concat(res.pickedIds), drawNumbers: res.drawNumbers.slice(),
+      level: level, chosenId: null,
+    };
+    if (pinned.length) entry.pinned = pinned.slice(); // only then: a log without tools stays as it was
+    f.log.push(entry);
+    const first = pinned.map(function (id) {
+      const it = pool.find(function (x) { return x.id === id; });
+      return Object.assign(makeCard(st, { id: it.id, label: it.label, category: it.category, w: it.w, W: 0, n: -1 }), { pinned: true });
+    });
+    st.offer = {
+      seq: st.offerSeq, level: level, entryIndex: f.log.length - 1, fallback: false,
+      cards: first.concat(res.steps.map(function (s) { return makeCard(st, s); })),
+    };
+  }
+
+  /** The level-up on screen, if a card tool can be used on it (one with cards drawn from a pool). */
+  function toolOffer(st, tool) {
+    const o = st.offer;
+    return st.phase === 'levelup' && o && !o.fallback && o.entryIndex >= 0 && st.tools[tool] > 0 ? o : null;
+  }
+
+  /** Reroll: draw the offer again from the same pool. */
+  function rerollLevelUp(st) {
+    const o = toolOffer(st, 'reroll');
+    if (!o) return false;
+    st.tools.reroll--;
+    st.fair.log[o.entryIndex].tool = 'reroll';
+    drawOffer(st, o.level);
+    return true;
+  }
+
+  /** Banish: this card leaves the run's pool (and its pin), then the offer is drawn again. */
+  function banishCard(st, index) {
+    const o = toolOffer(st, 'banish'), card = o && o.cards[index];
+    if (!card) return false;
+    st.tools.banish--;
+    const e = st.fair.log[o.entryIndex];
+    e.tool = 'banish';
+    e.toolId = card.id;
+    st.banned.push(card.id);
+    st.pins = st.pins.filter(function (id) { return id !== card.id; });
+    drawOffer(st, o.level);
+    return true;
+  }
+
+  /** Pin: this card comes first in every offer after this one while it is in the pool. No draw. */
+  function pinCard(st, index) {
+    const o = toolOffer(st, 'pin'), card = o && o.cards[index];
+    if (!card || st.pins.indexOf(card.id) !== -1) return false;
+    st.tools.pin--;
+    const e = st.fair.log[o.entryIndex];
+    (e.pinIds = e.pinIds || []).push(card.id);
+    st.pins.push(card.id);
+    card.pinned = true;
+    return true;
   }
 
   function applyCard(st, card) {
@@ -1594,8 +1666,9 @@
    *      exactly `draws` draws.
    *   2. A replay of the build: start from the job's own attack, apply each chosen card and
    *      each "all attacks +1" crate in log order, and require every level-up pool to equal
-   *      the pool the game offers at that point (same items, labels, weights and order), and
-   *      every chosen card to be one of the cards drawn.
+   *      the pool the game offers at that point (same items, labels, weights and order; the
+   *      banished cards out of it), and every chosen card to be one of the cards offered. An
+   *      offer closed by a reroll or a banish has no card taken.
    * Returns the same shape as Fair.verify.
    */
   function verifyRun(proof) {
@@ -1607,7 +1680,7 @@
     }
     const hero = HEROES.find(function (h) { return h.id === pr.heroId; });
     if (!hero) return fail('hero');
-    const sim = { player: { weapons: {}, passives: {} } };
+    const sim = { player: { weapons: {}, passives: {} }, banned: [] };
     const p = sim.player;
     for (let k = 0; k < WEAPON_IDS.length; k++) p.weapons[WEAPON_IDS[k]] = 0;
     for (let k = 0; k < PASSIVE_IDS.length; k++) p.passives[PASSIVE_IDS[k]] = 0;
@@ -1637,6 +1710,12 @@
         return got.id === it.id && got.label === it.label && got.category === it.category && got.w === it.w;
       });
       if (!same) return fail('pool', { entry: i });
+      if (e.tool) {
+        // Closed by a tool, no card taken: the same level-up is drawn again in the next entry
+        // (a banished card out of its pool). Fair.verify checked the pins and the counts.
+        if (e.tool === 'banish') sim.banned.push(e.toolId);
+        continue;
+      }
       if (e.chosenId == null) {
         // Only the last level-up can be left open (the run ended on it).
         if (i !== lastPlay) return fail('chosen', { entry: i });
@@ -1707,6 +1786,9 @@
     createGame: createGame,
     update: update,
     chooseLevelUp: chooseLevelUp,
+    rerollLevelUp: rerollLevelUp,
+    banishCard: banishCard,
+    pinCard: pinCard,
     claimChest: claimChest,
     surrender: surrender,
     verifyRun: verifyRun,

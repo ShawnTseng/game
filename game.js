@@ -396,6 +396,8 @@
   let acc = 0;
   let lastNow = 0;
   let shownSeq = -1;       // offer currently on screen (level-up or crate)
+  let toolArmed = null;    // 'banish' or 'pin' while that card tool waits for a card
+  let redrawn = false;     // the next level-up on screen is the same one drawn again (no level-up sound)
   let endShown = false;
   const isJob = (id) => Core.HEROES.some((h) => h.id === id);
   const savedJob = storageGet(HERO_KEY);
@@ -1221,6 +1223,7 @@
     paused = false;
     acc = 0;
     shownSeq = -1;
+    toolArmed = null;
     endShown = false;
     dmgNums = []; booms = []; slashes = []; trails = []; heals = []; puffs = []; frosts = []; pillars = [];
     gemsBefore = 0; arrowWait = Infinity; // the counted moments start over (countMoments)
@@ -2030,6 +2033,7 @@
     const b = el('button', 'card');
     b.type = 'button';
     const top = el('div', 'card-top');
+    if (card.pinned) { b.classList.add('pinned'); top.append(el('span', 'card-pin', TOOL_MARK.pin)); } // 📌: it comes first while it can
     top.append(el('span', 'card-tag tag-' + card.category, icon('cat.' + card.category))); // 1 2 3 pick it too: see ⚙️ 快捷鍵
     b.append(top, richEl('div', 'card-icon', picMark(card.target) || '?', 'card'));
     const m = /^([a-z]+)#(\d+)$/.exec(card.label || ''); // an attack or a boost: its dots after this card
@@ -2062,9 +2066,11 @@
   function showLevelUp(offer) {
     hide('pauseOv');
     setRich($('levelTitle'), picMark('light'), 'title'); // the glimmers you picked up, as the crate shows the crate: no number
+    toolArmed = null;
+    showCards(offer);
     const box = $('cards');
-    box.textContent = '';
-    offer.cards.forEach((card, i) => box.append(cardEl(card, i)));
+    box.classList.remove('deal');
+    if (redrawn) { void box.offsetWidth; box.classList.add('deal'); } // the same level-up drawn again: the cards come in anew
     const body = $('levelPoolBody');
     body.textContent = '';
     if (!ODDS_ON || offer.fallback) {
@@ -2083,11 +2089,81 @@
       show('levelPoolDetails');
     }
     show('levelOv');
-    sfx('levelup');
+    if (!redrawn) sfx('levelup');
+  }
+
+  /** The cards and, under them, the card tools. */
+  function showCards(offer) {
+    const box = $('cards');
+    box.textContent = '';
+    offer.cards.forEach((card, i) => box.append(cardEl(card, i)));
+    renderTools(offer);
+  }
+
+  // The card tools (Fair.CARD_TOOLS): 🎲 draws the three again; 🚫 then a card: that card is out
+  // for this run, and the three are drawn again; 📌 then a card: it comes first from now on. Each
+  // shows the uses left as dots; its name is read aloud only.
+  const TOOL_MARK = { reroll: '🎲', banish: '🚫', pin: '📌' };
+
+  function renderTools(offer) {
+    const box = $('cardTools');
+    const had = box.contains(document.activeElement) ? document.activeElement.dataset.tool : null; // keep the focus on it
+    box.textContent = '';
+    $('cards').classList.toggle('arm-banish', toolArmed === 'banish');
+    $('cards').classList.toggle('arm-pin', toolArmed === 'pin');
+    if (offer.fallback) { hide('cardTools'); return; } // the heal card alone: nothing to draw again
+    for (const id of Object.keys(TOOL_MARK)) {
+      const left = state.tools[id];
+      const b = el('button', 'tool' + (toolArmed === id ? ' armed' : ''));
+      b.type = 'button';
+      b.dataset.tool = id;
+      b.disabled = left <= 0;
+      b.setAttribute('aria-label', t('tool.' + id, { n: left }));
+      if (id !== 'reroll') b.setAttribute('aria-pressed', toolArmed === id ? 'true' : 'false');
+      b.append(el('span', 'tool-mark', TOOL_MARK[id]), pipsEl('tool-dots', left, Fair.CARD_TOOLS[id]));
+      b.addEventListener('click', () => useTool(id));
+      box.append(b);
+      if (id === had && !b.disabled) b.focus();
+    }
+    show('cardTools');
+  }
+
+  function onLevelUp() {
+    return state && state.phase === 'levelup' && state.offer && state.offer.seq === shownSeq;
+  }
+
+  /** 🎲 works at once; 🚫 and 📌 wait for a card (pressed again, or Esc, puts them down). */
+  function useTool(id) {
+    if (!onLevelUp()) return;
+    if (id !== 'reroll') {
+      toolArmed = toolArmed === id ? null : id;
+      sfx('button');
+      renderTools(state.offer);
+      return;
+    }
+    toolArmed = null;
+    if (!Core.rerollLevelUp(state)) return;
+    drawnAgain();
+  }
+
+  function aimTool(i) {
+    const id = toolArmed;
+    toolArmed = null;
+    if (id === 'banish' && Core.banishCard(state, i)) { drawnAgain(); return; }
+    if (id === 'pin' && Core.pinCard(state, i)) sfx('learn');
+    showCards(state.offer);
+  }
+
+  function drawnAgain() {
+    sfx('page');
+    redrawn = true;
+    syncPhase(); // a new offer for the same level-up
+    redrawn = false;
   }
 
   function chooseCard(i) {
-    if (!state || state.phase !== 'levelup' || !state.offer || state.offer.seq !== shownSeq) return;
+    if (!onLevelUp()) return;
+    if (toolArmed) { aimTool(i); return; }
     if (!Core.chooseLevelUp(state, i)) return;
     sfx('pick');
     hide('levelOv');
@@ -2319,7 +2395,7 @@
     }
     for (let i = 0; i < copy.length; i++) {
       const e = copy[i];
-      if (e.kind !== 'levelup' || e.pickedIds.length === 0 || e.pool.length < 2) continue;
+      if (e.kind !== 'levelup' || e.pickedIds.length === 0 || e.pool.length < 2 || e.tool || e.pinIds || e.pinned) continue;
       const from = e.pickedIds[0];
       const alt = e.pool.find((it) => e.pickedIds.indexOf(it.id) === -1) || e.pool.find((it) => it.id !== from);
       e.pickedIds[0] = alt.id;
@@ -2361,6 +2437,7 @@
       q.expected = fe.expected + 1;
       q.actual = typeof fe.actual === 'number' ? fe.actual + 1 : String(fe.actual);
     }
+    if (fe.reason === 'tool-count') q.tool = TOOL_MARK[fe.tool] || String(fe.tool);
     if (fe.reason === 'pick') {
       q.n = fe.n + 1;
       q.expected = itemName(fe.expectedLabel);
@@ -3097,7 +3174,11 @@
       const m = /^(?:Digit|Numpad)([1-3])$/.exec(e.code);
       if (m) {
         e.preventDefault();
-        chooseCard(+m[1] - 1);
+        chooseCard(+m[1] - 1); // with 🚫 or 📌 pressed, that card gets it
+      } else if (e.code === 'Escape' && toolArmed) {
+        e.preventDefault();
+        toolArmed = null;
+        renderTools(state.offer);
       }
     } else if (state.phase === 'chest') {
       if (e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'Space') {

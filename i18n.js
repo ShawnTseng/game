@@ -213,6 +213,8 @@
     'verify.err.pool': '第 {entry} 筆：升級時可以抽的選項跟當時該有的不同（多了、少了或順序被換過）',
     'verify.err.chosen': '第 {entry} 筆：選的卡不在抽出來的卡裡',
     'verify.err.loot-table': '第 {entry} 筆：戰利品的表跟公開的不同',
+    'verify.err.tool': '第 {entry} 筆：重抽、不要或優先的紀錄對不上',
+    'verify.err.tool-count': '第 {entry} 筆：{tool} 用了 {actual} 次，每局只有 {expected} 次',
 
     // Skill tree: names from jobs.md; {v} is the amount (+4%, -4%, +8).
     'skill.pioneer.whirl': '旋風斬',
@@ -251,6 +253,9 @@
     'skills.tier1': '一轉',
     'skills.tierTitle': '{name} {a}/{b}',
     'pips.aria': '{name}，{lv}/{max}',
+    'tool.reroll': '重抽這三張，還有 {n} 次',
+    'tool.banish': '這局不要哪一張：按這個再選卡，還有 {n} 次',
+    'tool.pin': '之後優先出哪一張：按這個再選卡，還有 {n} 次',
     'skills.change': '{a} → {b}',
     'skills.minus': '－',
     'skills.plus': '＋',
@@ -473,6 +478,8 @@
     'verify.err.pool': 'record {entry}: what the level-up could draw differs from what this job had at that point (items added, removed or reordered)',
     'verify.err.chosen': 'record {entry}: the chosen card is not one of the cards drawn',
     'verify.err.loot-table': 'record {entry}: the loot table differs from the public one',
+    'verify.err.tool': 'record {entry}: a reroll, banish or pin does not add up',
+    'verify.err.tool-count': 'record {entry}: {tool} used {actual} times, a run has {expected}',
 
     // Skill tree: names from jobs.md; {v} is the amount (+4%, -4%, +8).
     'skill.pioneer.whirl': 'Whirlwind',
@@ -511,6 +518,9 @@
     'skills.tier1': '1st job',
     'skills.tierTitle': '{name} {a}/{b}',
     'pips.aria': '{name}, {lv}/{max}',
+    'tool.reroll': 'Draw these three again, {n} left',
+    'tool.banish': 'Leave a card out of this run: press this, then pick it, {n} left',
+    'tool.pin': 'Have a card come first from now on: press this, then pick it, {n} left',
     'skills.change': '{a} → {b}',
     'skills.minus': '−',
     'skills.plus': '+',
