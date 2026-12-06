@@ -1755,15 +1755,15 @@
   }
 
   // ------------------------------------------------------------ pointers at the screen's edge
-  // The boss and the crates, when they are off the screen (or under the bars at its top, or the boss's
-  // bar at its bottom on a phone): a round badge with its picture at the edge, on the line from you to
-  // it, with a point toward it (orange for the boss, gold for a crate). No words, nothing moves, and it
-  // goes once the thing shows.
+  // The boss and the crates, when they are off the screen (or under the bars and the row of sacks at
+  // its top, or the boss's bar at its bottom on a phone): a round badge with its picture at the edge,
+  // on the line from you to it, with a point toward it (orange for the boss, gold for a crate). No
+  // words, nothing moves, and it goes once the thing shows.
   const POINT = { r: 22, tip: 12, edge: 10 };
   const pointed = [];
   let hudTop = 0, hudBottom = Infinity, hudAt = -1, hudBar = false;
-  /** Where the bars at the top end and where a bar at the bottom starts (CSS pixels): read twice a
-   *  second, and at once when the boss's bar comes or goes. */
+  /** Where the bars and the row of sacks at the top end and where a bar at the bottom starts (CSS
+   *  pixels): read twice a second, and at once when the boss's bar comes or goes. */
   function hudEdges(nowSec) {
     const bar = visible('bossBar');
     if (hudAt < 0 || nowSec - hudAt > 0.5 || nowSec < hudAt || bar !== hudBar) {
@@ -1771,7 +1771,7 @@
       hudBar = bar;
       hudTop = 0;
       hudBottom = Infinity;
-      for (const id of ['hpBar', 'slots', 'timer', 'kills', 'btnPause', 'bossBar']) {
+      for (const id of ['hpBar', 'slots', 'timer', 'kills', 'btnPause', 'sackRow', 'bossBar']) {
         const n = $(id);
         if (!n || !n.getClientRects().length) continue;
         const r = n.getBoundingClientRect();
