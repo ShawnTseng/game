@@ -22,7 +22,7 @@
 
   const SPEED = 200; // a run's base walking speed
 
-  // CONTENT: the box around (0, 0) that is always on screen, every spot with its label.
+  // CONTENT: the box around (0, 0) that is always on screen, every spot with its light.
   // TOP_PX: screen pixels kept clear at the top for the corners (you, with your skills, and ⚙️).
   // EDGE: how close my avatar walks to the screen's edges, in world units; under the feet it
   // also keeps tagPx screen pixels for the drag hint a touch screen shows there until you move

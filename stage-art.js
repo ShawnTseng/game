@@ -9,7 +9,8 @@
  *   ground    the grove's floor at night: StageArt.ground(ctx, x0, y0, w, h)
  *   effects   StageArt.fx: seed (a flower's shot), mark (where fruit lands), ripple (where a boss
  *             comes up), mound (a boss moving under the sand), aim (the line a vine snake whips along)
- *   map       StageArt.map: paper, town, place, fog, cloud, fire, path, ring (map.js lays them out)
+ *   map       StageArt.map: paper, town, place, fog, cloud, fire, path, glow, halo, frame, ring, beat (map.js lays
+ *             them out; the town's gate breathes with the same glow, halo and beat, so whatever glows is a way to go)
  *
  * Use, as WorldArt: StageArt.setRes(r) device pixels per world unit; StageArt.draw(ctx, code, x, y, o)
  * stands the thing at (x, y), o: { t, phase, facing, flash, still, size }; StageArt.box(code, size);
@@ -611,6 +612,7 @@
   // nobody has seen. s: a place's size in CSS pixels. Places: 'open' (seen, nobody made it to
   // dawn there: dashed ink, a cold stone bowl) or 'lit' (drawn in colour, a fire in its bowl).
 
+  const PULSE = 2.4; // seconds for a glow to go bright and back
   const map = {
     paper: function (ctx, w, h) {
       const gr = ctx.createRadialGradient(w * 0.5, h * 0.58, Math.min(w, h) * 0.1, w * 0.5, h * 0.5, Math.max(w, h) * 0.78);
@@ -759,6 +761,44 @@
       ctx.lineWidth = Math.max(2.5, s / 40); ctx.strokeStyle = 'rgba(42,26,16,0.8)';
       ctx.setLineDash([Math.max(6, s / 16), Math.max(6, s / 18)]); ctx.lineDashOffset = -t * 24;
       ctx.stroke();
+      ctx.restore();
+    },
+    /**
+     * Light behind a place you can go to: a pale wash, brighter and a little wider as k goes from
+     * 0 to 1 (map.js breathes it slowly; the chosen place stays at 1).
+     */
+    glow: function (ctx, x, y, s, k) {
+      const r = s * (0.6 + 0.1 * k);
+      const gl = ctx.createRadialGradient(x, y, r * 0.1, x, y, r);
+      gl.addColorStop(0, 'rgba(255,253,240,' + (0.55 + 0.4 * k).toFixed(3) + ')');
+      gl.addColorStop(0.6, 'rgba(255,240,190,' + (0.3 + 0.35 * k).toFixed(3) + ')');
+      gl.addColorStop(1, 'rgba(255,232,160,0)');
+      ctx.save(); ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill(); ctx.restore();
+    },
+    /**
+     * A soft band of light around a place you can go to, over the fog's edge and clear of its
+     * picture: pale gold, brighter and a little wider as k goes from 0 to 1.
+     */
+    halo: function (ctx, x, y, s, k) {
+      const r = s * (0.54 + 0.12 * k), w = s * 0.14;
+      const gr = ctx.createRadialGradient(x, y, r - w, x, y, r + w);
+      gr.addColorStop(0, 'rgba(255,226,140,0)');
+      gr.addColorStop(0.5, 'rgba(255,247,208,' + (0.1 + 0.85 * k).toFixed(3) + ')');
+      gr.addColorStop(1, 'rgba(255,226,140,0)');
+      ctx.save(); ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(x, y, r + w, 0, TAU); ctx.fill(); ctx.restore();
+    },
+    /**
+     * How bright a breathing light is t seconds in: 0, up to 1 and back every PULSE seconds. The
+     * map's places and the town's gate breathe with it, so the light reads the same everywhere.
+     */
+    beat: function (t) {
+      return 0.5 - 0.5 * Math.cos((t / PULSE) * TAU);
+    },
+    /** With reduced motion, a place you can go to is framed instead: a bright band edged in ink. */
+    frame: function (ctx, x, y, s) {
+      ctx.save(); ctx.beginPath(); ctx.ellipse(x, y, s * 0.6, s * 0.5, 0, 0, TAU);
+      ctx.lineWidth = 7; ctx.strokeStyle = 'rgba(42,26,16,0.75)'; ctx.stroke();
+      ctx.lineWidth = 4; ctx.strokeStyle = '#fff3c4'; ctx.stroke();
       ctx.restore();
     },
     /** The chosen place: a slowly turning dashed ring (blue on a paper edge, so it reads on the map). */

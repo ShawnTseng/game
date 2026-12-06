@@ -204,6 +204,7 @@
     table: [18, 18, 18], why: [17, 17, 17], hero: [24, 24, 21], prize: [56, 56, 48], outcome: [76, 76, 60],
     node: [18, 18, 18], need: [14, 14, 14], detail: [22, 22, 22], block: [15, 15, 15], msg: [17, 17, 17],
     stat: [30, 30, 26], gear: [18, 18, 18], dmg: [22, 22, 20], me: [26, 26, 24], tile: [15, 15, 14],
+    foe: [32, 32, 26], elite: [38, 38, 32], chief: [50, 50, 42], piece: [24, 24, 20],
   };
   const NARROW = matchMedia('(max-width: 600px)'), MID = matchMedia('(max-width: 760px)');
   function picPx(where) {
@@ -450,7 +451,7 @@
   // keys. A question (askOv) sits over them.
   const PANELS = ['skillsOv', 'bagOv', 'saveOv', 'statsOv', 'keysOv'];
   let hintOn = !storageGet(SEEN_KEY); // on a touch screen, how to move shows under you until you first move
-  let labelHits = [];                  // screen boxes of the plaza labels, so a tap on a label counts
+  let tapBoxes = [];                   // screen boxes that count as a tap on their spot (the gate's arch and its light)
   let drawnBoxes = [];                 // every label drawn on the plaza last frame (the test page checks overlaps)
   let hoverId = null;
 
@@ -620,9 +621,11 @@
   // ------------------------------------------------------------ the guild's map (map.js, stages.md)
 
   /**
-   * 出發: the map, to pick a place; 出發 on it starts the night there. A place out of the fog that
-   * this character has never been to is picked for you (it just came out of the fog); else the
-   * place it went last; else the newest one out of the fog.
+   * The gate: the map, to pick a place; pressing the picked one (or its card's ▶) starts the night
+   * there. A place out of the fog that this character has never been to is picked for you (it just
+   * came out of the fog); else the place it went last; else the newest one out of the fog. A
+   * monster on a place's card is drawn once anyone met it there (a kept run there lasted until it
+   * comes, or anyone made it to dawn there), else it is a shadow.
    */
   function openMap() {
     const c = curChar();
@@ -639,12 +642,56 @@
     closeGear();
     menu = 'map';
     ['lobbyUi', 'langBox'].forEach(hide);
-    const places = Core.STAGE_IDS.map((id) => ({ id: id, state: Core.placeState(id, c.dawns), name: t('place.' + id), boss: Core.STAGES[id].boss }));
+    const longest = {}, cleared = {};
+    for (const r of save.runs) {
+      const id = r.stage || 'beach';
+      longest[id] = Math.max(longest[id] || 0, Number(r.time) || 0);
+    }
+    for (const ch of save.chars) for (const id of Core.STAGE_IDS) if (ch.dawns && ch.dawns[id] >= 1) cleared[id] = true;
+    const places = Core.STAGE_IDS.map((id) => {
+      const S = Core.STAGES[id], met = (m) => !!cleared[id] || (id in longest && longest[id] >= m.at);
+      return {
+        id: id, state: Core.placeState(id, c.dawns), name: t('place.' + id), boss: S.boss, lv: S.suggest, dawns: (c.dawns && c.dawns[id]) || 0,
+        foes: Core.placeMonsters(id).map((m) => ({ type: m.type, rank: m.rank, piece: !!m.from, met: met(m) })),
+      };
+    });
     const went = new Set(save.runs.filter((r) => r.char === c.id).map((r) => r.stage || 'beach'));
     const out = places.filter((p) => p.state !== 'fog'), last = Save.lastStage(save, c.id);
     const fresh = out.filter((p) => p.state === 'open' && !went.has(p.id)).pop();
     const pick = fresh ? fresh.id : out.some((p) => p.id === last) ? last : out[out.length - 1].id;
-    PlaceMap.open({ places: places, pick: pick, label: t('map.title'), still: reduceMotion, go: startRun, close: closeMap });
+    PlaceMap.open({
+      places: places, town: t('place.town'), pick: pick, label: t('map.title'), still: reduceMotion,
+      hero: { job: c.job, look: c.look || {}, gear: Items.gearLooks(save, c) }, card: mapCardOf, go: startRun, close: closeMap,
+    });
+  }
+
+  /**
+   * A place's card on the map, in words a glance reads (a picture and a number alone were not
+   * read): its name, 建議 Lv (the level it is made for) and 霧散 N 次 (how often the fog lifted
+   * for this character there: the save's dawns, since 12/6 撐到霧散 is how a night is won); under
+   * them its monsters as pictures as you meet them (what one breaks into smaller), its elite
+   * bigger and its boss biggest with 王 beside it (a shadow until met). A place in the fog shows ？
+   * and its level only.
+   */
+  function mapCardOf(p) {
+    const box = el('div', 'mc-wrap'), head = el('div', 'mc-head'), fog = p.state === 'fog';
+    head.append(el('b', 'mc-name', fog ? '？' : p.name), el('span', 'mc-lv', t('map.suggest', { lv: t('char.lv', { lv: p.lv }) })));
+    box.append(head);
+    if (fog) return box;
+    head.append(el('span', 'mc-lifted', t('map.lifted', { n: p.dawns })));
+    const foes = el('div', 'mc-foes');
+    for (const m of p.foes) {
+      const said = !m.met ? '？' : m.rank === 'boss' ? t('enemy.' + m.type) : icon(m.type);
+      const img = pic(m.type, m.rank === 'boss' ? 'chief' : m.rank === 'elite' ? 'elite' : m.piece ? 'piece' : 'foe', said);
+      if (img.classList) {
+        img.classList.add('mc-' + m.rank);
+        if (!m.met) img.classList.add('unmet');
+      }
+      foes.append(img);
+      if (m.rank === 'boss') foes.append(el('b', 'mc-bosstag', t('map.boss'))); // beside it, shadow or not
+    }
+    box.append(foes);
+    return box;
   }
 
   /** ✕ or Esc on the map: back in town, standing where you were. */
@@ -673,11 +720,11 @@
     return dx * dx + dy * dy < r * r;
   }
 
-  /** The spot under a screen point: a label first, then the thing itself. */
+  /** The spot under a screen point: the gate's arch and its light first, then the thing itself. */
   function lobbySpotAtScreen(x, y) {
-    for (let i = labelHits.length - 1; i >= 0; i--) {
-      const b = labelHits[i].box;
-      if (x >= b.x0 && x <= b.x1 && y >= b.y0 && y <= b.y1) return labelHits[i].spot;
+    for (let i = tapBoxes.length - 1; i >= 0; i--) {
+      const b = tapBoxes[i].box;
+      if (x >= b.x0 && x <= b.x1 && y >= b.y0 && y <= b.y1) return tapBoxes[i].spot;
     }
     const w = toWorld(lobbyView(), x, y);
     return Lobby.spotAt(lobby, w.x, w.y);
@@ -694,13 +741,18 @@
     ctx.setTransform(dpr * s, 0, 0, dpr * s, dpr * (VW / 2 - v.cx * s), dpr * (VH / 2 - v.cy * s));
     setSprRes(dpr * s);
     drawPlaza(lobby.plaza, tm);
-    for (const sp of spots) if (sp.kind === 'gate') drawArt('gate', sp.x, sp.y, 96, false, { t: tm });
+    for (const sp of spots) {
+      if (sp.kind !== 'gate') continue;
+      gateLight(sp, nowSec, 'glow'); // behind the arch, so its opening shines
+      drawArt('gate', sp.x, sp.y, 96, false, { t: tm });
+      gateLight(sp, nowSec, 'halo'); // and a band of light round it
+    }
     drawAvatar(lobby.me, tm);
     setSprRes(dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    labelHits = [];
+    tapBoxes = [];
     drawnBoxes = [];
-    for (const sp of spots) drawSpotLabel(v, sp, ui);
+    for (const sp of spots) if (sp.kind === 'gate' && sp.tap) tapBoxes.push({ spot: sp, box: gateTapBox(v, sp) });
     drawAvatarLabels(v, lobby.me, ui);
     if (stick) drawStick();
   }
@@ -805,21 +857,22 @@
     return box;
   }
 
-  // The gate's label floats over its arch: world units above the gate's foot, inside the layout's
-  // top (lobby.js CONTENT) on every screen.
-  const GATE_TAG = 138;
-  function drawSpotLabel(v, sp, ui) {
+  // The gate has no words over it (6a): it glows the way a place you can go to glows on the map
+  // (stage-art.js map: glow, halo and beat), so whatever glows is a way to go. GATE_LIGHT, in world
+  // units: the light's middle above the gate's foot (the arch's spring line) and its size (about
+  // the arch's height). It breathes like a place on the map, held still with reduced motion, and
+  // shines steadily while you stand near the gate or point at it, the way the picked place does.
+  // Its key, like every key, is listed once in ⚙️ 快捷鍵 and nowhere on the plaza.
+  const GATE_LIGHT = { y: -58, s: 124 };
+  function gateLight(sp, nowSec, part) {
+    if (!Stage || !Stage.map) return;
     const hot = hoverId === sp.id || (sp.r > 0 && nearMe(sp));
-    let p, box = null;
-    if (sp.kind === 'gate') {
-      p = toScreen(v, sp.x, sp.y - GATE_TAG);
-      box = pill(t('lobby.go'), p.x, p.y, {
-        size: 18 * ui, bold: true, padX: 18 * ui, padY: 8 * ui, fill: '#2f56c8',
-        stroke: hot ? '#ffffff' : '#8fb3ff', lineWidth: hot ? 3 : 2, color: '#ffffff',
-      }); // its key, like every key, is listed once in ⚙️ 快捷鍵 and nowhere on the plaza
-    }
-    note(box, sp.id);
-    if (box && sp.tap) labelHits.push({ spot: sp, box: box });
+    Stage.map[part](ctx, sp.x, sp.y + GATE_LIGHT.y, GATE_LIGHT.s, hot ? 1 : 0.6 * (reduceMotion ? 0.5 : Stage.map.beat(nowSec)));
+  }
+  /** The gate's arch and its light, in screen pixels: a tap anywhere on them counts, not only at its foot. */
+  function gateTapBox(v, sp) {
+    const c = toScreen(v, sp.x, sp.y + GATE_LIGHT.y), r = GATE_LIGHT.s * 0.6 * v.scale;
+    return { x0: c.x - r, y0: c.y - r, x1: c.x + r, y1: c.y + r };
   }
 
   /**

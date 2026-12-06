@@ -87,14 +87,46 @@ kbd.key { display: inline-block; min-width: 30px; text-align: center; font-famil
 .sound-switch[aria-checked="true"] .switch-track::after { transform: translateX(18px); background: #ffffff; }
 @media (prefers-reduced-motion: reduce) { .switch-track::after { transition: none; } }
 
-/* The guild's map: drawn on its canvas; the places you can pick are see-through buttons over their
-   pictures, 出發 at the bottom, ✕ top right */
+/* The guild's map: drawn on its canvas; each place is a see-through button over its picture with
+   its name under it (the picked one's name in reverse), the picked place's card beside it (at the
+   bottom on a tall screen) with a glowing ▶, ✕ top right */
 .map-screen { position: fixed; inset: 0; z-index: 8; overflow: hidden; background: #dcc9a0; }
 .map-screen canvas { position: absolute; left: 0; top: 0; display: block; }
 .map-places { position: absolute; inset: 0; pointer-events: none; }
 .map-places .place { position: absolute; pointer-events: auto; padding: 0; background: transparent; border: 0; border-radius: 40%; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 .map-places .place:focus-visible { outline: 3px solid #2f56c8; outline-offset: 2px; }
-.map-go { position: absolute; left: 50%; bottom: max(18px, env(safe-area-inset-bottom)); transform: translateX(-50%); min-width: 9em; box-shadow: 0 6px 18px rgba(0,0,0,.35); }
+.map-places .place[aria-pressed="true"]:focus-visible { outline: none; } /* the turning ring marks it already */
+.place-name { position: absolute; left: 50%; transform: translateX(-50%); padding: 1px 10px 2px; border-radius: 999px; background: rgba(250,244,228,.92); border: 1.5px solid rgba(42,26,16,.5); color: #2a1a10; font-weight: 800; font-size: 15px; line-height: 1.35; white-space: nowrap; pointer-events: none; }
+.place.fog .place-name { border-style: dashed; color: rgba(42,26,16,.75); }
+.map-card { position: absolute; z-index: 1; display: flex; align-items: center; gap: 14px; max-width: 420px; padding: 10px 12px 10px 14px; border-radius: 10px; background: rgba(250,244,228,.97); border: 2px solid #2a1a10; color: #2a1a10; box-shadow: 0 8px 22px rgba(40,26,10,.35); }
+/* beside a place, the card is a speech bubble: an ink-edged tail (the card's own colour) toward its place */
+.map-card[data-side]::before, .map-card[data-side]::after { content: ''; position: absolute; border-style: solid; border-color: transparent; }
+.map-card[data-side]::before { top: calc(var(--point, 50%) - 12px); border-width: 12px; }
+.map-card[data-side]::after { top: calc(var(--point, 50%) - 10px); border-width: 10px; }
+.map-card[data-side="left"]::before { right: -26px; border-left: 14px solid #2a1a10; }
+.map-card[data-side="left"]::after { right: -22px; border-left: 12px solid #faf4e4; }
+.map-card[data-side="right"]::before { left: -26px; border-right: 14px solid #2a1a10; }
+.map-card[data-side="right"]::after { left: -22px; border-right: 12px solid #faf4e4; }
+.map-card.docked { left: 12px; right: 12px; bottom: max(12px, env(safe-area-inset-bottom)); max-width: 440px; margin: 0 auto; }
+.map-card.fog { gap: 0; }
+.mc-info { min-width: 0; flex: 1; }
+.mc-wrap { display: flex; flex-direction: column; gap: 6px; }
+.mc-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.mc-head > * { white-space: nowrap; }
+/* the card's name wears its place's label, so the two match at a glance (on a phone the card sits far below). No dark
+   label on the map: dark is the hero's name tag in town, and under the hero's feet it read as the hero's name. */
+.mc-name { padding: 1px 11px 2px; border-radius: 999px; background: #fffaf0; border: 1.5px solid rgba(42,26,16,.5); color: #2a1a10; font-weight: 800; font-size: 18px; line-height: 1.35; }
+.mc-lv, .mc-lifted { font-weight: 800; font-size: 15px; font-variant-numeric: tabular-nums; }
+.mc-foes { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 4px; }
+.mc-foes .mc-boss { margin-left: 6px; }
+.mc-foes .unmet { filter: brightness(0); opacity: .3; }
+.mc-bosstag { font-weight: 800; font-size: 15px; color: #2a1a10; }
+.map-go { flex: none; width: 58px; height: 58px; padding: 0 0 0 4px; border-radius: 50%; font-size: 26px; line-height: 1; background: #ffd166; border: 2px solid #2a1a10; color: #2a1a10; animation: mapGlow 1.2s ease-in-out infinite alternate; }
+.map-go:hover, .map-go:focus-visible { background: #ffe08f; outline: 3px solid #2f56c8; outline-offset: 3px; }
+.map-card.fog .map-go { display: none; }
+@keyframes mapGlow { from { box-shadow: 0 0 0 2px rgba(255,209,102,.45), 0 0 8px 2px rgba(255,209,102,.35); } to { box-shadow: 0 0 0 7px rgba(255,209,102,.85), 0 0 24px 10px rgba(255,209,102,.6); } }
+@media (prefers-reduced-motion: reduce) { .map-go { animation: none; box-shadow: 0 0 0 5px #fff3c4, 0 0 0 7px rgba(42,26,16,.75); } }
+@media (max-width: 600px) { .place-name { font-size: 13px; } .mc-name { font-size: 17px; } .map-go { width: 52px; height: 52px; font-size: 23px; } }
 .map-close { position: absolute; right: 14px; top: 13px; background: rgba(10,12,28,.85); border-color: #5a6fd1; }
 
 /* The desk and the character maker: whole screens over the canvas, on a wooden desk */

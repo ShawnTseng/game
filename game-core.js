@@ -193,17 +193,18 @@
   // most, seconds per +1] (no ramp = the most from the start); ring: the crowd that closes in
   // around you; hpMul and rateMul scale the place's monsters and how fast they come; after:
   // the place you must make it to dawn in first; level: the level of the gear found there
-  // (items.md: gear goes by the place, not by the monster).
+  // (items.md: gear goes by the place, not by the monster); suggest: the character level it is
+  // made for (stages.md 4.2), on the map's card.
   const STAGES = Object.freeze({
     beach: Object.freeze({
-      id: 'beach', after: null, level: 1,
+      id: 'beach', after: null, level: 1, suggest: 1,
       mix: [['snakelet', 0, 10, 0], ['lacedragon', 15, 9, 12], ['flyfish', 50, 6, 20], ['crab', 110, 5, 30]],
       ring: { kind: 'snakes', first: 40, every: 45 },
       elite: 'serpent', boss: 'islandfish', bossNear: false,
       hpMul: 0.92, rateMul: 1,
     }),
     orchard: Object.freeze({
-      id: 'orchard', after: 'beach', level: 2,
+      id: 'orchard', after: 'beach', level: 2, suggest: 10,
       mix: [['wailfruit', 0, 10, 0], ['spitbloom', 25, 5, 13], ['vinesnake', 55, 6, 16], ['walnut', 110, 5, 30]],
       ring: { kind: 'bloom', first: 45, every: 50 },
       elite: 'ripegiant', boss: 'eldertree', bossNear: true,
@@ -222,6 +223,29 @@
     if (!S) return 'fog';
     if (d[id] >= 1) return 'lit';
     return !S.after || d[S.after] >= 1 ? 'open' : 'fog';
+  }
+  /**
+   * The monsters of a place, in the order the map's card shows them: its own ones by the second
+   * they first come (what one breaks into right after it), then its elite, then what its boss
+   * calls that is not there yet, then its boss. at: the second a run meets it first; from: what a
+   * piece broke off (it is smaller).
+   */
+  function placeMonsters(id) {
+    const S = STAGES[id], out = [], has = new Set();
+    if (!S) return out;
+    const add = (type, at, rank, from) => {
+      if (has.has(type) || !ENEMY_TYPES[type]) return;
+      has.add(type);
+      out.push(from ? { type: type, at: at, rank: rank, from: from } : { type: type, at: at, rank: rank });
+      const sp = ENEMY_TYPES[type].split;
+      if (sp) add(sp[0], at, 'foe', type);
+    };
+    S.mix.slice().sort((a, b) => a[1] - b[1]).forEach((m) => add(m[0], m[1], 'foe'));
+    add(S.elite, ELITE_EVERY, 'elite');
+    const B = BOSSES[S.boss];
+    for (const type of (B && B.minions && B.minions.types) || []) add(type, BOSS_TIME, 'foe');
+    add(S.boss, BOSS_TIME, 'boss');
+    return out;
   }
   // The first place's elite and boss (the names other files used before there were places).
   const ELITE = STAGES.beach.elite;
@@ -1789,6 +1813,7 @@
     STAGES: STAGES,
     STAGE_IDS: STAGE_IDS,
     placeState: placeState,
+    placeMonsters: placeMonsters,
     MV: MV,
     ELITE: ELITE,
     BOSS_TYPE: BOSS_TYPE,

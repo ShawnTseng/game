@@ -6,7 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>無影島</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="style.css?v=ce2f7f2">
+<link rel="stylesheet" href="style.css?v=2f1d806">
 </head>
 <body>
 <canvas id="game"></canvas>
@@ -43,12 +43,15 @@
   </div>
 </section>
 
-<!-- The guild's map (map.js): 出發 in town opens it. The places are drawn on its canvas; the ones you
-     can pick are buttons over them, their names read aloud only. -->
+<!-- The guild's map (map.js): the gate in town opens it. The places are drawn on its canvas, each
+     with a button over it and its name under it; the chosen one's card holds a glowing ▶. -->
 <section id="mapOv" class="map-screen hidden" role="dialog" aria-modal="true">
   <canvas id="mapCv"></canvas>
   <div id="mapPlaces" class="map-places"></div>
-  <button type="button" id="btnMapGo" class="primary big map-go" data-i18n="map.go"></button>
+  <div id="mapCard" class="map-card hidden">
+    <div id="mapCardBody" class="mc-info"></div>
+    <button type="button" id="btnMapGo" class="map-go" data-i18n="map.go" data-i18n-label="map.goLabel"></button>
+  </div>
   <button type="button" id="btnMapClose" class="icon-btn map-close" data-i18n="panel.close" data-i18n-label="panel.closeLabel"></button>
 </section>
 
@@ -345,18 +348,18 @@
   </div>
 </section>
 
-<script src="fair.js?v=ce2f7f2"></script>
-<script src="i18n.js?v=ce2f7f2"></script>
-<script src="skills.js?v=ce2f7f2"></script>
-<script src="game-core.js?v=ce2f7f2"></script>
-<script src="items.js?v=ce2f7f2"></script>
-<script src="lobby.js?v=ce2f7f2"></script>
-<script src="save.js?v=ce2f7f2"></script>
-<script src="world-art.js?v=ce2f7f2"></script>
-<script src="stage-art.js?v=ce2f7f2"></script>
-<script src="map.js?v=ce2f7f2"></script>
-<script src="sound/sounds.js?v=ce2f7f2"></script>
-<script src="sound/engine.js?v=ce2f7f2"></script>
-<script src="game.js?v=ce2f7f2"></script>
+<script src="fair.js?v=2f1d806"></script>
+<script src="i18n.js?v=2f1d806"></script>
+<script src="skills.js?v=2f1d806"></script>
+<script src="game-core.js?v=2f1d806"></script>
+<script src="items.js?v=2f1d806"></script>
+<script src="lobby.js?v=2f1d806"></script>
+<script src="save.js?v=2f1d806"></script>
+<script src="world-art.js?v=2f1d806"></script>
+<script src="stage-art.js?v=2f1d806"></script>
+<script src="map.js?v=2f1d806"></script>
+<script src="sound/sounds.js?v=2f1d806"></script>
+<script src="sound/engine.js?v=2f1d806"></script>
+<script src="game.js?v=2f1d806"></script>
 </body>
 </html>
