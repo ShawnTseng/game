@@ -4,15 +4,12 @@
 <meta charset="utf-8">
   <meta name="robots" content="noindex, nofollow">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>無影島</title>
+<title>餘山</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="style.css?v=9d9abc3">
+<link rel="stylesheet" href="style.css?v=ee0ddec">
 </head>
 <body>
 <canvas id="game"></canvas>
-
-<!-- The opening's one line, under its last picture (the pictures are drawn on the canvas). -->
-<p id="openLine" class="open-line hidden" data-i18n="open.line"></p>
 
 <!-- The desk: one map per character (drawn by game.js); the blank one makes a new character. -->
 <section id="deskOv" class="screen desk hidden">
@@ -44,7 +41,7 @@
   </div>
 </section>
 
-<!-- The guild's map (map.js): the gate in town opens it. The places are drawn on its canvas, each
+<!-- The map, a page of the book (map.js): the gate in town opens it. The places are drawn on its canvas, each
      with a button over it and its name under it; the chosen one's card holds a glowing ▶. -->
 <section id="mapOv" class="map-screen hidden" role="dialog" aria-modal="true">
   <canvas id="mapCv"></canvas>
@@ -96,8 +93,10 @@
 
 <!-- HUD -->
 <div id="hud" class="hud hidden">
-  <!-- Experience: a thin bar along the top edge, this run's level at its right end (a number, no Lv:
-       only a character says Lv). -->
+  <!-- Experience: the small book at the top left that the ink drops fly into, and a thin bar from
+       it along the top edge, this run's level at its right end (a number, no Lv: only a character
+       says Lv). -->
+  <span id="xpBook" class="xp-book" aria-hidden="true"></span>
   <div class="xp-top"><div class="fill" id="xpFill"></div><span class="xp-lv" id="xpLv"></span></div>
   <div class="hud-left">
     <div class="bar hp-bar" id="hpBar"><div class="fill" id="hpFill"></div><span class="bar-text" id="hpText"></span></div>
@@ -115,7 +114,7 @@
   </div>
   <!-- The boss's bar: its picture and how much is left (its name is read aloud; game.js sets it for
        the place). A run shows no banners: an elite is told by how it looks, the boss by this bar. -->
-  <div class="boss-bar hidden" id="bossBar" role="img" data-i18n-label="enemy.islandfish"><div class="fill" id="bossFill"></div><span class="bar-text" id="bossText"></span></div>
+  <div class="boss-bar hidden" id="bossBar" role="img" data-i18n-label="enemy.floodmoan"><div class="fill" id="bossFill"></div><span class="bar-text" id="bossText"></span></div>
 </div>
 
 <!-- Level-up -->
@@ -136,7 +135,7 @@
   </div>
 </section>
 
-<!-- The chest (a crate in the picture): the prize it held. The roll through every prize and the odds come back with
+<!-- The chest: the prize it held. The roll through every prize and the odds come back with
      ODDS_ON in game.js. -->
 <section id="chestOv" class="overlay hidden">
   <div class="panel chest-panel">
@@ -161,7 +160,7 @@
 <section id="pauseOv" class="overlay hidden">
   <div class="panel pause-panel">
     <h2 class="art-title" data-i18n="hud.pause"></h2>
-    <!-- What each attack has taken off the monsters so far this night: the end's table, no words. -->
+    <!-- What each attack has taken off the monsters so far this run: the end's table, no words. -->
     <ol id="pauseDmg" class="dmg-list hidden"></ol>
     <div class="actions">
       <button type="button" id="btnResume" class="primary big" data-i18n="pause.resume"></button>
@@ -185,18 +184,20 @@
   </div>
 </section>
 
-<!-- End, one page (4c): how the night ended (big words over its own picture: dawn, the fallen
-     lantern, the way back to the gate); on the left what happened: the night's two numbers (★ 新紀錄
+<!-- End, one page: this mountain's page at the top (its boss, a shadow until beaten, and its name)
+     and how the run ended in big words; on the left what happened: the run's two numbers (★ 新紀錄
      under one that beat the record), what each attack did and what hurt you; on the right what the
-     character got: experience filling its bar, a level, and what the night dropped (its cards turn
-     over once the bar has filled), or 這局沒掉裝備. Nothing opens over it. -->
+     character got: experience filling its bar, a level and, with GEAR_ON, what the run dropped (its
+     cards turn over once the bar has filled), or 這局沒掉裝備. Nothing opens over it. -->
 <section id="endOv" class="overlay hidden">
   <div class="panel end-panel">
-    <!-- Only this part scrolls when a night brings more than fits (many cards on a small screen);
+    <!-- Only this part scrolls when a run brings more than fits (many cards on a small screen);
          再出發 and 回城 stay in sight under it. -->
     <div class="end-scroll">
       <div id="endHead" class="end-head">
+        <!-- This mountain's page: its boss (a shadow until beaten) and its name; then how the run ended. -->
         <span id="endPic" class="end-pic"></span>
+        <b id="endPlace" class="end-place"></b>
         <h2 id="endTitle" class="end-title"></h2>
       </div>
       <div class="end-body">
@@ -207,7 +208,7 @@
           </div>
           <!-- The two tables share their columns, so their pictures, names, bars and numbers line up. -->
           <div id="endLists" class="dmg-lists">
-            <!-- What each attack took off the monsters this night, biggest first: its picture and name, a
+            <!-- What each attack took off the beasts this run, biggest first: its picture and name, a
                  bar against the biggest, the number. -->
             <ol id="endDmg" class="dmg-list hidden"></ol>
             <!-- What hurt you: each kind of monster, most first, the same pattern; its number is ♥ -n. -->
@@ -221,7 +222,7 @@
             <span id="lvGain" class="lv-gain"></span>
           </div>
           <p class="sp-line hidden" id="spLine"></p>
-          <!-- What the night dropped: a card per piece (face down, the sack as it fell; then turned over:
+          <!-- What the run dropped: a card per piece (face down, the sack as it fell; then turned over:
                its rarity, the piece, its name, what it adds, 穿上), or 這局沒掉裝備 where gear can drop. -->
           <div id="endLoot" class="end-loot hidden" role="group">
             <div id="lootCards" class="loot-cards"></div>
@@ -369,19 +370,19 @@
   </div>
 </section>
 
-<script src="fair.js?v=9d9abc3"></script>
-<script src="i18n.js?v=9d9abc3"></script>
-<script src="skills.js?v=9d9abc3"></script>
-<script src="game-core.js?v=9d9abc3"></script>
-<script src="items.js?v=9d9abc3"></script>
-<script src="lobby.js?v=9d9abc3"></script>
-<script src="save.js?v=9d9abc3"></script>
-<script src="world-art.js?v=9d9abc3"></script>
-<script src="stage-art.js?v=9d9abc3"></script>
-<script src="job-art.js?v=9d9abc3"></script>
-<script src="map.js?v=9d9abc3"></script>
-<script src="sound/sounds.js?v=9d9abc3"></script>
-<script src="sound/engine.js?v=9d9abc3"></script>
-<script src="game.js?v=9d9abc3"></script>
+<script src="fair.js?v=ee0ddec"></script>
+<script src="i18n.js?v=ee0ddec"></script>
+<script src="skills.js?v=ee0ddec"></script>
+<script src="game-core.js?v=ee0ddec"></script>
+<script src="items.js?v=ee0ddec"></script>
+<script src="lobby.js?v=ee0ddec"></script>
+<script src="save.js?v=ee0ddec"></script>
+<script src="world-art.js?v=ee0ddec"></script>
+<script src="stage-art.js?v=ee0ddec"></script>
+<script src="job-art.js?v=ee0ddec"></script>
+<script src="map.js?v=ee0ddec"></script>
+<script src="sound/sounds.js?v=ee0ddec"></script>
+<script src="sound/engine.js?v=ee0ddec"></script>
+<script src="game.js?v=ee0ddec"></script>
 </body>
 </html>

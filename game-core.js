@@ -2,17 +2,16 @@
  * game-core.js: pure game state and update logic. No DOM, no display text.
  * Ids and numbers only; game.js draws it and i18n.js names it.
  *
- * One run is one night in one place of the new land (world-full.md, stages.md): the job's own
- * attack fires by itself, monsters come from every side, the place's elite every 60 s drops a
- * driftwood crate, and its boss comes at 4:30. Defeat it and you made it to dawn. STAGES lists
- * the places (Bone Beach first, then the Fruit Grove); each monster moves its own way
- * (monsters.md).
+ * One run is one mountain of the book (plan.md 2.1): the job's own attack fires by itself, beasts
+ * come from every side, the mountain's elite every 60 s drops a chest, and its boss comes at 4:30.
+ * Defeat it and the page is written: a win. STAGES lists the mountains (Beckon Mountain first;
+ * the next one is not written yet); each beast moves its own way (plan.md 2.2).
  *
  * Browser: plain <script> after fair.js and skills.js; sets globalThis.GameCore.
  * Node: require or import it; it requires ./fair.js and ./skills.js itself.
  *
  * Randomness:
- *   - level-up cards and driftwood crates use Fair (seeded, verifiable, logged);
+ *   - level-up cards and chests use Fair (seeded, verifiable, logged);
  *   - the sack an elite or the boss leaves (st.sacks) is drawn the moment it falls, with Fair on
  *     a line of draws of its own (Fair.drawSack), from the tables opts.loot names (items.js
  *     lootRules); the end screen turns the sacks into pieces (items.md);
@@ -58,7 +57,7 @@
   // the other three still borrow the four first ways to hit (a cut in front, a shot that flies, a
   // strike where they crowd, a ring from you) under names and looks of their own, until their turn.
   const HEROES = Object.freeze([
-    Object.freeze({ id: 'pioneer', weapon: 'slash', attacks: Object.freeze({ slash: 'slash', wave: 'wave', slam: 'slam', cry: 'cry' }) }),
+    Object.freeze({ id: 'swordsman', weapon: 'slash', attacks: Object.freeze({ slash: 'slash', wave: 'wave', slam: 'slam', cry: 'cry' }) }),
     Object.freeze({ id: 'lookout', weapon: 'arrow', attacks: Object.freeze({ slash: 'dagger', arrow: 'arrow', star: 'rain', lamp: 'gale' }) }),
     Object.freeze({ id: 'stargazer', weapon: 'star', attacks: Object.freeze({ slash: 'flame', arrow: 'bolt', star: 'star', lamp: 'ward' }) }),
     Object.freeze({ id: 'lamplighter', weapon: 'lamp', attacks: Object.freeze({ slash: 'hammer', arrow: 'ray', star: 'judge', lamp: 'lamp' }) }),
@@ -79,7 +78,7 @@
   const WEAPONS = {
     // Pioneer: about once a second, an arc toward the nearest monster over the half circle in
     // front, pushing them away. Levels: a wider arc, one more cut (each cut aims at the nearest
-    // monster again, so the back stays open: the pioneer fears what comes from afar).
+    // monster again, so the back stays open: the swordsman fears what comes from afar).
     slash: {
       stats: ['count', 'dmg', 'arc'],
       reach: 120,      // how far the arc reaches
@@ -138,7 +137,7 @@
       ],
     },
     // The Swordsman's own (jobs.md 第 15 塊), tuned 12/6 with the test autopilot so that he wins
-    // about as often as with the borrowed ways before them (the beach and the Fruit Grove).
+    // about as often as with the borrowed ways before them (both places then on the map).
     // Sword Wave: a crescent from the sword flies out and cuts what it passes, monsters and the
     // seeds and ink flying at you (his answer to what shoots from afar). It aims at the nearest
     // shot coming within `watch`, else the nearest monster. Levels: harder, two, wider and
@@ -204,24 +203,26 @@
 
   // Every monster (monsters.md). move: how it moves (MOVE below; none = straight at you);
   // push: how far a hit pushes it (elites a quarter, bosses hardly, 0 = not at all);
-  // luck: [chance, glimmer] a bigger glimmer instead of its own; split: [type, n] what it
+  // luck: [chance, drop] a bigger drop of XP instead of its own; split: [type, n] what it
   // breaks into when defeated.
   const ENEMY_TYPES = {
-    // Bone Beach: creatures of the shore.
-    snakelet: { hp: 9, speed: 70, dmg: 5, r: 12, xp: 1, move: 'wiggle' },                // small sea snakes: crowds, swim side to side
-    lacedragon: { hp: 22, speed: 85, dmg: 7, r: 14, xp: 1, move: 'rage', luck: [0.15, 3] }, // little lace dragons: flare up when hit
-    flyfish: { hp: 12, speed: 160, dmg: 6, r: 13, xp: 1, move: 'hop' },                  // flying fish: leap where you were
-    crab: { hp: 80, speed: 70, dmg: 12, r: 18, xp: 3, move: 'zigzag', push: 0.7, luck: [0.15, 10] }, // castle crabs: sideways, heavy
-    serpent: { hp: 450, speed: 64, dmg: 14, r: 32, xp: 10, move: 'coil', elite: true },   // the Sea Serpent: circles in, drops a crate
-    islandfish: { hp: 5600, speed: 40, dmg: 22, r: 72, xp: 0, boss: true },              // the Island Fish: at 4:30, sinks when hurt
-    // The Fruit Grove: trees whose fruit has faces.
+    // Beckon Mountain, the book's first (plan.md 2.2). The ids are the old ones until the new
+    // art is in (block1.md); the names are in i18n.js.
+    whiteear: { hp: 9, speed: 70, dmg: 5, r: 12, xp: 1, move: 'wiggle' },                // Whiteear: crowds, sways side to side
+    spurpig: { hp: 22, speed: 85, dmg: 7, r: 14, xp: 1, move: 'rage', luck: [0.15, 3] }, // Spurpig: flares up when hit
+    oxfin: { hp: 12, speed: 160, dmg: 6, r: 13, xp: 1, move: 'hop' },                  // Oxfin: leaps where you were
+    woodsplit: { hp: 80, speed: 70, dmg: 12, r: 18, xp: 3, move: 'zigzag', push: 0.7, luck: [0.15, 10] }, // Woodsplit Turtle: sideways, heavy
+    backeye: { hp: 450, speed: 64, dmg: 14, r: 32, xp: 10, move: 'coil', elite: true },   // Backeye: circles in, drops a chest
+    floodmoan: { hp: 5600, speed: 40, dmg: 22, r: 72, xp: 0, boss: true },              // Floodmoan: at 4:30, dives when hurt
+    // The next mountain's beasts (not on the map yet: plan.md block 3 gives them their new
+    // names and looks; their moves and numbers are the measured ones kept here).
     wailfruit: { hp: 12, speed: 72, dmg: 5, r: 13, xp: 1, split: ['wailet', 2] },         // wailing fruit: crowds, break in two
     wailet: { hp: 4, speed: 105, dmg: 3, r: 9, xp: 1 },                                  // a half: fast, breaks no more
     spitbloom: { hp: 18, speed: 55, dmg: 5, r: 14, xp: 1, move: 'root', luck: [0.15, 3] }, // spitting flowers: root and spit seeds
     vinesnake: { hp: 15, speed: 80, dmg: 7, r: 13, xp: 1, move: 'lunge' },                // vine snakes: aim, then whip along a line
     walnut: { hp: 60, speed: 42, dmg: 10, r: 18, xp: 3, push: 0, luck: [0.15, 10] },      // walnut beetles: slow, cannot be pushed
     ripegiant: { hp: 480, speed: 105, dmg: 15, r: 34, xp: 10, move: 'roll', elite: true, split: ['wailfruit', 4] }, // rolls straight
-    eldertree: { hp: 6000, speed: 0, dmg: 22, r: 78, xp: 0, move: 'still', boss: true, push: 0 }, // the Elder Tree: never walks
+    eldertree: { hp: 6000, speed: 0, dmg: 22, r: 78, xp: 0, move: 'still', boss: true, push: 0 }, // the orchard's boss: never walks
   };
 
   // How each kind moves. Times in seconds; mul = times the monster's own speed.
@@ -248,9 +249,9 @@
   // first; minions: monsters it calls; dive: at these shares of its health it sinks (cannot be
   // hit), comes up under you (the spot marked warn seconds before) and throws a ring.
   const BOSSES = {
-    islandfish: {
+    floodmoan: {
       ink: { every: 2.6, first: 2.0, count: 12, speed: 130, dmg: 12, life: 9 },
-      minions: { every: 7, first: 4.0, count: 6, types: ['snakelet', 'lacedragon'] },
+      minions: { every: 7, first: 4.0, count: 6, types: ['whiteear', 'spurpig'] },
       dive: { at: [0.75, 0.5, 0.25], under: 1.6, warn: 0.9, speed: 260, r: 72, dmg: 20, ring: 16 },
     },
     eldertree: {
@@ -259,22 +260,23 @@
     },
   };
 
-  // The places on the guild's map (stages.md), in the order they open. mix: [type, from (s),
+  // The mountains on the map (plan.md 2.3), in the order they open. mix: [type, from (s),
   // most, seconds per +1] (no ramp = the most from the start); ring: the crowd that closes in
   // around you; hpMul and rateMul scale the place's monsters and how fast they come; after:
-  // the place you must make it to dawn in first; level: the level of the gear found there
-  // (items.md: gear goes by the place, not by the monster); suggest: the character level it is
-  // made for (stages.md 4.2), on the map's card.
+  // the place you must win first; level: the level of the gear found there (gear goes by the
+  // place, not by the monster); suggest: the character level it is made for, on the map's card;
+  // ready: written into the book, so it can open. A place not ready is the faint outline with ？
+  // on the map, whatever was won (the next mountain until its own block).
   const STAGES = Object.freeze({
-    beach: Object.freeze({
-      id: 'beach', after: null, level: 1, suggest: 1,
-      mix: [['snakelet', 0, 10, 0], ['lacedragon', 15, 9, 12], ['flyfish', 50, 6, 20], ['crab', 110, 5, 30]],
+    beckon: Object.freeze({
+      id: 'beckon', after: null, level: 1, suggest: 1, ready: true,
+      mix: [['whiteear', 0, 10, 0], ['spurpig', 15, 9, 12], ['oxfin', 50, 6, 20], ['woodsplit', 110, 5, 30]],
       ring: { kind: 'snakes', first: 40, every: 45 },
-      elite: 'serpent', boss: 'islandfish', bossNear: false,
+      elite: 'backeye', boss: 'floodmoan', bossNear: false,
       hpMul: 0.92, rateMul: 1,
     }),
     orchard: Object.freeze({
-      id: 'orchard', after: 'beach', level: 2, suggest: 10,
+      id: 'orchard', after: 'beckon', level: 2, suggest: 10, ready: false,
       mix: [['wailfruit', 0, 10, 0], ['spitbloom', 25, 5, 13], ['vinesnake', 55, 6, 16], ['walnut', 110, 5, 30]],
       ring: { kind: 'bloom', first: 45, every: 50 },
       elite: 'ripegiant', boss: 'eldertree', bossNear: true,
@@ -284,15 +286,15 @@
   const STAGE_IDS = Object.freeze(Object.keys(STAGES));
 
   /**
-   * How a place shows on the map for a character, from its dawns (place id -> nights it made it
-   * to dawn there): 'lit' once it made it to dawn there, 'open' once the place before it is lit
-   * (the first place always is), else 'fog' (stages.md: the fog clears where you make it to dawn).
+   * How a place shows on the map for a character, from its wins (place id -> runs won there):
+   * 'lit' once it won there, 'open' once the place before it is lit (the first place always is),
+   * else 'unwritten': not written yet, the faint outline with ？ (a place not ready always is).
    */
-  function placeState(id, dawns) {
-    const S = STAGES[id], d = dawns || {};
-    if (!S) return 'fog';
+  function placeState(id, wins) {
+    const S = STAGES[id], d = wins || {};
+    if (!S || !S.ready) return 'unwritten';
     if (d[id] >= 1) return 'lit';
-    return !S.after || d[S.after] >= 1 ? 'open' : 'fog';
+    return !S.after || d[S.after] >= 1 ? 'open' : 'unwritten';
   }
   /**
    * The monsters of a place, in the order the map's card shows them: its own ones by the second
@@ -318,11 +320,12 @@
     return out;
   }
   // The first place's elite and boss (the names other files used before there were places).
-  const ELITE = STAGES.beach.elite;
-  const BOSS_TYPE = STAGES.beach.boss;
+  const ELITE = STAGES.beckon.elite;
+  const BOSS_TYPE = STAGES.beckon.boss;
 
-  // This week's notice on the guild board: glimmers +50%.
-  const EVENT = Object.freeze({ id: 'glimmers', bonus: 0.5 });
+  // Every beast adds half a drop more: each whole one drops one more ink drop of its kind
+  // (plan.md 2.7: the old +50% notice is part of the base now, so a run levels up as before).
+  const XP_EXTRA = 0.5;
 
   // ---------------------------------------------------------------- skills
 
@@ -363,7 +366,7 @@
     if (!ok('boss') || !ok('elite') || !ok('sure')) return null;
     return {
       boss: L.boss, elite: L.elite, sure: L.sure,
-      streak: Number.isSafeInteger(L.streak) && L.streak >= 0 ? L.streak : null, // null: no Sea Serpent sack yet
+      streak: Number.isSafeInteger(L.streak) && L.streak >= 0 ? L.streak : null, // null: no elite's sack yet
       sureAfter: Number.isSafeInteger(L.sureAfter) && L.sureAfter >= 0 ? L.sureAfter : 0,
     };
   }
@@ -409,7 +412,7 @@
   const ACTIVE_SKILLS = Object.freeze(['whirl', 'multi', 'freeze', 'pillar']);
 
   // What can hit a monster, for st.dealt and the end's table: the four attacks, each job's own
-  // skill and the crate's blast. Counting changes nothing in a run.
+  // skill and the chest's blast. Counting changes nothing in a run.
   const DEALT_BY = Object.freeze(WEAPON_IDS.concat(ACTIVE_SKILLS, ['bomb']));
 
   // ---------------------------------------------------------------- helpers
@@ -459,7 +462,7 @@
   /**
    * opts: { heroId (a job id), serverSeed (32 bytes), playerSeed (string), gameplaySeed (uint32),
    *         commitment (hex shown before the run; optional), viewW, viewH,
-   *         stage (a STAGES id; the beach when missing or unknown),
+   *         stage (a STAGES id; the first mountain when missing or unknown),
    *         skills ({ slot: level }, optional), gear ({ statId: total }, optional: items.js
    *         gearTotals), attrs ({ str, agi, int, spi }: the points put into stats (素質), optional;
    *         the start adds nothing), loot (items.js lootRules: the place's sack tables and the
@@ -490,7 +493,7 @@
     const weapons = {}, passives = {};
     for (const id of WEAPON_IDS) weapons[id] = 0;
     for (const id of PASSIVE_IDS) passives[id] = 0;
-    const place = Object.hasOwn(STAGES, opts.stage) ? STAGES[opts.stage] : STAGES.beach;
+    const place = Object.hasOwn(STAGES, opts.stage) ? STAGES[opts.stage] : STAGES.beckon;
     const st = {
       hero: hero,
       stage: place.id,
@@ -625,7 +628,7 @@
     const bigs = st.bigs;
     for (let k = 0; k < bigs.length; k++) {
       const e = bigs[k];
-      if (e.dead || e.under) continue; // a boss under the sand cannot be touched or hit
+      if (e.dead || e.under) continue; // a boss while under cannot be touched or hit
       const dx = e.x - x, dy = e.y - y, rr = r + e.r;
       if (dx * dx + dy * dy <= rr * rr) out[n++] = e;
     }
@@ -724,7 +727,7 @@
     return mix[mix.length - 1][0];
   }
 
-  /** Small sea snakes close in from every side at once. */
+  /** A crowd of the place's small beasts closes in from every side at once. */
   function spawnRing(st) {
     const p = st.player;
     const count = Math.min(40, 18 + Math.floor(st.time / 12));
@@ -732,7 +735,7 @@
     for (let i = 0; i < count; i++) {
       if (st.enemies.length >= MAX_ALIVE) break;
       const a = (Math.PI * 2 * i) / count;
-      spawnEnemy(st, 'snakelet', p.x + Math.cos(a) * radius, p.y + Math.sin(a) * radius);
+      spawnEnemy(st, 'whiteear', p.x + Math.cos(a) * radius, p.y + Math.sin(a) * radius);
     }
     pushEvent(st, { t: 'ring' });
   }
@@ -847,7 +850,7 @@
     const farX = st.view.w * 1.1 + 200, farY = st.view.h * 1.1 + 200;
     for (let i = 0; i < es.length; i++) {
       const e = es[i];
-      if (e.dead || e.under) continue; // a boss under the sand moves in bossStep
+      if (e.dead || e.under) continue; // a boss while under moves in bossStep
       const dx = p.x - e.x, dy = p.y - e.y;
       if (!e.big && (dx > farX || dx < -farX || dy > farY || dy < -farY)) {
         // Left far behind: come back in from the edge of the view, starting its move over.
@@ -1054,7 +1057,7 @@
     }
   }
 
-  /** A glimmer of light on the sand: what a monster leaves when it breaks up. */
+  /** An ink drop on the ground: what a beast leaves when it is defeated (its XP). */
   function dropGem(st, x, y, v) {
     const gems = st.gems;
     if (gems.length >= GEM_CAP) {
@@ -1083,8 +1086,8 @@
 
   /**
    * The sack an elite or the boss leaves, drawn now (Fair.drawSack, on the sacks' own line, so the
-   * run's other draws keep their numbers) from the table st.loot names: the boss's own; a Sea
-   * Serpent's without the empty sack for a character's first one and after sureAfter empty ones
+   * run's other draws keep their numbers) from the table st.loot names: the boss's own; an
+   * elite's without the empty sack for a character's first one and after sureAfter empty ones
    * in a row, else its usual one. An empty draw leaves nothing; a sack shows its rarity as it
    * falls (the 'sack' event) and the end screen turns it over. No st.loot: nothing falls.
    */
@@ -1125,8 +1128,8 @@
     } else {
       dropGem(st, e.x, e.y, v);
     }
-    // This week's notice: every monster adds the bonus; each whole 1 drops one more glimmer.
-    st.bonusAcc += EVENT.bonus;
+    // Half a drop more for every beast (XP_EXTRA): each whole one drops one more.
+    st.bonusAcc += XP_EXTRA;
     if (st.bonusAcc >= 1) {
       st.bonusAcc -= 1;
       dropGem(st, e.x + 10 - 20 * st.rng(), e.y + 10 - 20 * st.rng(), v);
@@ -1497,7 +1500,7 @@
       for (let k = 0; k < n; k++) damageEnemy(st, st.qb[k], dmg, p.x, p.y, V('push'), 'whirl');
       pushEvent(st, { t: 'slash', a: Math.atan2(p.faceY, p.faceX), arc: Math.PI * 2, r: r });
     } else if (a.slot === 'freeze') {
-      // the monsters near you stop and touch no one for a moment; the serpent half as long, the Island Fish only slows
+      // the monsters near you stop and touch no one for a moment; an elite half as long, the boss only slows
       const r = V('r');
       if (!nearestEnemy(st, p.x, p.y, r, null)) { a.t = 0.1; return; }
       a.t = V('cd');
@@ -1512,7 +1515,7 @@
       pushEvent(st, { t: 'frost', x: p.x, y: p.y, r: r });
     } else if (a.slot === 'pillar') {
       // light falls on the strongest one in reach that you can see, its whole light (r) inside the
-      // screen (centred on you), so it is seen landing: the Island Fish, a serpent, else the most health
+      // screen (centred on you), so it is seen landing: the boss, an elite, else the most health
       const n = queryCircle(st, p.x, p.y, V('range'), st.qc);
       const hw = st.view.w / 2 - V('r'), hh = st.view.h / 2 - V('r');
       let best = null, score = -1;
@@ -1734,7 +1737,7 @@
     if (es.length > st.stats.maxAlive) st.stats.maxAlive = es.length;
   }
 
-  // ---------------------------------------------------------------- level-ups and crates
+  // ---------------------------------------------------------------- level-ups and chests
 
   /**
    * The current level-up pool, in a fixed order: the four attacks (w:), the job's own move (m:, 7d)
@@ -1962,7 +1965,7 @@
         pushEvent(st, { t: 'vacuum' });
         break;
       case 'bomb': {
-        // The lighthouse flash: everything on screen takes a heavy hit and every shot is gone.
+        // A great flood: everything on screen takes a heavy hit and every shot is gone.
         const hw = st.view.w / 2 + 40, hh = st.view.h / 2 + 40;
         const es = st.enemies;
         for (let i = 0; i < es.length; i++) {
@@ -2021,7 +2024,7 @@
    *      exactly `draws` draws, and the job's move (when learned) came first in the run's
    *      first level-up.
    *   2. A replay of the build: start from the job's own attack, apply each chosen card and
-   *      each "all attacks +1" crate in log order, and require every level-up pool to equal
+   *      each "all attacks +1" chest in log order, and require every level-up pool to equal
    *      the pool the game offers at that point (same items, labels, weights and order; the
    *      banished cards out of it), and every chosen card to be one of the cards offered. An
    *      offer closed by a reroll or a banish has no card taken.
@@ -2139,7 +2142,7 @@
     MV: MV,
     ELITE: ELITE,
     BOSS_TYPE: BOSS_TYPE,
-    EVENT: EVENT,
+    XP_EXTRA: XP_EXTRA,
     HEAL_CHEST: HEAL_CHEST,
     HEAL_FALLBACK: HEAL_FALLBACK,
     PLAYER_HP: PLAYER_HP,

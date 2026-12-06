@@ -1,5 +1,5 @@
 /*
- * lobby.js: the town's plaza (Fogside) you start from before a run. Pure logic: no DOM, no display text.
+ * lobby.js: the town you start from before a run: one open ground and one glowing gate (plan.md 2.3). Pure logic: no DOM, no display text.
  * Every position is in world units, the same units a run uses (a hero walks 200 a second).
  *
  * The plaza fills the screen. plaza(viewW, viewH) zooms so the layout below fits under the
@@ -34,8 +34,8 @@
   const EDGE = Object.freeze({ side: 26, top: 26, feet: 34, tagPx: 32, tagMax: 40 });
   const SPREAD = Object.freeze({ x: 1.45, y: 1.35 });
   const SPAWN = Object.freeze({ x: 0, y: 68 });
-  // WALL: the town wall's foot along the top, at spread 1. The gate stands in it; the wall, the
-  // houses and the fog beyond are scenery, so my avatar stops with its feet on that line (its
+  // WALL: the town wall's foot along the top, at spread 1. The gate stands in it; the wall and
+  // what is beyond it are scenery, so my avatar stops with its feet on that line (its
   // centre EDGE.feet above it).
   const WALL = -170;
 
@@ -44,7 +44,7 @@
   // chosen from ⚙️, so only you stand here). Each one does one thing you can tell by its look, and
   // it stands here only once it works (town.md). Walking in (avatar centre within r) acts once;
   // walk out and back in to act again. Tapping within `tap` acts too.
-  //   gate: the way out, an old stone arch in the wall with the road into the fog (starts a run)
+  //   gate: the way out, glowing in the wall (starts a run: the map)
   const SPOTS = Object.freeze([
     { id: 'gate', kind: 'gate', x: 0, y: WALL, r: 46, tap: 70 },
   ].map(function (s) { return Object.freeze(s); }));

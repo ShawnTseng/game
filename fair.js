@@ -269,7 +269,7 @@
    */
   const CARD_TOOLS = Object.freeze({ reroll: 3, banish: 2, pin: 1 });
 
-  /** The driftwood crate's prize table. label is a language-neutral key (i18n.js turns it into text). */
+  /** The chest's prize table. label is a language-neutral key (i18n.js turns it into text). */
   const CHEST_TABLE = Object.freeze([
     Object.freeze({ id: 'heal', label: 'heal', category: 'chest_heal', w: 40 }),
     Object.freeze({ id: 'vacuum', label: 'vacuum', category: 'chest_vacuum', w: 30 }),
@@ -280,7 +280,7 @@
   /**
    * The loot tables (items.md): what a sack holds. A sack is drawn the moment its elite or boss
    * falls, with the run's seal, on a line of draws of its own (drawSack), so the level-up and
-   * crate draws keep their numbers. A table is never changed in place: a new one gets a new name (the
+   * chest draws keep their numbers. A table is never changed in place: a new one gets a new name (the
    * number at the end). A result id is a piece and its rarity (1 普通 to 4 傳說): '<slot>.<rarity>'
    * is the place's own piece for that slot (a weapon is the job's own), '<base>.<rarity>' a
    * monster's signature piece; 'none' means no sack falls. label is the same language-neutral key;
@@ -291,26 +291,26 @@
       return Object.freeze({ id: r[0], label: r[0], category: 'loot', w: r[1] });
     }));
   }
-  const BEACH_ELITE = [
+  const BECKON_ELITE = [
     ['hand.1', 16], ['body.1', 16], ['head.1', 16],
     ['hand.2', 8], ['body.2', 8], ['head.2', 8],
     ['hand.3', 2], ['body.3', 2], ['head.3', 2],
-    ['serpent.crest.3', 3], ['serpent.crest.4', 1],
+    ['backeye.crest.3', 3], ['backeye.crest.4', 1],
   ];
   const LOOT_TABLES = Object.freeze({
-    // A Sea Serpent's sack: empty a bit more often than not; its fin crest now and then.
-    'beach.elite.1': lootRows([['none', 118]].concat(BEACH_ELITE)),
-    // The same without the empty sack: a character's first Sea Serpent, and after two empty
+    // A Backeye's sack: empty a bit more often than not; its fin crest now and then.
+    'beckon.elite.1': lootRows([['none', 118]].concat(BECKON_ELITE)),
+    // The same without the empty sack: a character's first Backeye, and after two empty
     // sacks in a row (the count is kept in the save, items.js).
-    'beach.elite.sure.1': lootRows(BEACH_ELITE),
-    // The Island Fish's sack: always a piece; its seaweed cape and sapling hat now and then.
-    'beach.boss.1': lootRows([
+    'beckon.elite.sure.1': lootRows(BECKON_ELITE),
+    // Floodmoan's sack: always a piece; its seaweed cape and sapling hat now and then.
+    'beckon.boss.1': lootRows([
       ['hand.1', 20], ['body.1', 20], ['head.1', 20],
       ['hand.2', 25], ['body.2', 25], ['head.2', 25],
       ['hand.3', 15], ['body.3', 15], ['head.3', 15],
       ['hand.4', 2], ['body.4', 2], ['head.4', 2],
-      ['islandfish.cape.3', 6], ['islandfish.cape.4', 1],
-      ['islandfish.hat.3', 6], ['islandfish.hat.4', 1],
+      ['floodmoan.cape.3', 6], ['floodmoan.cape.4', 1],
+      ['floodmoan.hat.3', 6], ['floodmoan.hat.4', 1],
     ]),
   });
 
@@ -348,7 +348,7 @@
    *   2. every logged pick equals the pick recomputed from the logged pool
    *   3. every logged weight equals the public weight for its category
    * It also checks that draw numbers run 0, 1, 2, ... with no gaps or reuse, that no
-   * level-up pool is empty, that every crate used the public prize table exactly
+   * level-up pool is empty, that every chest used the public prize table exactly
    * (ids, labels and categories, in order), that every sack (kind 'sack') used the
    * LOOT_TABLES table it names, exactly, numbered 0, 1, 2, ... on its own line (drawSack),
    * that the card tools are used on level-ups only, on cards of that offer and no more often

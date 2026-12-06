@@ -8,7 +8,7 @@
  * The numbers are jobs.md's first-job table (6 slots, the same numbers as before the jobs) plus
  * one skill of each job's own (ACTIVE: a new move in the run, not a bigger number), 7 slots a
  * job; test-skills.mjs checks they still equal it. Skills never touch the odds: no odds table,
- * no weight, no crate. One thing reaches the level-up options, on purpose (7d, 12/6): the job's
+ * no weight, no chest. One thing reaches the level-up options, on purpose (7d, 12/6): the job's
  * own move is not there at the start of a run but drawn in it like an attack, a level a card up to
  * its level here (moveCap). Points come from the character's level (growth.md: GROWTH and
  * the functions under "character levels"), or with LEVELS off from each run (POINTS).
@@ -38,15 +38,15 @@
   // back, last slot first (fit below).
   const LEVELS = true;
 
-  // Character levels (growth.md, checked by growth-sim.mjs): a monster defeated +1 experience,
-  // the Island Fish +1,000 more; a run back to port early keeps what it defeated. From level L to
+  // Character levels (growth.md, checked by growth-sim.mjs): a beast defeated +1 experience,
+  // the boss +1,000 more; a retreat keeps what it defeated. From level L to
   // L + 1 takes base + step x L. Skill points = level x perLevel, stat points = level x
   // attrPerLevel (ATTRS below). Up to cap; experience keeps counting there, so a higher cap later
   // levels up at once.
   const GROWTH = Object.freeze({ perKill: 1, boss: 1000, base: 1000, step: 150, cap: 30, perLevel: 1, attrPerLevel: 1 });
 
-  // Points for each run, when LEVELS is false: survive 2:00 +1, defeat the Island Fish +2 more.
-  // A run that goes back to port early gives nothing.
+  // Points for each run, when LEVELS is false: survive 2:00 +1, defeat the boss +2 more.
+  // A retreat gives nothing.
   const POINTS = Object.freeze({ surviveSec: 120, survive: 1, boss: 2 });
 
   // Once every open tier is full, at most this many points wait for the next tier.
@@ -62,7 +62,7 @@
   // job's recs add up to the tier's cap, so 推薦 with enough points fills it exactly. A
   // prerequisite in the same tier is listed before the slot.
   const SLOTS = Object.freeze([
-    { slot: 'whirl', job: 'pioneer', tier: 1, active: true, max: 5, rec: 3, need: [] },
+    { slot: 'whirl', job: 'swordsman', tier: 1, active: true, max: 5, rec: 3, need: [] },
     { slot: 'multi', job: 'lookout', tier: 1, active: true, max: 5, rec: 3, need: [] },
     { slot: 'freeze', job: 'stargazer', tier: 1, active: true, max: 5, rec: 3, need: [] },
     { slot: 'pillar', job: 'lamplighter', tier: 1, active: true, max: 5, rec: 3, need: [] },
@@ -93,7 +93,7 @@
     });
   }
   const JOBS = Object.freeze({
-    pioneer: ownSlots('slash', 'reach'),
+    swordsman: ownSlots('slash', 'reach'),
     lookout: ownSlots('arrow', 'range'),
     stargazer: ownSlots('star', 'blast'),
     lamplighter: ownSlots('lamp', 'radius'),
@@ -106,11 +106,11 @@
   // that moment (its level, Whetstone and the like, Courage), so the skill grows with the run.
   //   whirl   Swordsman: every cd s, a cut all around (the back too), reach x the sword's reach
   //   multi   Archer: each shot, side more arrows fanned spread radians apart, pct of the arrow
-  //   freeze  Mage: every cd s, monsters within r stop for dur s (the serpent half as long, the
-  //           Island Fish only slowed by bossSlow) and touch no one while they are stopped; its
+  //   freeze  Mage: every cd s, monsters within r stop for dur s (an elite half as long, the
+  //           boss only slowed by bossSlow) and touch no one while they are stopped; its
   //           small hit (pct) leaves the small ones standing in their ice, so they are seen frozen
   //   pillar  Priest: every cd s, light falls on the strongest monster within range that is on
-  //           screen with its whole light (r) inside the edges (the Island Fish, then a serpent,
+  //           screen with its whole light (r) inside the edges (the boss, then an elite,
   //           then the most health) and hits everything within r of it
   const ACTIVE = Object.freeze({
     whirl: Object.freeze({ show: ['8', '7', '6', '5', '4'], cd: [8, 7, 6, 5, 4], pct: [120, 140, 160, 180, 200], reach: 1.15, push: 120 }),
@@ -130,7 +130,7 @@
   // below the start.
   const ATTRS = Object.freeze({
     ids: Object.freeze(['str', 'agi', 'int', 'spi']),
-    job: Object.freeze({ str: 'pioneer', agi: 'lookout', int: 'stargazer', spi: 'lamplighter' }),
+    job: Object.freeze({ str: 'swordsman', agi: 'lookout', int: 'stargazer', spi: 'lamplighter' }),
     NEED: 10,
     PCT: 1,
   });
@@ -380,7 +380,7 @@
     return Math.max(0, Math.min(1, ((Number(exp) || 0) - expAt(L)) / expToNext(L)));
   }
 
-  /** Experience a finished run gives: every monster defeated, and the Island Fish's bonus on a win. */
+  /** Experience a finished run gives: every beast defeated, and the boss's bonus on a win. */
   function runExp(kills, endReason) {
     const k = Number.isFinite(kills) && kills > 0 ? Math.floor(kills) : 0;
     return k * GROWTH.perKill + (endReason === 'boss' ? GROWTH.boss : 0);

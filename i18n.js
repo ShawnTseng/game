@@ -3,8 +3,9 @@
  * Templates use {name} placeholders; numbers are passed in, never written into the code.
  *
  * How the game works is said in ordinary game words (經驗值 XP, 寶箱 chest, 撤退 retreat, 倒下
- * defeated, 回城 back to town); the world's own names are for places, people and the story
- * (owner, 12/6). test-i18n.mjs checks the old world words for these are gone.
+ * defeated, 回城 back to town); the world's own names (餘山 The Unwritten Hills, from the Shan Hai
+ * Jing) are for places, beasts and the story (owner, 12/6). test-i18n.mjs keeps the old world's
+ * words out.
  *
  * Browser: plain <script>; sets globalThis.I18N.  Node: require or import it.
  * Rule for this file: no em dash or en dash anywhere (test-i18n.mjs checks it).
@@ -20,7 +21,7 @@
   const LANGS = ['zh', 'en'];
 
   const zh = {
-    'doc.title': '無影島',
+    'doc.title': '餘山',
     // ⚙️ 語言: each language by its own name
     'lang.zh': '中文',
     'lang.en': 'English',
@@ -32,9 +33,9 @@
     'map.lifted': '贏 {n} 次',
     'map.lifted.one': '贏 {n} 次',
     'map.boss': '王',
-    'place.town': '霧邊鎮',
-    'place.beach': '巨骨灘',
-    'place.orchard': '果實林',
+    // the map's places: only the mountains you can go to have a name (the next one is ？)
+    'place.town': '城',
+    'place.beckon': '招搖山',
     'menu.skills': '技能',
     'lobby.hintTouch': '👆 拖曳',
     // ⚙️ 快捷鍵: every key in one place, as the key's own face and a word or two; no screen shows a key
@@ -60,7 +61,7 @@
     'ask.chars': '換角色？',
     'ask.apply': '套用？',
     'ask.load': '蓋掉現在的存檔？',
-    'hero.pioneer.name': '劍士',
+    'hero.swordsman.name': '劍士',
     'hero.lookout.name': '弓箭手',
     'hero.stargazer.name': '法師',
     'hero.lamplighter.name': '牧師',
@@ -83,7 +84,6 @@
     'create.go': '開始',
     // the maker's name field (read aloud); a new character starts with one of charNames, ready to use
     'make.name': '名字',
-    'open.line': '打倒王，霧就會散。',
     'look.job': '職業',
     'look.sex': '性別',
     'look.sex.m': '男',
@@ -94,8 +94,8 @@
     'look.skin': '膚色',
 
     'info.demo': '△ 示範版：秘密碼現在是在你的瀏覽器產生，用來示範怎麼核對，還不能防止作者作弊。之後會改由伺服器或區塊鏈產生和保管。',
-    'seedWords': '地圖,羅盤,營火,腳印,背包,繩子,帳篷,望遠鏡,貝殼,漂流木',
-    'charNames': '阿森,小霧,海生,阿浪,曉光,星禾,遠山,雨晴',
+    'seedWords': '毛筆,墨條,硯台,竹簡,桂枝,金玉,祝餘,迷穀,山路,書頁',
+    'charNames': '阿森,子墨,曉光,星禾,遠山,雨晴,小桂,青嵐',
 
 
     'hud.hp': '♥ {hp} / {max}',
@@ -103,22 +103,16 @@
     'hud.kills': '💀 {n}',
     'hud.pause': '⏸',
     'hud.pauseLabel': '暫停',
-    // the island-back whale's bar, read aloud (on screen the bar is its picture and how much is left);
-    // every kind's name also stands by its picture in the end's table of what hurt you (4c). Names
-    // as monsters.md has them for now (temporary; the monsters' own notes may rename them).
-    'enemy.islandfish': '島背鯨',
-    'enemy.eldertree': '老果樹',
-    'enemy.snakelet': '小企鵝',
-    'enemy.lacedragon': '小花邊龍',
-    'enemy.flyfish': '飛魚',
-    'enemy.crab': '城殼蟹',
-    'enemy.serpent': '大企鵝',
-    'enemy.wailfruit': '哇哇果',
-    'enemy.wailet': '小哇哇果',
-    'enemy.spitbloom': '吐籽花',
-    'enemy.vinesnake': '藤蛇',
-    'enemy.walnut': '核桃甲蟲',
-    'enemy.ripegiant': '大熟果',
+    // Beckon Mountain's beasts, as the book names them (world/facts.md); the boss's bar reads its
+    // name aloud (on screen the bar is its picture and how much is left), and every kind's name
+    // stands by its picture in the end's table of what hurt you. Ids are the old ones until the new
+    // art (block1.md): floodmoan is the boss, backeye the elite.
+    'enemy.floodmoan': '長右',
+    'enemy.whiteear': '狌狌',
+    'enemy.spurpig': '狸力',
+    'enemy.oxfin': '鯥',
+    'enemy.woodsplit': '旋龜',
+    'enemy.backeye': '猼訑',
 
     'odds.toggle': 'ⓘ 機率表',
     'lvl.note': '三張不會重複：抽到一張，就把它的籤拿掉，從剩下的籤再抽。',
@@ -180,6 +174,11 @@
     'chest.legend': '所有攻擊 +1 級',
     'chest.legendNote': '攻擊都滿級時，「所有攻擊 +1 級」改成回一半血。',
     'chest.claim': '收下',
+    // what a chest's prize is in the book, read aloud only (its picture shows it; the words say what it does)
+    'prize.heal': '祝餘草',
+    'prize.vacuum': '迷穀花',
+    'prize.bomb': '一陣大水',
+    'prize.legend': '金玉',
 
     'pause.poolTitle': '現在升級可以抽到的',
     'pause.col.option': '選項',
@@ -193,7 +192,7 @@
     'pause.resume': '▶ 繼續',
     'pause.giveUp': '↩ 撤退',
 
-    // The end screen: how it ended in big words over its own picture, the night's two numbers, and
+    // The end screen: the mountain's page and how it ended in big words, the run's two numbers, and
     // what the character got (experience, a level).
     'end.win': '勝利',
     'end.lose': '倒下',
@@ -205,8 +204,8 @@
     'end.lobby': '🏠 回城',
     'end.record': '★ 新紀錄',
 
-    // Gear (items.md): a run's sacks opened on the end page, a piece's rarity on its frame, and the
-    // pieces (temporary names, cute and plain: the nearest place has the most everyday things).
+    // Gear: a run's sacks opened on the end page, a piece's rarity on its frame, and the pieces.
+    // Not on screen until gear's own block (GEAR_ON in game.js, plan.md block 4) renames them.
     'loot.label': '戰利品',
     'loot.wear': '穿上',
     'loot.worn': '✓ 穿著',
@@ -221,15 +220,15 @@
     'rare.2': '精良',
     'rare.3': '稀有',
     'rare.4': '傳說',
-    'eq.beach.sword': '海玻璃劍',
-    'eq.beach.bow': '漂流木弓',
-    'eq.beach.staff': '珊瑚杖',
-    'eq.beach.lamp': '貝殼燈',
-    'eq.beach.vest': '條紋背心',
-    'eq.beach.hat': '草帽',
-    'eq.serpent.crest': '鰭冠頭帶',
-    'eq.islandfish.cape': '海草披風',
-    'eq.islandfish.hat': '小樹帽',
+    'eq.beckon.sword': '海玻璃劍',
+    'eq.beckon.bow': '漂流木弓',
+    'eq.beckon.staff': '珊瑚杖',
+    'eq.beckon.lamp': '貝殼燈',
+    'eq.beckon.vest': '條紋背心',
+    'eq.beckon.hat': '草帽',
+    'eq.backeye.crest': '鰭冠頭帶',
+    'eq.floodmoan.cape': '海草披風',
+    'eq.floodmoan.hat': '小樹帽',
     'share.copied': '◆ 已複製',
     'share.copyFail': '△ 請手動複製',
 
@@ -270,10 +269,10 @@
     'verify.err.tool-count': '第 {entry} 筆：{tool} 用了 {actual} 次，每局只有 {expected} 次',
 
     // Skill tree: names from jobs.md; {v} is the amount (+4%, -4%, +8).
-    'skill.pioneer.whirl': '旋風斬',
-    'skill.pioneer.power': '開刃',
-    'skill.pioneer.area': '斬棘',
-    'skill.pioneer.speed': '快刀',
+    'skill.swordsman.whirl': '旋風斬',
+    'skill.swordsman.power': '開刃',
+    'skill.swordsman.area': '斬棘',
+    'skill.swordsman.speed': '快刀',
     'skill.lookout.multi': '多重箭',
     'skill.lookout.power': '滿弓',
     'skill.lookout.area': '桅頂',
@@ -288,7 +287,7 @@
     'skill.lamplighter.speed': '添油',
     'skill.hp': '厚斗篷',
     'skill.move': '輕裝',
-    'skill.pickup': '撒網',
+    'skill.pickup': '吸墨',
     'skillfx.whirl': '每 {v} 秒，砍一圈',
     'skillfx.multi': '每次多射 {v} 支',
     'skillfx.freeze': '每 {v} 秒，凍住身邊的怪',
@@ -306,6 +305,7 @@
     'attr.int': '智力',
     'attr.spi': '精神',
     'skills.points.one': '技能點 {n}',
+    'attr.points.one': '素質點 {n}',
     'skills.auto': '推薦',
     'skills.reset': '重置',
     'skills.tier1': '一轉',
@@ -343,7 +343,7 @@
   };
 
   const en = {
-    'doc.title': 'Nusquamia',
+    'doc.title': 'The Unwritten Hills',
     // ⚙️ Language: each language by its own name
     'lang.zh': '中文',
     'lang.en': 'English',
@@ -355,9 +355,8 @@
     'map.lifted': '{n} wins',
     'map.lifted.one': '{n} win',
     'map.boss': 'Boss',
-    'place.town': 'Fogside',
-    'place.beach': 'Bone Beach',
-    'place.orchard': 'Fruit Grove',
+    'place.town': 'Town',
+    'place.beckon': 'Beckon Mountain',
     'menu.skills': 'Skills',
     'lobby.hintTouch': '👆 Drag',
     // ⚙️ Shortcuts: every key in one place, as the key's own face and a word or two; no screen shows a key
@@ -383,7 +382,7 @@
     'ask.chars': 'Switch character?',
     'ask.apply': 'Apply?',
     'ask.load': 'Replace your save?',
-    'hero.pioneer.name': 'Swordsman',
+    'hero.swordsman.name': 'Swordsman',
     'hero.lookout.name': 'Archer',
     'hero.stargazer.name': 'Mage',
     'hero.lamplighter.name': 'Priest',
@@ -406,7 +405,6 @@
     'create.go': 'Start',
     // the maker's name field (read aloud); a new character starts with one of charNames, ready to use
     'make.name': 'Name',
-    'open.line': 'Beat the boss to lift the fog.',
     'look.job': 'Job',
     'look.sex': 'Gender',
     'look.sex.m': 'Man',
@@ -417,7 +415,7 @@
     'look.skin': 'Skin',
 
     'info.demo': '△ Demo build: for now the secret code is made in your browser to show how the check works, so it cannot stop the author from cheating yet. Later a server or a blockchain will make and keep it.',
-    'seedWords': 'map,compass,campfire,footprint,backpack,rope,tent,spyglass,seashell,driftwood',
+    'seedWords': 'brush,inkstick,inkstone,bamboo,cassia,jade,sategrass,wayglow,trail,page',
     'charNames': 'Wren,Skye,Rowan,Robin,Marin,Brook,Kit,Sol',
 
 
@@ -426,21 +424,14 @@
     'hud.kills': '💀 {n}',
     'hud.pause': '⏸',
     'hud.pauseLabel': 'Pause',
-    // the island-back whale's bar, read aloud (on screen the bar is its picture and how much is left);
-    // every kind's name also stands by its picture in the end's table of what hurt you (4c)
-    'enemy.islandfish': 'Island Whale',
-    'enemy.eldertree': 'Elder Tree',
-    'enemy.snakelet': 'Little Penguin',
-    'enemy.lacedragon': 'Frilled Lizard',
-    'enemy.flyfish': 'Flying Fish',
-    'enemy.crab': 'Castle Crab',
-    'enemy.serpent': 'Big Penguin',
-    'enemy.wailfruit': 'Wailfruit',
-    'enemy.wailet': 'Little Wailfruit',
-    'enemy.spitbloom': 'Spitbloom',
-    'enemy.vinesnake': 'Vine Snake',
-    'enemy.walnut': 'Walnut Beetle',
-    'enemy.ripegiant': 'Big Ripe Fruit',
+    // Beckon Mountain's beasts (world/facts.md): the boss's bar reads its name aloud, and every
+    // kind's name stands by its picture in the end's table of what hurt you
+    'enemy.floodmoan': 'Floodmoan',
+    'enemy.whiteear': 'Whiteear',
+    'enemy.spurpig': 'Spurpig',
+    'enemy.oxfin': 'Oxfin',
+    'enemy.woodsplit': 'Woodsplit Turtle',
+    'enemy.backeye': 'Backeye',
 
     'odds.toggle': 'ⓘ Odds table',
     'lvl.note': 'No repeats: once a card is drawn, its tickets come out and the next card is drawn from the tickets left.',
@@ -502,6 +493,10 @@
     'chest.legend': 'All attacks +1 level',
     'chest.legendNote': 'If every attack is maxed, All attacks +1 level heals half instead.',
     'chest.claim': 'Claim',
+    'prize.heal': 'Sategrass',
+    'prize.vacuum': 'Wayglow Bloom',
+    'prize.bomb': 'A Great Flood',
+    'prize.legend': 'Gold and Jade',
 
     'pause.poolTitle': 'What a level-up can draw now',
     'pause.col.option': 'Option',
@@ -515,7 +510,7 @@
     'pause.resume': '▶ Resume',
     'pause.giveUp': '↩ Retreat',
 
-    // The end screen: how it ended in big words over its own picture, the night's two numbers, and
+    // The end screen: the mountain's page and how it ended in big words, the run's two numbers, and
     // what the character got (experience, a level).
     'end.win': 'Victory',
     'end.lose': 'Defeated',
@@ -527,8 +522,8 @@
     'end.lobby': '🏠 Back to town',
     'end.record': '★ New record',
 
-    // Gear (items.md): a run's sacks opened on the end page, a piece's rarity on its frame, and the
-    // pieces (temporary names, cute and plain: the nearest place has the most everyday things).
+    // Gear: a run's sacks opened on the end page, a piece's rarity on its frame, and the pieces.
+    // Not on screen until gear's own block (GEAR_ON in game.js, plan.md block 4) renames them.
     'loot.label': 'Loot',
     'loot.wear': 'Wear',
     'loot.worn': '✓ Worn',
@@ -543,15 +538,15 @@
     'rare.2': 'Fine',
     'rare.3': 'Rare',
     'rare.4': 'Legendary',
-    'eq.beach.sword': 'Sea Glass Sword',
-    'eq.beach.bow': 'Driftwood Bow',
-    'eq.beach.staff': 'Coral Staff',
-    'eq.beach.lamp': 'Shell Lamp',
-    'eq.beach.vest': 'Striped Vest',
-    'eq.beach.hat': 'Straw Hat',
-    'eq.serpent.crest': 'Fin Crest',
-    'eq.islandfish.cape': 'Seaweed Cape',
-    'eq.islandfish.hat': 'Sapling Hat',
+    'eq.beckon.sword': 'Sea Glass Sword',
+    'eq.beckon.bow': 'Driftwood Bow',
+    'eq.beckon.staff': 'Coral Staff',
+    'eq.beckon.lamp': 'Shell Lamp',
+    'eq.beckon.vest': 'Striped Vest',
+    'eq.beckon.hat': 'Straw Hat',
+    'eq.backeye.crest': 'Fin Crest',
+    'eq.floodmoan.cape': 'Seaweed Cape',
+    'eq.floodmoan.hat': 'Sapling Hat',
     'share.copied': '◆ Copied',
     'share.copyFail': '△ Copy it by hand',
 
@@ -592,10 +587,10 @@
     'verify.err.tool-count': 'record {entry}: {tool} used {actual} times, a run has {expected}',
 
     // Skill tree: names from jobs.md; {v} is the amount (+4%, -4%, +8).
-    'skill.pioneer.whirl': 'Whirlwind',
-    'skill.pioneer.power': 'Whetstone',
-    'skill.pioneer.area': 'Wide Swath',
-    'skill.pioneer.speed': 'Gordian Cut',
+    'skill.swordsman.whirl': 'Whirlwind',
+    'skill.swordsman.power': 'Whetstone',
+    'skill.swordsman.area': 'Wide Swath',
+    'skill.swordsman.speed': 'Gordian Cut',
     'skill.lookout.multi': 'Multishot',
     'skill.lookout.power': 'Full Draw',
     'skill.lookout.area': 'Crow’s Nest',
@@ -610,7 +605,7 @@
     'skill.lamplighter.speed': 'Fresh Oil',
     'skill.hp': 'Heavy Cloak',
     'skill.move': 'Travel Light',
-    'skill.pickup': 'Cast Net',
+    'skill.pickup': 'Blotter',
     'skillfx.whirl': 'Every {v} s, cut all around',
     'skillfx.multi': 'Extra arrows each shot: {v}',
     'skillfx.freeze': 'Every {v} s, freeze those near you',
@@ -628,6 +623,7 @@
     'attr.int': 'Intellect',
     'attr.spi': 'Spirit',
     'skills.points.one': '{n} skill point',
+    'attr.points.one': '{n} stat point',
     'skills.auto': 'Recommend',
     'skills.reset': 'Reset',
     'skills.tier1': '1st job',

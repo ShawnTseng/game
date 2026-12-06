@@ -6,9 +6,10 @@
  * still use the four first ways to hit (game-core.js HEROES.attacks). All are told apart by their
  * shapes (never by colour alone):
  *
- *   the Swordsman's own                wave: a crescent of light that flies and cuts seeds; slam:
- *                                      a crack running along the ground; cry: a jagged roar
- *                                      closing in, and the shield it raises
+ *   the Swordsman's own                in WorldArt's pen (art style M), dry brush (飛白) in ink:
+ *                                      wave: a crescent that flies and cuts seeds; slam: a crack
+ *                                      running along the ground; cry: a jagged roar closing in,
+ *                                      and the shield it raises
  *   flying shots (the longbow's way)   bolt: Mage, an orb with a four-point spark; ray: Priest,
  *                                      an orb with eight rays
  *   cuts in front (the broadsword's)   dagger: Archer, three quick stabs; flame: Mage, a fan of
@@ -37,7 +38,6 @@
   const FIRE = ['#ffb347', '#e0662c', '#fff0b8'];
   const ARCANE = ['#b9a2ff', '#6a4fc9', '#f1eaff'];
   const SKY = ['#cde8ff', '#5f93c7', '#f4fbff'];
-  const EARTH = ['#b48c5c', '#7a5634', '#dcc29a'];
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
   const rgba = (hex, a) => {
     const n = parseInt(hex.slice(1), 16);
@@ -52,14 +52,6 @@
 
   // ---------------------------------------------------------------- shapes shared by stickers and runs
 
-  /** A crescent facing +x: the circle of radius R at (0, 0) less the one of radius R2 at (-d, 0). */
-  function crescent(q, R, d, R2) {
-    const x = (R2 * R2 - R * R - d * d) / (2 * d), y = Math.sqrt(Math.max(0, R * R - x * x));
-    const a1 = Math.atan2(y, x), a2 = Math.atan2(y, x + d);
-    q.arc(0, 0, R, -a1, a1, false);
-    q.arc(-d, 0, R2, a2, -a2, true);
-    q.closePath();
-  }
   /** A star of n points (n 4: a spark). */
   function spark(q, x, y, R, r, n, rot) {
     for (let i = 0; i < n * 2; i++) {
@@ -107,14 +99,6 @@
     q.beginPath(); q.rect(-w * 3, -len * 0.74, w * 6, len * 0.08); q.fillStyle = GOLD[0]; q.fill(); q.stroke();
     q.beginPath(); q.rect(-w * 0.8, -len * 0.96, w * 1.6, len * 0.22); q.fillStyle = GOLD[1]; q.fill(); q.stroke();
   }
-  /** A jagged ring (a shout): radius r, teeth tall. */
-  function jagged(q, x, y, r, teeth, n, rot) {
-    for (let i = 0; i <= n * 2; i++) {
-      const a = rot + (i / (n * 2)) * TAU, rr = r + (i % 2 ? teeth : -teeth) * 0.5;
-      if (i) q.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
-      else q.moveTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
-    }
-  }
   /** A hexagon of radius r turned rot. */
   function hexagon(q, x, y, r, rot) {
     for (let i = 0; i < 6; i++) {
@@ -138,48 +122,152 @@
     q.strokeStyle = col; q.lineWidth = lw; q.beginPath(); path(q); q.stroke();
   }
 
+  // <palette-checked>
+  // ---------------------------------------------------------------- the Swordsman's own, in WorldArt's pen (art style M)
+  // His attacks are dry brush (飛白) in ink; nothing of his is persimmon (that colour means "this
+  // hurts you"). Stickers: box -50..50; effects: world units, lines in game px.
+
+  const PEN = () => root.WorldArt.pen;
+  function inPen(ctx, res, cls, fn) { const P = PEN(); return P.withPen(res || P.unitPx(ctx), cls, () => fn(P)); }
+  /** A jagged ring round (x, y): r, teeth in and out, n points, turned by rot. */
+  function jaggedPts(x, y, r, teeth, n, rot) {
+    const p = [];
+    for (let i = 0; i < n; i++) { const a = rot + (i / n) * TAU, rr = r + (i % 2 ? teeth / 2 : -teeth / 2); p.push([x + Math.cos(a) * rr, y + Math.sin(a) * rr]); }
+    return p;
+  }
+  const PEN_ICON = {
+    /** Sword Wave: a crescent of dry brush flying up and to the right, two speed lines behind it. */
+    wave: function (g, P) {
+      g.rotate(-Math.PI / 4);
+      P.penLine(g, [[-46, -16], [-24, -16]], P.PALETTE.px.ui, 500, P.IK.key, 0); P.penLine(g, [[-44, 16], [-22, 16]], P.PALETTE.px.ui, 501, P.IK.key, 0);
+      // the crescent solid (it has to read at 20 px), its back edge going dry
+      const moon = [];
+      for (let i = 0; i <= 16; i++) { const a = -1.15 + (2.3 * i) / 16; moon.push([-14 + Math.cos(a) * 40, Math.sin(a) * 40]); }
+      for (let i = 16; i >= 0; i--) { const a = -0.61 + (1.22 * i) / 16; moon.push([-50 + Math.cos(a) * 63.8, Math.sin(a) * 63.8]); }
+      P.shp(g, moon, 'key', { flat: true, line: P.PALETTE.px.ui, sd: 502 });
+      P.dryBrush(g, -50, 0, 59, -0.55, 0.55, 10 / P.U(g, 1), 1, 0.85, 503); // 10 design units wide
+    },
+    /** Ground Slam: the ground split by a crack, stones jumping out of it. */
+    slam: function (g, P) {
+      P.shp(g, P.oval(0, 20, 46, 18, 32), P.mixInk('ochre', 'paper', 0.45), { flat: true, line: P.PALETTE.px.ui, sd: 510 });
+      P.penLine(g, [[-42, 18], [-28, 12], [-16, 22], [-2, 12], [12, 21], [26, 12], [40, 18]], P.PALETTE.px.ui * 2.2, 511, P.IK.key, 0);
+      for (const [x, y, s] of [[-24, -12, 9], [4, -30, 11], [28, -10, 8]]) P.shp(g, P.lump(x, y, s, s * 0.8, 512 + x, 0.25, 10), 'gray', { flat: true, line: P.PALETTE.px.ui, sd: 513 + x });
+    },
+    /** War Cry: three jagged arcs going out to the right from a mouth on the left. */
+    cry: function (g, P) {
+      for (let i = 0; i < 3; i++) {
+        const r = 22 + i * 15, pts = [];
+        for (let j = 0; j <= 7; j++) { const a = -0.95 + (j / 7) * 1.9, rr = r + (j % 2 ? 4 : -4); pts.push([-34 + Math.cos(a) * rr, Math.sin(a) * rr]); }
+        P.penLine(g, pts, P.PALETTE.px.ui * (i === 1 ? 1.6 : 1.1), 520 + i, i === 1 ? P.IK.ochre : P.IK.key, 0);
+        if (i === 1) P.penLine(g, pts, P.PALETTE.px.detail, 523, P.IK.key, 0);
+      }
+      P.shp(g, P.oval(-36, 0, 9, 12, 16), 'key', { flat: true, line: 0 });
+      P.shp(g, P.oval(-35, 3, 4.5, 6, 12), 'pink', { flat: true, line: 0 });
+    },
+  };
+
+  const PEN_FX = {
+    /** Sword Wave: a crescent of dry brush as wide as it cuts (half: half its width), fading ones behind it once it is off. */
+    wave: function (ctx, x, y, angle, trail, half) {
+      const R = half || 15, gap = R * 0.5, ghosts = trail > R * 1.2 ? 2 : trail > R * 0.6 ? 1 : 0;
+      inPen(ctx, 0, 'ui', (P) => {
+        ctx.save(); ctx.translate(x, y); ctx.rotate(angle);
+        for (let i = ghosts; i >= 0; i--) {
+          ctx.save(); ctx.translate(-i * gap, 0); ctx.globalAlpha = i ? 0.35 / i : 1;
+          P.dryBrush(ctx, -R * 0.7, 0, R * 1.05, -1.1, 1.1, Math.max(4, R * 0.5), 1, 0.88, 530 + i);
+          ctx.restore();
+        }
+        ctx.restore();
+      });
+    },
+    /**
+     * Ground Slam: a crack running from (x, y) along angle for len, on a band of shaken ground w
+     * wide (where it stops them); stones jump out as it opens, then it fades. k 0..1 over its
+     * life; seed keeps its jags the same all its life.
+     */
+    slam: function (ctx, x, y, angle, len, w, k, seed) {
+      const rnd = (i) => PEN().hash(i, (seed || 0) * 1000 | 0);
+      const open = Math.min(1, k / 0.18), L = len * open, fade = 1 - Math.max(0, (k - 0.55) / 0.45);
+      const n = Math.max(3, Math.round(len / 22)), pts = [[0, 0]];
+      for (let i = 1; i <= n; i++) pts.push([(len * i) / n, i === n ? 0 : (rnd(i) - 0.5) * w * 0.35]);
+      inPen(ctx, 0, 'ui', (P) => {
+        ctx.save(); ctx.translate(x, y); ctx.rotate(angle); ctx.globalAlpha = fade;
+        ctx.fillStyle = P.inkA('ochre', 0.22); ctx.fillRect(0, -w / 2, L, w);
+        const shown = [];
+        for (let i = 0; i <= n; i++) {
+          if (pts[i][0] <= L) { shown.push(pts[i]); continue; }
+          const q = pts[i - 1], p = pts[i]; shown.push([L, q[1] + ((p[1] - q[1]) * (L - q[0])) / (p[0] - q[0])]); break;
+        }
+        if (shown.length > 1) P.penLine(ctx, shown, P.PALETTE.px.ui * 2.4, 540, P.IK.key, 0.3);
+        for (const b of [2, n - 2]) {
+          if (b < 1 || b >= n || pts[b][0] > L) continue;
+          const bx = pts[b][0], by = pts[b][1], s = rnd(b + 40) > 0.5 ? 1 : -1;
+          P.penLine(ctx, [[bx, by], [bx + 10, by + s * w * 0.3], [bx + 16, by + s * w * 0.42]], P.PALETTE.px.ui, 541 + b, P.IK.key, 0);
+        }
+        ctx.restore();
+        const ca = Math.cos(angle), sa = Math.sin(angle);
+        ctx.save(); ctx.globalAlpha = fade;
+        for (let i = 1; i < n; i += 2) {
+          const tt = (k - 0.18 * (pts[i][0] / len)) / 0.35;
+          if (tt <= 0 || tt >= 1) continue;
+          const s = 3 + rnd(i + 80) * 2.5, up = Math.sin(tt * Math.PI) * 16;
+          const sx = x + ca * pts[i][0] - sa * pts[i][1], sy = y + sa * pts[i][0] + ca * pts[i][1] - up;
+          P.shp(ctx, P.lump(sx, sy, s, s * 0.8, 550 + i, 0.25, 9), 'gray', { flat: true, line: P.PALETTE.px.detail * 1.3, sd: 551 + i });
+        }
+        ctx.restore();
+      });
+    },
+    /** War Cry: a jagged ring of dry ink closing in from as far as the roar reached (r), points on it aimed at him. */
+    cry: function (ctx, x, y, r, k) {
+      const a = 1 - k * k, R = r * (1 - 0.55 * (1 - (1 - k) * (1 - k)));
+      inPen(ctx, 0, 'ui', (P) => {
+        ctx.save(); ctx.globalAlpha = a;
+        const ring = jaggedPts(x, y, R, 10, 20, k * 0.4);
+        P.penLine(ctx, ring.concat([ring[0], ring[1]]), P.PALETTE.px.ui * 1.6, 560, P.IK.key, 0.3);
+        P.penLine(ctx, ring.concat([ring[0], ring[1]]), P.PALETTE.px.detail, 561, P.IK.ochre, 0);
+        const n = 8, s = Math.min(12, R * 0.1 + 4);
+        for (let i = 0; i < n; i++) {
+          const q = ((i + 0.5) / n) * TAU, ux = -Math.cos(q), uy = -Math.sin(q), cx = x - ux * (R - 14), cy = y - uy * (R - 14);
+          P.penLine(ctx, [[cx - ux * s - uy * s * 0.7, cy - uy * s + ux * s * 0.7], [cx, cy], [cx - ux * s + uy * s * 0.7, cy - uy * s - ux * s * 0.7]], P.PALETTE.px.ui * 1.2, 562 + i, P.IK.key, 0);
+        }
+        ctx.restore();
+      });
+    },
+    /** War Cry's shield: a cream rim round him, edged in ink, ochre rivets (a: how much shows; t turns the rivets). */
+    guard: function (ctx, x, y, a, t) {
+      const R = 34;
+      inPen(ctx, 0, 'ui', (P) => {
+        ctx.save(); ctx.globalAlpha = a;
+        const o = P.oval(x, y, R, R, 48).concat([[x + R, y]]);
+        P.penLine(ctx, o, P.PALETTE.px.ui * 2.6, 570, P.IK.key, 0); P.penLine(ctx, o, P.PALETTE.px.ui * 1.4, 571, P.IK.cream, 0);
+        for (let i = 0; i < 6; i++) { const q = (t || 0) * 0.8 + (i / 6) * TAU; P.shp(ctx, P.oval(x + Math.cos(q) * R, y + Math.sin(q) * R, 2.8, 2.8, 10), 'ochre', { flat: true, line: P.PALETTE.px.detail, sd: 572 + i }); }
+        ctx.restore();
+      });
+    },
+    /** A monster a crack stopped: three ochre sparks going round over its head (a: how much shows; t turns them). */
+    daze: function (ctx, x, y, a, t) {
+      inPen(ctx, 0, 'ui', (P) => {
+        ctx.save(); ctx.globalAlpha = a;
+        for (let i = 0; i < 3; i++) { const q = (t || 0) * 6 + (i / 3) * TAU, s = 4.6 + Math.sin(q) * 0.9; P.spark4(ctx, x + Math.cos(q) * 13, y + Math.sin(q) * 4, s, 'ochre', 580 + i); }
+        ctx.restore();
+      });
+    },
+    /** A shot cut in the air by a crescent: a quick cross of ink and a cream spark, growing and gone (k 0..1). */
+    cut: function (ctx, x, y, k) {
+      const s = 7 + 7 * Math.min(1, k * 2.5);
+      inPen(ctx, 0, 'ui', (P) => {
+        ctx.save(); ctx.globalAlpha = 1 - k * k;
+        P.penLine(ctx, [[x - s, y - s], [x + s, y + s]], P.PALETTE.px.ui * 1.4, 590, P.IK.key, 0); P.penLine(ctx, [[x + s, y - s], [x - s, y + s]], P.PALETTE.px.ui * 1.4, 591, P.IK.key, 0);
+        P.spark4(ctx, x, y, s * 0.7, 'cream', 592);
+        ctx.restore();
+      });
+    },
+  };
+  // </palette-checked>
+
   // ---------------------------------------------------------------- stickers (drawn in a box of -50..50)
 
   const ICON = {
-    /** Sword Wave: a crescent of light flying up and to the right, two speed lines behind it. */
-    wave: function (g, lw) {
-      g.rotate(-Math.PI / 4);
-      inked(g, lw, SKY[2], (q) => { q.moveTo(-46, -14); q.lineTo(-24, -14); q.moveTo(-42, 12); q.lineTo(-22, 12); });
-      g.translate(-6, 0);
-      g.beginPath(); crescent(g, 40, 15, 44);
-      const gl = g.createLinearGradient(-10, 0, 40, 0);
-      gl.addColorStop(0, SKY[0]); gl.addColorStop(1, SKY[2]);
-      g.fillStyle = gl; g.fill(); g.lineWidth = lw; g.strokeStyle = INK; g.stroke();
-    },
-    /** Ground Slam: the ground split by a crack running across it, stones jumping out of the crack. */
-    slam: function (g, lw) {
-      g.beginPath(); g.ellipse(0, 20, 48, 20, 0, 0, TAU); g.fillStyle = EARTH[0]; g.fill(); g.lineWidth = lw; g.strokeStyle = INK; g.stroke();
-      const top = [[-46, 18], [-32, 13], [-18, 21], [-4, 12], [10, 20], [24, 12], [38, 19], [46, 16]];
-      g.beginPath(); g.moveTo(top[0][0], top[0][1]);
-      for (const [x, y] of top.slice(1)) g.lineTo(x, y);
-      for (const [x, y] of top.slice(1, -1).reverse()) g.lineTo(x + 2, y + 9 - Math.abs(x) * 0.12);
-      g.closePath(); g.fillStyle = INK; g.fill();
-      for (const [x, y, s] of [[-24, -10, 9], [4, -28, 11], [28, -8, 8]]) {
-        g.beginPath(); g.moveTo(x - s, y + s * 0.3); g.lineTo(x - s * 0.2, y - s); g.lineTo(x + s, y - s * 0.2); g.lineTo(x + s * 0.4, y + s); g.closePath();
-        g.fillStyle = EARTH[2]; g.fill(); g.lineWidth = lw; g.strokeStyle = INK; g.stroke();
-      }
-      inked(g, lw * 0.8, '#fffaf0', (q) => { q.moveTo(-14, 2); q.lineTo(-18, -4); q.moveTo(16, 2); q.lineTo(20, -4); });
-    },
-    /** War Cry: three jagged arcs going out to the right from a mouth on the left. */
-    cry: function (g, lw) {
-      for (let i = 0; i < 3; i++) {
-        const r = 22 + i * 15;
-        inked(g, lw * 1.1, i === 1 ? FIRE[0] : FIRE[2], (q) => {
-          const n = 7;
-          for (let j = 0; j <= n; j++) {
-            const a = -0.95 + (j / n) * 1.9, rr = r + (j % 2 ? 4 : -4);
-            if (j) q.lineTo(-34 + Math.cos(a) * rr, Math.sin(a) * rr); else q.moveTo(-34 + Math.cos(a) * rr, Math.sin(a) * rr);
-          }
-        });
-      }
-      g.beginPath(); g.ellipse(-36, 0, 9, 12, 0, 0, TAU); g.fillStyle = INK; g.fill();
-      g.beginPath(); g.ellipse(-35, 2, 4.5, 6.5, 0, 0, TAU); g.fillStyle = '#b04a3a'; g.fill();
-    },
     /** Dagger: a short pointed blade up and to the right, two stab lines beside it. */
     dagger: function (g, lw) {
       inked(g, lw * 0.8, STEEL[2], (q) => { q.moveTo(-6, -38); q.lineTo(14, -18); q.moveTo(20, 6); q.lineTo(40, 26); });
@@ -261,7 +349,8 @@
       lightSword(g, 92, lw, 0.9);
     },
   };
-  const CODES = Object.freeze(Object.keys(ICON));
+  Object.assign(ICON, PEN_ICON);
+  const CODES = Object.freeze(Object.keys(PEN_ICON).concat(Object.keys(ICON).filter((k) => !PEN_ICON[k])));
 
   const urls = new Map();
   /** A code's sticker as an image address: px CSS pixels square, res device pixels per CSS pixel. */
@@ -274,11 +363,12 @@
     const P = Math.max(8, Math.round(px * r)), e = Math.max(1, (px < 18 ? 1 : 1.25) * r), k = (P - e * 2 - 2) / 100;
     const tmp = canvas(P, P), tg = tmp.getContext('2d');
     tg.setTransform(k, 0, 0, k, P / 2, P / 2);
-    paint(tg, Math.max(3.2, (1.3 * r) / k));
+    if (PEN_ICON[code]) inPen(tg, r, 'ui', (P) => paint(tg, P)); // the swordsman's: lines in CSS px
+    else paint(tg, Math.max(3.2, (1.3 * r) / k));
     const edge = canvas(P, P), eg = edge.getContext('2d');
     eg.drawImage(tmp, 0, 0);
     eg.globalCompositeOperation = 'source-in';
-    eg.fillStyle = PAPER;
+    eg.fillStyle = PEN_ICON[code] ? PEN().IK.paper : PAPER; // the pen's stickers edged in its paper
     eg.fillRect(0, 0, P, P);
     const c = canvas(P, P), g = c.getContext('2d');
     for (let i = 0; i < 8; i++) { const a = (i / 8) * TAU; g.drawImage(edge, Math.cos(a) * e, Math.sin(a) * e); }
@@ -292,20 +382,6 @@
 
   const fx = {
     // ---- shots: (ctx, x, y, angle, trail), at the shot's head
-    /** Sword Wave: a crescent of light as wide as it cuts (half: half its width), fading ones behind it once it is off. */
-    wave: function (ctx, x, y, angle, trail, half) {
-      const R = half || 15, gap = R * 0.5;
-      ctx.save(); ctx.translate(x, y); ctx.rotate(angle);
-      const ghosts = trail > R * 1.2 ? 2 : trail > R * 0.6 ? 1 : 0;
-      for (let i = ghosts; i >= 0; i--) {
-        ctx.save(); ctx.translate(-i * gap, 0); ctx.globalAlpha = i ? 0.3 / i : 1;
-        ctx.beginPath(); crescent(ctx, R, R * 0.4, R * 1.1);
-        ctx.fillStyle = i ? SKY[0] : SKY[2]; ctx.fill();
-        if (!i) { ctx.lineWidth = 1.8; ctx.strokeStyle = INK; ctx.stroke(); }
-        ctx.restore();
-      }
-      ctx.restore();
-    },
     /** Magic Bolt: a violet orb with a turning spark, motes behind it. */
     bolt: function (ctx, x, y, angle, trail) {
       ctx.save(); ctx.translate(x, y); ctx.rotate(angle);
@@ -437,104 +513,8 @@
       }
       ctx.restore();
     },
-
-    // ---- the Swordsman's own (第 15 塊)
-    /**
-     * Ground Slam: a crack running from (x, y) along angle for len, on a band of shaken ground w
-     * wide (where it stops them); stones jump out as it opens, then it fades. k 0..1 over its
-     * life; seed keeps its jags the same all its life.
-     */
-    slam: function (ctx, x, y, angle, len, w, k, seed) {
-      const rnd = (i) => { const s = Math.sin((seed || 0) * 12.9898 + i * 78.233) * 43758.5453; return s - Math.floor(s); };
-      const open = Math.min(1, k / 0.18), L = len * open, fade = 1 - Math.max(0, (k - 0.55) / 0.45);
-      const n = Math.max(3, Math.round(len / 22)), pts = [[0, 0]];
-      for (let i = 1; i <= n; i++) pts.push([(len * i) / n, i === n ? 0 : (rnd(i) - 0.5) * w * 0.35]);
-      ctx.save(); ctx.translate(x, y); ctx.rotate(angle); ctx.globalAlpha = fade;
-      ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-      ctx.beginPath(); ctx.rect(0, -w / 2, L, w); ctx.fillStyle = rgba(EARTH[0], 0.24); ctx.fill();
-      const path = () => {
-        ctx.beginPath(); ctx.moveTo(0, 0);
-        for (let i = 1; i <= n; i++) {
-          const px = pts[i][0], py = pts[i][1];
-          if (px > L) { const qx = pts[i - 1][0], qy = pts[i - 1][1]; ctx.lineTo(L, qy + ((py - qy) * (L - qx)) / (px - qx)); break; }
-          ctx.lineTo(px, py);
-        }
-        for (const b of [2, n - 2]) { // two short branches
-          if (b < 1 || b >= n || pts[b][0] > L) continue;
-          const bx = pts[b][0], by = pts[b][1], s = rnd(b + 40) > 0.5 ? 1 : -1;
-          ctx.moveTo(bx, by); ctx.lineTo(bx + 10, by + s * w * 0.3); ctx.lineTo(bx + 16, by + s * w * 0.42);
-        }
-      };
-      path(); ctx.strokeStyle = INK; ctx.lineWidth = 5; ctx.stroke();
-      path(); ctx.strokeStyle = EARTH[1]; ctx.lineWidth = 2; ctx.stroke();
-      ctx.restore();
-      // stones jumping straight up out of it, each once the crack has run past it
-      const ca = Math.cos(angle), sa = Math.sin(angle);
-      ctx.save(); ctx.globalAlpha = fade;
-      for (let i = 1; i < n; i += 2) {
-        const t = (k - 0.18 * (pts[i][0] / len)) / 0.35;
-        if (t <= 0 || t >= 1) continue;
-        const s = 3 + rnd(i + 80) * 2.5, up = Math.sin(t * Math.PI) * 16;
-        const sx = x + ca * pts[i][0] - sa * pts[i][1], sy = y + sa * pts[i][0] + ca * pts[i][1] - up;
-        ctx.beginPath(); ctx.moveTo(sx - s, sy); ctx.lineTo(sx - s * 0.2, sy - s); ctx.lineTo(sx + s, sy - s * 0.3); ctx.lineTo(sx + s * 0.4, sy + s); ctx.closePath();
-        ctx.fillStyle = EARTH[2]; ctx.fill(); ctx.lineWidth = 1; ctx.strokeStyle = INK; ctx.stroke();
-      }
-      ctx.restore();
-    },
-    /** War Cry: a jagged ring closing in from as far as the roar reached (r), arrowheads on it pointing at him. */
-    cry: function (ctx, x, y, r, k) {
-      const a = 1 - k * k, R = r * (1 - 0.55 * (1 - (1 - k) * (1 - k)));
-      ctx.save(); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-      ctx.beginPath(); jagged(ctx, x, y, R, 10, 20, k * 0.4); ctx.strokeStyle = rgba(INK, 0.45 * a); ctx.lineWidth = 4.4; ctx.stroke();
-      ctx.beginPath(); jagged(ctx, x, y, R, 10, 20, k * 0.4); ctx.strokeStyle = rgba(FIRE[2], 0.95 * a); ctx.lineWidth = 2.2; ctx.stroke();
-      const n = 8, s = Math.min(12, R * 0.1 + 4);
-      ctx.beginPath();
-      for (let i = 0; i < n; i++) {
-        const q = ((i + 0.5) / n) * TAU, ux = -Math.cos(q), uy = -Math.sin(q); // toward him
-        const cx = x - ux * (R - 14), cy = y - uy * (R - 14);
-        ctx.moveTo(cx - ux * s - uy * s * 0.7, cy - uy * s + ux * s * 0.7);
-        ctx.lineTo(cx, cy);
-        ctx.lineTo(cx - ux * s + uy * s * 0.7, cy - uy * s - ux * s * 0.7);
-      }
-      ctx.strokeStyle = rgba(INK, 0.5 * a); ctx.lineWidth = 4; ctx.stroke();
-      ctx.strokeStyle = rgba(FIRE[0], 0.95 * a); ctx.lineWidth = 2; ctx.stroke();
-      ctx.restore();
-    },
-    /** War Cry's shield: a rim of steel around him with rivets on it (a: how much shows; t turns the rivets). */
-    guard: function (ctx, x, y, a, t) {
-      const R = 34;
-      ctx.save();
-      ctx.beginPath(); ctx.arc(x, y, R, 0, TAU); ctx.fillStyle = rgba(STEEL[2], 0.12 * a); ctx.fill();
-      ctx.strokeStyle = rgba(INK, 0.45 * a); ctx.lineWidth = 4.5; ctx.stroke();
-      ctx.strokeStyle = rgba(STEEL[0], 0.95 * a); ctx.lineWidth = 2.2; ctx.stroke();
-      for (let i = 0; i < 6; i++) {
-        const q = (t || 0) * 0.8 + (i / 6) * TAU;
-        ctx.beginPath(); ctx.arc(x + Math.cos(q) * R, y + Math.sin(q) * R, 2.6, 0, TAU);
-        ctx.fillStyle = rgba(STEEL[2], a); ctx.fill(); ctx.lineWidth = 1; ctx.strokeStyle = rgba(INK, 0.8 * a); ctx.stroke();
-      }
-      ctx.restore();
-    },
-    /** A monster a crack stopped: three sparks going round over its head (a: how much shows; t turns them). */
-    daze: function (ctx, x, y, a, t) {
-      ctx.save();
-      for (let i = 0; i < 3; i++) {
-        const q = (t || 0) * 6 + (i / 3) * TAU, s = 4.6 + Math.sin(q) * 0.9;
-        ctx.beginPath(); spark(ctx, x + Math.cos(q) * 13, y + Math.sin(q) * 4, s, s * 0.38, 4, 0);
-        ctx.fillStyle = rgba(GOLD[2], a); ctx.fill(); ctx.lineWidth = 1.1; ctx.strokeStyle = rgba(INK, 0.85 * a); ctx.stroke();
-      }
-      ctx.restore();
-    },
-    /** A shot cut in the air by a crescent: a quick cross of steel and a spark, growing and gone (k 0..1). */
-    cut: function (ctx, x, y, k) {
-      const s = 7 + 7 * Math.min(1, k * 2.5), a = 1 - k * k;
-      ctx.save(); ctx.lineCap = 'round';
-      ctx.beginPath(); ctx.moveTo(x - s, y - s); ctx.lineTo(x + s, y + s); ctx.moveTo(x + s, y - s); ctx.lineTo(x - s, y + s);
-      ctx.strokeStyle = rgba(INK, 0.6 * a); ctx.lineWidth = 4; ctx.stroke();
-      ctx.strokeStyle = rgba(STEEL[2], a); ctx.lineWidth = 2; ctx.stroke();
-      ctx.beginPath(); spark(ctx, x, y, s * 0.8, s * 0.25, 4, 0.4); ctx.fillStyle = rgba('#ffffff', a); ctx.fill();
-      ctx.restore();
-    },
   };
 
+  Object.assign(fx, PEN_FX);
   root.JobArt = { CODES: CODES, iconURL: iconURL, fx: fx };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -7,7 +7,7 @@
  * one buffer source, one gain and one panner (the panner also keeps mono files as loud as measured).
  *
  * Game-facing calls (ids only, no text):
- *   sound.event('gem' | 'dmg' | 'kill' | 'crab' | 'boom' | 'slash' | 'arrow', n)
+ *   sound.event('gem' | 'dmg' | 'kill' | 'shell' | 'boom' | 'slash' | 'arrow', n)
  *                                   counted, then frame() plays at most one of each per frame
  *   sound.play(id, { variant, db, pan })   everything else (ids in sounds.js)
  *   sound.frame()                   once per animation frame
@@ -51,16 +51,17 @@
     win: { gap: 5, voices: 1, prio: 6, duck: { small: -20, hold: 2.0 } },
     lose: { gap: 5, voices: 1, prio: 6, duck: { small: -20, hold: 2.0 } },
   };
-  // the frequent moments, counted and played once per frame: event -> sound
-  const MERGED = { gem: 'pickup', dmg: 'hit', kill: 'kill', crab: 'crab', boom: 'boom', slash: 'slash', arrow: 'arrow' };
+  // the frequent moments, counted and played once per frame: event -> sound (a shell's knock plays
+  // the recording still named crab)
+  const MERGED = { gem: 'pickup', dmg: 'hit', kill: 'kill', shell: 'crab', boom: 'boom', slash: 'slash', arrow: 'arrow' };
   const RANDOM = { hit: 1, kill: 1, crab: 1, hurt: 1, slash: 1, arrow: 1, boom: 1 }; // the rest: variant 0 unless asked
   const MAX_VOICES = 12;
   const LADDER = [0, 2, 4, 7, 9, 12, 14, 16]; // semitones: light points picked one after another climb these
   const LADDER_BASE = 0.75;                   // the bottom step plays the file a fourth lower
   const LADDER_RESET = 0.6;                   // s without a pickup and the ladder starts again at the bottom
   const DEFAULTS = { on: true, master: 0.8, music: 0.6, sfx: 0.8 };
-  // There is no background music: the music slider only carries the short music (level-up, dawn,
-  // pulled back), which must stand over a busy fight, so its bus sits 3 dB higher at the same slider.
+  // There is no background music: the music slider only carries the short music (level-up, a win,
+  // a loss), which must stand over a busy fight, so its bus sits 3 dB higher at the same slider.
   const MUSIC_TRIM_DB = 3;
 
   function loadSettings(key) {

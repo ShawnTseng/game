@@ -2,16 +2,18 @@
  * save.js: the player's save in this browser. Pure logic: no DOM and no storage calls;
  * game.js reads and writes the text kept under KEY.
  *
- * Fields: v, mode, buzz, tickets, weapons, chars, charSeq, pets, cards, cardPity, jars, receipts,
- * rare, items, found, runs, stats. This build uses chars (the characters on the desk, at most
- * MAX_CHARS, each with its job, name, look, experience, skill tree, stats, the gear it has on, its
- * sack count and the places it made it to dawn in), items (every piece of gear, worn or not: items.js), found (which rarities of each
- * piece were ever got, for the collection book later), runs, and stats (the record, 戰績); every other
- * field keeps its default until something needs it. A save from a newer version is refused,
- * never overwritten.
+ * Fields: v, chars (the characters on the desk, at most MAX_CHARS, each with its job, name, look,
+ * experience, skill tree, stats, the gear it has on, its sack count and the places it won), charSeq,
+ * items (every piece of gear, worn or not: items.js), found (which rarities of each piece were
+ * ever got, for the book later), runs and stats (the record, 戰績). A save from a newer version is
+ * refused, never overwritten.
+ *
+ * The new world (12/6, plan.md 2.17) started over under a new name: the old world's saves are
+ * neither read nor converted. Each later block that adds data raises VERSION by one, with its step
+ * in MIGRATIONS and a test (saved by the old version, read by the new).
  *
  * The save file (⚙️ 存檔 downloads it, 讀檔 loads it back) holds one line:
- *   "TD1." + base64url(the save's JSON as UTF-8) + "." + first 8 hex of SHA-256(that JSON)
+ *   "MN1." + base64url(the save's JSON as UTF-8) + "." + first 8 hex of SHA-256(that JSON)
  * so a cut-off or edited file fails the check before it reaches the save.
  *
  * Browser: plain <script> after fair.js and skills.js; sets globalThis.Save.
@@ -26,16 +28,14 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (Fair, Skills) {
   'use strict';
 
-  const KEY = 'trending-defense.save.v1'; // the first name stays, so saves made before 12/6 still load
-  const VERSION = 7;
-  // Before version 4 changes a save, game.js keeps its whole text here (version 4 takes off the
-  // characters version 3 made by itself).
-  const BEFORE_V4_KEY = KEY + '.before-v4';
+  const KEY = 'midnight.save.v1';
+  const VERSION = 1;
   const MAX_CHARS = 8;
   const MAX_NAME = 12; // a character's name: 1 to 12 characters (Chinese, English letters, digits)
   const RUNS_KEPT = 50;
-  const CODE_V = 1; // the save code's own format; a later format gets TD2 and is refused as newer
-  const CODE_PREFIX = 'TD' + CODE_V;
+  const CODE_TAG = 'MN'; // the save file's own tag; the old world's (TD) is not a save of this one
+  const CODE_V = 1; // the save file's own format; a later format gets MN2 and is refused as newer
+  const CODE_PREFIX = CODE_TAG + CODE_V;
 
   const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
   const isObj = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
@@ -43,13 +43,8 @@
   const count = (x) => (typeof x === 'number' && Number.isFinite(x) && x >= 0 ? Math.floor(x) : 0);
   const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
-  // Version 1 heroes and the job each became on 12/6 (the new world). Old hero ids found
-  // anywhere else (the hero picked last time) go through this table too.
-  const RENAMED = Object.freeze({ blade: 'pioneer', rocketeer: 'stargazer', crisp: 'lamplighter' });
-
   // What a character can look like: the names world-art.js draws (WorldArt.LOOKS; test-skills.mjs
-  // checks they match). A look keeps only these; one left out is the job's own (a character made
-  // before 12/6 has no sex, so it is drawn as its job's own man or woman).
+  // checks they match). A look keeps only these; one left out is the job's own.
   const LOOKS = Object.freeze({
     sex: Object.freeze(['m', 'f']),
     face: Object.freeze(['round', 'smile', 'sharp']),
@@ -58,149 +53,8 @@
     skin: Object.freeze(['fair', 'tan', 'deep']),
   });
 
-  // Version 1's skill slots, one point a level (a fixed record of v1, not today's tree).
-  const V1_SLOTS = Object.freeze(['power', 'area', 'speed', 'hp', 'move', 'pickup']);
-
-  /** Every point a v1 hero had: the ones left plus every level learned, given back. */
-  function v1Points(h) {
-    let n = count(h.sp);
-    if (isObj(h.skills)) {
-      for (const slot of V1_SLOTS) {
-        const lv = has(h.skills, slot) ? Number(h.skills[slot]) : 0;
-        if (Number.isSafeInteger(lv) && lv > 0) n += lv;
-      }
-    }
-    return n;
-  }
-
-  /**
-   * Version 1 to 2: each old hero becomes its job. The job's tree is new, so every point the
-   * hero had, learned or not, comes back unspent: no one ends up with fewer points. Wins,
-   * kills and runs move along; a job that already had an entry adds them up.
-   */
-  function v1to2(s) {
-    const out = clone(s);
-    out.v = 2;
-    if (isObj(s.heroes)) {
-      out.heroes = {};
-      for (const id of Object.keys(s.heroes)) if (!has(RENAMED, id)) out.heroes[id] = clone(s.heroes[id]);
-      for (const id of Object.keys(RENAMED)) {
-        const h = s.heroes[id];
-        if (!isObj(h)) continue;
-        const to = RENAMED[id], prev = isObj(out.heroes[to]) ? out.heroes[to] : {};
-        out.heroes[to] = {
-          wins: count(prev.wins) + count(h.wins),
-          kills: count(prev.kills) + count(h.kills),
-          stage: Math.max(count(prev.stage), count(h.stage)),
-          legendWins: count(prev.legendWins) + count(h.legendWins),
-          challenges: (Array.isArray(prev.challenges) ? prev.challenges : []).concat(Array.isArray(h.challenges) ? h.challenges : []),
-          sp: count(prev.sp) + v1Points(h),
-          skills: isObj(prev.skills) ? prev.skills : {},
-        };
-      }
-    }
-    if (isObj(s.stats) && isObj(s.stats.heroes)) {
-      const hs = s.stats.heroes;
-      out.stats.heroes = {};
-      for (const id of Object.keys(hs)) if (!has(RENAMED, id)) out.stats.heroes[id] = clone(hs[id]);
-      for (const id of Object.keys(RENAMED)) {
-        if (!isObj(hs[id])) continue;
-        const to = RENAMED[id], prev = isObj(out.stats.heroes[to]) ? out.stats.heroes[to] : {};
-        // The tree starts empty again, so "first full" is counted afresh.
-        out.stats.heroes[to] = { runs: count(prev.runs) + count(hs[id].runs), fullAt: null, afterFull: 0 };
-      }
-    }
-    if (Array.isArray(s.runs)) {
-      out.runs = s.runs.map(function (r) {
-        return isObj(r) && has(RENAMED, r.hero) ? Object.assign(clone(r), { hero: RENAMED[r.hero] }) : clone(r);
-      });
-    }
-    return out;
-  }
-
-  /**
-   * Version 2 to 3: characters (12/6). No character is made for the player: everyone makes their
-   * own (owner, 12/6), so the per-job fields (points, learned levels, wins, kills, runs per job)
-   * end here. The totals and the runs kept stay. game.js keeps the text from before aside
-   * (BEFORE_V4_KEY), so nothing is thrown away.
-   */
-  function v2to3(s) {
-    const out = clone(s);
-    out.v = 3;
-    delete out.heroes;
-    out.chars = [];
-    out.charSeq = 1;
-    if (isObj(out.stats)) delete out.stats.heroes;
-    return out;
-  }
-
-  /**
-   * Version 3 to 4 (12/6): the characters version 3 made by itself from each job's points (they
-   * have no look of their own) leave the desk; a character made in the maker (it always has a
-   * whole look) stays as it is, id and all. Characters get names (game.js gives the ones without
-   * one a default name: nameMissing). The record's two bests start from the runs kept.
-   */
-  function v3to4(s) {
-    const out = clone(s);
-    out.v = 4;
-    if (Array.isArray(out.chars)) {
-      out.chars = out.chars.filter(function (c) {
-        return !(isObj(c) && has(Skills.JOBS, c.job) && !Object.keys(cleanLook(c.look)).length);
-      });
-    }
-    const st = isObj(out.stats) ? out.stats : (out.stats = {});
-    for (const r of Array.isArray(out.runs) ? out.runs : []) {
-      if (!isObj(r)) continue;
-      st.bestTime = Math.max(count(st.bestTime), count(r.time));
-      st.mostKills = Math.max(count(st.mostKills), count(r.kills));
-    }
-    return out;
-  }
-
-  /**
-   * Version 4 to 5 (12/6): gear. There are no pieces yet; normalize gives every character nothing
-   * on and no sack yet (so its first Sea Serpent's sack holds a piece).
-   */
-  function v4to5(s) {
-    const out = clone(s);
-    out.v = 5;
-    return out;
-  }
-
-  /**
-   * Version 5 to 6 (12/6, the map): each character keeps the nights it made it to dawn, per place
-   * (dawns). Every run so far was on Bone Beach, so a character's wins among the runs kept count as
-   * its dawns there; wins older than the last RUNS_KEPT runs are not known, so one more is needed.
-   */
-  function v5to6(s) {
-    const out = clone(s);
-    out.v = 6;
-    const runs = Array.isArray(out.runs) ? out.runs.filter(isObj) : [];
-    for (const c of Array.isArray(out.chars) ? out.chars : []) {
-      if (!isObj(c) || !has(Skills.JOBS, c.job)) continue; // a job from later is kept untouched
-      const won = runs.filter(function (r) { return r.char === c.id && r.end === 'win'; }).length;
-      c.dawns = won ? { beach: won } : {};
-    }
-    return out; // the runs stay as they were: one without a place was on Bone Beach (lastStage)
-  }
-
-  /**
-   * Version 6 to 7 (12/6, stats): each character gets its stats (素質). Its job's start (the
-   * threshold, skills.js ATTRS) comes from its job, so every character meets its own job's need
-   * at once; the stat points of its level wait to be put in, by its player (nothing is put in
-   * for them).
-   */
-  function v6to7(s) {
-    const out = clone(s);
-    out.v = 7;
-    for (const c of Array.isArray(out.chars) ? out.chars : []) {
-      if (isObj(c) && has(Skills.JOBS, c.job)) c.attrs = {}; // a job from later is kept untouched
-    }
-    return out;
-  }
-
-  // One step per old version: MIGRATIONS[n] turns a version n save into version n + 1.
-  const MIGRATIONS = Object.freeze({ 1: v1to2, 2: v2to3, 3: v3to4, 4: v4to5, 5: v5to6, 6: v6to7 });
+  // One step per old version: MIGRATIONS[n] turns a version n save into version n + 1 (none yet).
+  const MIGRATIONS = Object.freeze({});
 
   /** A look with only the names world-art.js knows. */
   function cleanLook(look) {
@@ -226,19 +80,19 @@
    * before levels (used when Skills.LEVELS is off); skills: its tree; attrs: the points put into its
    * stats (素質; its job's start comes from the job, skills.js ATTRS); runs, fullAt, afterFull: runs
    * played, the run its tree filled up, runs since; gear: the pieces it has on (item ids or null);
-   * pity: its empty elite sacks in a row, per place (items.js); dawns: place id -> nights it made
-   * it to dawn there (one is enough to light the place on the map and open the next, stages.md).
+   * pity: its empty elite sacks in a row, per place (items.js); wins: place id -> runs won there
+   * (one is enough to light the place on the map and open the next, plan.md 2.3).
    */
   function freshChar(id, job, look, name) {
     return {
       id: id, job: job, name: cleanName(name), look: cleanLook(look), exp: 0, runPts: 0, skills: {}, attrs: {}, runs: 0, fullAt: null, afterFull: 0,
-      gear: { hand: null, body: null, head: null }, pity: {}, dawns: {},
+      gear: { hand: null, body: null, head: null }, pity: {}, wins: {},
     };
   }
 
   const PLACE_ID = /^[a-z]{1,24}$/;
-  /** Dawns as counts by place id; a place this build does not know yet is kept (a later build added it). */
-  function cleanDawns(d) {
+  /** Wins as counts by place id; a place this build does not know yet is kept (a later build added it). */
+  function cleanWins(d) {
     const out = {};
     if (!isObj(d)) return out;
     for (const k of Object.keys(d).sort()) if (PLACE_ID.test(k) && count(d[k]) > 0) out[k] = count(d[k]);
@@ -256,14 +110,14 @@
     return { id: it.id, v: Math.max(1, count(it.v)), base: it.base, lv: it.lv, rare: it.rare, plus: count(it.plus), holes: holes, src: isObj(it.src) ? clone(it.src) : {} };
   }
 
-  // The record (戰績) shows runs, dawns, the longest run and the most defeated in one run; the rest
+  // The record (戰績) shows runs, wins, the longest run and the most defeated in one run; the rest
   // is kept for the skill checks. No personal data.
   function freshStats() {
     return {
       days: {},        // local date -> runs finished that day
       runs: 0,         // runs finished
-      wins: 0,         // made it to dawn (the Island Fish beaten)
-      quits: 0,        // back to port early
+      wins: 0,         // the boss beaten
+      quits: 0,        // retreated
       bestTime: 0,     // the longest run, in seconds
       mostKills: 0,    // the most monsters defeated in one run
       spGot: 0,        // skill points received
@@ -281,21 +135,8 @@
   function fresh() {
     return {
       v: VERSION,
-      mode: 'local',
-      buzz: 0,
-      tickets: 0,
-      weapons: [],
       chars: [],
       charSeq: 1,
-      pets: { out: null, list: {} },
-      cards: [],
-      cardPity: {},
-      jars: {
-        out: { jarId: null, batch: null, seal: null, next: 0 },
-        run: { jarId: null, batch: null, seal: null, next: 0, open: null },
-      },
-      receipts: [],
-      rare: [],
       items: [],
       found: {},
       runs: [],
@@ -351,7 +192,7 @@
     out.runs = count(c.runs);
     out.fullAt = c.fullAt == null ? null : count(c.fullAt);
     out.afterFull = count(c.afterFull);
-    out.dawns = cleanDawns(c.dawns);
+    out.wins = cleanWins(c.wins);
     // Levels that are not valid any more (a hand-edited save, a later change to the grid) or that
     // its points no longer cover (levels switched off) are taken back; their points are free again.
     out.skills = Skills.fit(c.job, c.skills, points(out));
@@ -377,9 +218,6 @@
    */
   function normalize(src) {
     const out = fresh();
-    out.buzz = count(src.buzz);
-    out.tickets = count(src.tickets);
-    if (Array.isArray(src.weapons)) out.weapons = clone(src.weapons);
     if (Array.isArray(src.chars)) {
       // Ids stay as they are (runs name them); a missing or repeated one gets a new id after the rest.
       const list = src.chars.filter(isObj), taken = new Set(), redo = [];
@@ -402,12 +240,6 @@
       }
       out.charSeq = next;
     }
-    if (isObj(src.pets) && isObj(src.pets.list)) out.pets = clone(src.pets);
-    if (Array.isArray(src.cards)) out.cards = clone(src.cards);
-    if (isObj(src.cardPity)) out.cardPity = clone(src.cardPity);
-    if (isObj(src.jars) && isObj(src.jars.out) && isObj(src.jars.run)) out.jars = clone(src.jars);
-    if (Array.isArray(src.receipts)) out.receipts = clone(src.receipts);
-    if (Array.isArray(src.rare)) out.rare = clone(src.rare);
     if (Array.isArray(src.items)) {
       const seen = new Set();
       for (const it of src.items) {
@@ -454,22 +286,19 @@
   /**
    * What is stored under KEY. problem: null; 'broken' (not a save: the caller keeps the text
    * aside and starts fresh); 'newer' (a later version wrote it: read nothing, write nothing).
-   * from: the version the text was written as (null when there was none or it is broken), so the
-   * caller can keep a save from before version 4 aside before anything is written over it.
    */
   function parseStored(text) {
-    if (text == null || text === '') return { save: fresh(), problem: null, from: null };
+    if (text == null || text === '') return { save: fresh(), problem: null };
     let obj;
     try {
       obj = JSON.parse(text);
     } catch (e) {
-      return { save: fresh(), problem: 'broken', from: null };
+      return { save: fresh(), problem: 'broken' };
     }
-    const from = isObj(obj) && Number.isInteger(obj.v) ? obj.v : null;
     try {
-      return { save: migrate(obj), problem: null, from: from };
+      return { save: migrate(obj), problem: null };
     } catch (e) {
-      return { save: fresh(), problem: e && e.code === 'newer' ? 'newer' : 'broken', from: from };
+      return { save: fresh(), problem: e && e.code === 'newer' ? 'newer' : 'broken' };
     }
   }
 
@@ -516,9 +345,9 @@
    */
   function decode(code) {
     const s = String(code == null ? '' : code).replace(/\s+/g, '');
-    const head = /^TD(\d+)\./.exec(s);
-    if (!head) return { ok: false, reason: 'format' };
-    if (head[0] !== CODE_PREFIX + '.') return { ok: false, reason: Number(head[1]) > CODE_V ? 'newer' : 'format' };
+    const head = /^([A-Z]{2})(\d+)\./.exec(s);
+    if (!head || head[1] !== CODE_TAG) return { ok: false, reason: 'format' };
+    if (head[0] !== CODE_PREFIX + '.') return { ok: false, reason: Number(head[2]) > CODE_V ? 'newer' : 'format' };
     const parts = s.split('.');
     if (parts.length !== 3 || !/^[A-Za-z0-9_-]+$/.test(parts[1]) || !/^[0-9a-fA-F]{8}$/.test(parts[2])) {
       return { ok: false, reason: 'check' };
@@ -591,7 +420,7 @@
     return [];
   }
 
-  /** Give each character without a name (made before names) the next free default name (changes save). Returns how many it named. */
+  /** Give each character without a name (a hand-edited save) the next free default name (changes save). Returns how many it named. */
   function nameMissing(save, pool) {
     let n = 0;
     for (const c of known(save)) {
@@ -616,7 +445,7 @@
 
   /**
    * What a finished run gives the character that played it (changes save): experience for every
-   * monster defeated (kept when it went back to port early) and the Island Fish's bonus, and the
+   * beast defeated (kept on a retreat) and the boss's bonus, and the
    * points the run would have given before levels (kept for the switch). run: { kills, endReason,
    * endTime }. Returns { exp, lv0, lv1, sp: skill points it added, pts: the run's points by the
    * old rule }, or null when the character is gone (deleted in another tab).
@@ -634,12 +463,12 @@
 
   /**
    * A finished run (changes save). r: { day: 'YYYY-MM-DD', char (id), hero (its job), stage (the
-   * place; none: Bone Beach), skills, attrs (its stats: its job's start and the points put in),
+   * place; none: the first mountain), skills, attrs (its stats: its job's start and the points put in),
    * luck, seal, end: win | lose | surrender, time, kills, lv (the run's own level), exp, sp }. lot
-   * and order are filled by later steps. A win is a dawn there.
+   * and order are filled by later steps. A win counts for that place (its wins).
    */
   function recordRun(save, r) {
-    const st = save.stats, stage = PLACE_ID.test(r.stage || '') ? r.stage : 'beach';
+    const st = save.stats, stage = PLACE_ID.test(r.stage || '') ? r.stage : 'beckon';
     save.runs.push({
       n: st.runs + 1, day: r.day, char: r.char == null ? null : r.char, hero: r.hero, stage: stage, skills: clone(r.skills || {}), attrs: clone(r.attrs || {}),
       luck: r.luck, seal: r.seal, lot: null, order: null, end: r.end, time: r.time, kills: r.kills, lv: r.lv,
@@ -657,7 +486,7 @@
     if (c) {
       c.runs++;
       if (c.fullAt != null) c.afterFull++;
-      if (r.end === 'win') c.dawns[stage] = (c.dawns[stage] || 0) + 1;
+      if (r.end === 'win') c.wins[stage] = (c.wins[stage] || 0) + 1;
     }
   }
 
@@ -665,7 +494,7 @@
   function lastStage(save, id) {
     for (let i = save.runs.length - 1; i >= 0; i--) {
       const r = save.runs[i];
-      if (r && r.char === id) return PLACE_ID.test(r.stage || '') ? r.stage : 'beach';
+      if (r && r.char === id) return PLACE_ID.test(r.stage || '') ? r.stage : 'beckon';
     }
     return null;
   }
@@ -678,7 +507,7 @@
 
   /**
    * The record (戰績) as data: four language-neutral rows that game.js shows with i18n.js: runs,
-   * runs that made it to dawn, the longest run (seconds) and the most defeated in one run. The
+   * runs won, the longest run (seconds) and the most defeated in one run. The
    * rest of stats (days, learning, taking back, restores) stays in the save, not on screen.
    */
   function statsRows(save) {
@@ -693,13 +522,11 @@
 
   return {
     KEY: KEY,
-    BEFORE_V4_KEY: BEFORE_V4_KEY,
     VERSION: VERSION,
     MAX_CHARS: MAX_CHARS,
     MAX_NAME: MAX_NAME,
     LOOKS: LOOKS,
     RUNS_KEPT: RUNS_KEPT,
-    RENAMED: RENAMED,
     CODE_PREFIX: CODE_PREFIX,
     MIGRATIONS: MIGRATIONS,
     fresh: fresh,

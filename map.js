@@ -1,20 +1,22 @@
 /*
- * map.js: the guild's map (stages.md). The gate in town opens it. It is drawn on its own canvas
- * (StageArt.map draws the pictures): the town at the bottom, the places over it, fog over what
- * nobody has reached, and every place's name under it (？ in the fog). The places you can go to
- * glow, slowly brighter and dimmer (with reduced motion they are framed instead and nothing moves).
+ * map.js: the map, a page of the book (plan.md 2.3). The gate in town opens it. It is drawn on its
+ * own canvas (StageArt.map draws the pictures): the town at the bottom, the mountains over it,
+ * the next one a faint outline and the rest blank paper, and every mountain's name under it (？
+ * for the outline). The ones you can go to glow, slowly brighter and dimmer (with reduced motion
+ * they are framed instead and nothing moves).
  *
- * Each place is a button over its picture. Pressing one picks it: its card shows what is there
- * (game.js fills it). Pressing the picked one again, or the card's glowing ▶, sets out; the place
- * picked when the map opens sets out at the first press. Your own figure stands on the place you
- * would set out to, at the end of the path from the town's gate. A place in the fog has the big 🔒
- * on its cloud (the one every "can't pick it yet" shows); it can be picked to see its card, but
- * pressing it again only shakes it: nobody can go there yet. Reaching dawn in a place lights it (a
- * fire in its bowl, drawn in colour, its boss beside it) and brings the next place out of the fog.
+ * Each mountain is a button over its picture. Pressing one picks it: its card shows what is there
+ * (game.js fills it). Pressing the picked one again, or the card's glowing ▶, sets out; the one
+ * picked when the map opens sets out at the first press. Your own figure stands on the one you
+ * would set out to, at the end of the path from the town's gate. The outline (state 'unwritten') has
+ * the big 🔒 (the one every "can't pick it yet" shows); it can be picked to see its card, but pressing it again only shakes it: nobody can go there yet. Beating
+ * a mountain draws it in full ('lit', its boss beside it); a mountain not ready in the game
+ * (game-core.js STAGES ready) stays an outline.
  *
- *   PlaceMap.open({ places: [{ id, state: 'open' | 'lit' | 'fog', name, boss }], town, pick, label,
- *                   hero: { job, look, gear }, card(place), go(id), close(), still })
- *       town: the town's name; card: the inside of a place's card (a node); still: reduced motion
+ *   PlaceMap.open({ places: [{ id, state: 'open' | 'lit' | 'unwritten', name, boss }], town, pick, label,
+ *                   hero: { job, look, gear }, card(place), go(id), close(), still, lock() })
+ *       town: the town's name; card: the inside of a place's card (a node); still: reduced motion;
+ *       lock: the big 🔒 for an outline (a node; the emoji when not given)
  *   PlaceMap.key(e)    Enter sets out, Esc closes, arrows pick; true when it took the key
  *   PlaceMap.close()   PlaceMap.isOpen()   PlaceMap.view() (where things are, for the test page)
  *
@@ -24,15 +26,15 @@
   'use strict';
   const doc = root.document;
   // The open map: { opts, sel (the picked place), at (where you stand: the last picked place you
-  // can go to), down (what was picked when a press began), L (layout), fog, t0, raf, shake }
+  // can go to), down (what was picked when a press began), L (layout), t0, raf, shake }
   let cur = null;
 
-  // Where things sit, as shares of the screen: the town at the bottom, Bone Beach right above
-  // its gate, the Fruit Grove up and to the right past a band of fog (stages.md). On a tall
-  // screen everything sits higher, so the card fits under the town.
+  // Where things sit, as shares of the screen: the town at the bottom, Beckon Mountain right
+  // above its gate, the next mountain up and to the right. On a tall screen everything sits
+  // higher, so the card fits under the town.
   const SPOTS = {
-    wide: { town: [0.5, 0.8], beach: [0.5, 0.5], orchard: [0.73, 0.22] },
-    tall: { town: [0.5, 0.64], beach: [0.5, 0.42], orchard: [0.66, 0.18] },
+    wide: { town: [0.5, 0.8], beckon: [0.5, 0.5], orchard: [0.73, 0.22] },
+    tall: { town: [0.5, 0.64], beckon: [0.5, 0.42], orchard: [0.66, 0.18] },
   };
   const STEP = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
   const $ = (id) => doc.getElementById(id);
@@ -44,11 +46,11 @@
     return { w: w, h: h, tall: tall, res: Math.min(2, root.devicePixelRatio || 1), s: Math.max(80, Math.min(200, Math.min(w, h) * 0.26)), town: at('town'), at: at };
   }
 
-  const seen = () => cur.opts.places.filter((p) => p.state !== 'fog');
+  const seen = () => cur.opts.places.filter((p) => p.state !== 'unwritten');
   const byId = (id) => cur.opts.places.find((p) => p.id === id) || null;
-  const find = (id) => { const p = byId(id); return p && p.state !== 'fog' ? p : null; }; // a place you can go to
+  const find = (id) => { const p = byId(id); return p && p.state !== 'unwritten' ? p : null; }; // a place you can go to
 
-  /** Lay the map out for this screen: the canvas, a button and a name for each place, the fog. */
+  /** Lay the map out for this screen: the canvas, a button and a name for each place, the blank paper. */
   function build() {
     const L = cur.L = layout(), cv = $('mapCv'), box = $('mapPlaces');
     cv.width = Math.round(L.w * L.res);
@@ -63,25 +65,24 @@
       box.append(n);
     }
     for (const p of cur.opts.places) {
-      const at = L.at(p.id), fog = p.state === 'fog';
+      const at = L.at(p.id), blank = p.state === 'unwritten';
       p.x = at.x;
       p.y = at.y;
       const b = doc.createElement('button');
       b.type = 'button';
-      b.className = fog ? 'place fog' : 'place';
-      b.setAttribute('aria-label', fog ? '？' : p.name);
+      b.className = blank ? 'place unwritten' : 'place';
+      b.setAttribute('aria-label', blank ? '？' : p.name);
       b.style.left = (p.x - L.s * 0.55) + 'px';
       b.style.top = (p.y - L.s * 0.5) + 'px';
       b.style.width = (L.s * 1.1) + 'px';
       b.style.height = (L.s * 0.94 + 26) + 'px';
-      const n = name('', fog ? '？' : p.name);
+      const n = name('', blank ? '？' : p.name);
       n.style.top = (L.s * 0.94) + 'px';
       n.setAttribute('aria-hidden', 'true');
       b.append(n);
-      if (fog) { // the big 🔒 on its cloud, the one every "can't pick it yet" shows (game.js lockMark)
-        const k = doc.createElement('span');
-        k.className = 'lock-mark';
-        k.textContent = '🔒';
+      if (blank) { // the big 🔒 on its outline, the one every "can't pick it yet" shows (opts.lock: game.js lockMark)
+        let k = cur.opts.lock ? cur.opts.lock() : null;
+        if (!k) { k = doc.createElement('span'); k.className = 'lock-mark'; k.textContent = '🔒'; }
         k.setAttribute('aria-hidden', 'true');
         k.style.top = (L.s * 0.5) + 'px';
         b.append(k);
@@ -92,8 +93,6 @@
       box.append(b);
       p.btn = b;
     }
-    const A = root.StageArt;
-    cur.fog = A ? A.map.fog(L.w, L.h, L.res, L.town.y - L.s * 0.45, seen().map((p) => ({ x: p.x, y: p.y, r: L.s * 0.85 }))) : null;
     mark();
     placeCard();
   }
@@ -114,7 +113,7 @@
     const p = byId(cur.sel), body = $('mapCardBody');
     body.textContent = '';
     if (p && cur.opts.card) body.append(cur.opts.card(p));
-    $('mapCard').classList.toggle('fog', !p || p.state === 'fog');
+    $('mapCard').classList.toggle('unwritten', !p || p.state === 'unwritten');
     placeCard();
   }
 
@@ -148,7 +147,7 @@
     const p = cur && byId(id);
     if (!p || cur.sel === id) return;
     cur.sel = id;
-    if (p.state !== 'fog') cur.at = id;
+    if (p.state !== 'unwritten') cur.at = id;
     mark();
     showCard();
     if (cur.opts.still) draw(0);
@@ -165,10 +164,10 @@
     }
     choose(id);
     const p = byId(id);
-    if (p && p.state === 'fog') cur.shake[id] = now() - cur.t0;
+    if (p && p.state === 'unwritten') cur.shake[id] = now() - cur.t0;
   }
 
-  /** Arrows: the next place, in the map's order (the fog too: its card shows ？). */
+  /** Arrows: the next place, in the map's order (the outline too: its card shows ？). */
   function step(d) {
     const list = cur.opts.places, i = list.findIndex((p) => p.id === cur.sel);
     const p = list[Math.max(0, Math.min(list.length - 1, i + d))];
@@ -177,11 +176,11 @@
     if (p.btn) p.btn.focus({ preventScroll: true });
   }
 
-  /** Set out to the picked place; a place in the fog only shakes. */
+  /** Set out to the picked place; the outline only shakes. */
   function go() {
     const p = cur && byId(cur.sel);
     if (!p) return;
-    if (p.state === 'fog') {
+    if (p.state === 'unwritten') {
       cur.shake[p.id] = now() - cur.t0;
       return;
     }
@@ -190,7 +189,7 @@
     o.go(p.id);
   }
 
-  /** A pressed patch of fog shakes a little: it heard you, but nobody can go there yet. */
+  /** A pressed outline shakes a little: it heard you, but nobody can go there yet. */
   function shakeOf(id, t) {
     const at = cur.shake[id];
     if (at == null || cur.opts.still) return 0;
@@ -198,11 +197,10 @@
     return d < 0.3 ? Math.sin(d * 55) * 7 * (1 - d / 0.3) : 0;
   }
 
-  /** Draw a picture from WorldArt or StageArt, whichever has it, held still. */
+  /** Draw a picture from WorldArt, held still. */
   function pic(ctx, code, x, y, size) {
-    const S = root.StageArt, W = root.WorldArt;
-    if (S && S.box(code)) S.draw(ctx, code, x, y, { size: size, still: true });
-    else if (W && W.box(code)) W.draw(ctx, code, x, y, { size: size, still: true });
+    const W = root.WorldArt;
+    if (W && W.box(code)) W.draw(ctx, code, x, y, { size: size, still: true });
   }
 
   /** You, standing where the path from the gate ends. */
@@ -223,8 +221,7 @@
     const list = seen();
     for (const p of list) A.map.glow(ctx, p.x, p.y, L.s, p.id === cur.sel ? 1 : k * 0.6); // light under each place you can go to
     for (const p of list) A.map.place(ctx, p.id, p.x, p.y, L.s, p.state);
-    if (cur.fog) ctx.drawImage(cur.fog, 0, 0, L.w, L.h);
-    for (const p of cur.opts.places) if (p.state === 'fog') A.map.cloud(ctx, p.x, p.y, L.s, shakeOf(p.id, t));
+    for (const p of cur.opts.places) if (p.state === 'unwritten') A.map.outline(ctx, p.x, p.y, L.s, shakeOf(p.id, t));
     for (const p of list) { // the picked place shines steadily, brighter than the others ever get; the others breathe
       if (p.id === cur.sel) A.map.halo(ctx, p.x, p.y, L.s, 1);
       else if (!still) A.map.halo(ctx, p.x, p.y, L.s, k * 0.6);
@@ -255,7 +252,7 @@
 
   function open(opts) {
     close();
-    cur = { opts: opts, sel: opts.pick, at: opts.pick, down: null, L: null, fog: null, t0: now(), raf: 0, shake: {} };
+    cur = { opts: opts, sel: opts.pick, at: opts.pick, down: null, L: null, t0: now(), raf: 0, shake: {} };
     const ov = $('mapOv');
     ov.setAttribute('aria-label', opts.label || '');
     ov.classList.remove('hidden');

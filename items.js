@@ -13,8 +13,8 @@
  *          number for the pieces of 12/6, drawn after the run)
  *   v      the record's format (ITEM_V)
  *   base   what it is: a key of BASES (its slot, its job for a weapon, its look)
- *   lv     the level of the place it came from (巨骨灘 1, 果實林 2: stages.md, Core.STAGES[id].level on
- *          the stages branch); the place's
+ *   lv     the level of the place it came from (Core.STAGES[id].level: the first mountain 1, the
+ *          next one 2); the place's
  *          pieces are its level's, never a monster's (systems.md)
  *   rare   rarity: 1 普通, 2 精良, 3 稀有, 4 傳說 (gear and cards share these four, systems.md)
  *   plus   強化, 0 until that step (roadmap 13)
@@ -25,7 +25,7 @@
  * What it reads and changes in the save (save.js keeps the shapes):
  *   items         every piece, worn or not, all characters together
  *   chars[].gear  { hand, body, head }: item ids or null
- *   chars[].pity  { '<stage>.elite': Sea Serpent draws in a row that left no sack }; none yet = the first one is sure
+ *   chars[].pity  { '<stage>.elite': elite draws in a row that left no sack }; none yet = the first one is sure
  *   found         { base: { r } }: r has bit k-1 set once rarity k of that piece was ever got (the
  *                 collection book, roadmap 10; 強化's stamps join the same entry, roadmap 13)
  *   stats         gearGot (pieces received), gearWorn (穿上 pressed)
@@ -65,20 +65,20 @@
   // signature piece belongs to (the rest drop from any elite or boss of the place); look: how
   // world-art.js draws it on a character. Bases are only ever added: an old one keeps its meaning.
   const BASES = deepFreeze({
-    'beach.sword': { slot: 'hand', job: 'pioneer', stage: 'beach', look: 'seaglass' },
-    'beach.bow': { slot: 'hand', job: 'lookout', stage: 'beach', look: 'driftwood' },
-    'beach.staff': { slot: 'hand', job: 'stargazer', stage: 'beach', look: 'coral' },
-    'beach.lamp': { slot: 'hand', job: 'lamplighter', stage: 'beach', look: 'shell' },
-    'beach.vest': { slot: 'body', stage: 'beach', look: 'stripe' },
-    'beach.hat': { slot: 'head', stage: 'beach', look: 'straw' },
-    'serpent.crest': { slot: 'head', stage: 'beach', from: 'serpent', look: 'fincrest' },
-    'islandfish.cape': { slot: 'body', stage: 'beach', from: 'islandfish', look: 'seaweed' },
-    'islandfish.hat': { slot: 'head', stage: 'beach', from: 'islandfish', look: 'treehat' },
+    'beckon.sword': { slot: 'hand', job: 'swordsman', stage: 'beckon', look: 'seaglass' },
+    'beckon.bow': { slot: 'hand', job: 'lookout', stage: 'beckon', look: 'driftwood' },
+    'beckon.staff': { slot: 'hand', job: 'stargazer', stage: 'beckon', look: 'coral' },
+    'beckon.lamp': { slot: 'hand', job: 'lamplighter', stage: 'beckon', look: 'shell' },
+    'beckon.vest': { slot: 'body', stage: 'beckon', look: 'stripe' },
+    'beckon.hat': { slot: 'head', stage: 'beckon', look: 'straw' },
+    'backeye.crest': { slot: 'head', stage: 'beckon', from: 'backeye', look: 'fincrest' },
+    'floodmoan.cape': { slot: 'body', stage: 'beckon', from: 'floodmoan', look: 'seaweed' },
+    'floodmoan.hat': { slot: 'head', stage: 'beckon', from: 'floodmoan', look: 'treehat' },
   });
 
   // Each place: its level and its public loot tables (fair.js LOOT_TABLES).
   const STAGES = deepFreeze({
-    beach: { lv: 1, elite: 'beach.elite.1', sure: 'beach.elite.sure.1', boss: 'beach.boss.1' },
+    beckon: { lv: 1, elite: 'beckon.elite.1', sure: 'beckon.elite.sure.1', boss: 'beckon.boss.1' },
   });
 
   // ---------------------------------------------------------------- pieces
@@ -114,7 +114,7 @@
     return null;
   }
 
-  /** A loot result ('head.2', 'serpent.crest.3', 'none') as { base, rare }, or null for 'none' (no sack fell). */
+  /** A loot result ('head.2', 'backeye.crest.3', 'none') as { base, rare }, or null for 'none' (no sack fell). */
   function resolve(resultId, stage, job) {
     if (resultId === 'none') return null;
     const dot = resultId.lastIndexOf('.');
@@ -139,12 +139,12 @@
 
   /**
    * The sack rules for a run (GameCore.createGame({ loot })): the place's tables and the
-   * character's count of Sea Serpent draws in a row that left no sack (null: none yet, so its
-   * first one is sure). null where the place has no gear yet (the Fruit Grove until its set):
+   * character's count of elite draws in a row that left no sack (null: none yet, so its
+   * first one is sure). null where the place has no gear yet (the next mountain until its set):
    * there no sack falls and nothing is drawn, so a run there ends as before.
    */
   function lootRules(stage, pity) {
-    const id = stage || 'beach', T = STAGES[id], key = id + '.elite';
+    const id = stage || 'beckon', T = STAGES[id], key = id + '.elite';
     if (!T) return null;
     return { boss: T.boss, elite: T.elite, sure: T.sure, streak: has(pity, key) ? pity[key] : null, sureAfter: SURE_AFTER };
   }
@@ -156,7 +156,7 @@
    * count after the run; null leaves it as it was) }. Returns { items, pity }.
    */
   function openSacks(ctx) {
-    const stage = ctx.stage || 'beach', T = STAGES[stage];
+    const stage = ctx.stage || 'beckon', T = STAGES[stage];
     const pity = Object.assign({}, ctx.pity || {});
     if (!T) return { items: [], pity: pity };
     if (ctx.streak != null) pity[stage + '.elite'] = ctx.streak;
@@ -321,14 +321,14 @@
 
   /** The public odds of a place's sacks, for ⓘ: per sack, its results as { id, base, rare, pct } (base null for an empty sack). */
   function odds(stage, job) {
-    const T = STAGES[stage || 'beach'];
+    const T = STAGES[stage || 'beckon'];
     if (!T) return []; // no gear there yet
     return ['elite', 'boss'].map(function (kind) {
       const rows = Fair.LOOT_TABLES[T[kind]], W = rows.reduce(function (a, r) { return a + r.w; }, 0);
       return {
         kind: kind, table: T[kind],
         rows: rows.map(function (r) {
-          const got = resolve(r.id, stage || 'beach', job);
+          const got = resolve(r.id, stage || 'beckon', job);
           return { id: r.id, base: got ? got.base : null, rare: got ? got.rare : 0, pct: (100 * r.w) / W };
         }),
       };
