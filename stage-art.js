@@ -7,8 +7,9 @@
  *
  *   monsters  wailfruit wailet spitbloom vinesnake walnut, ripegiant (elite), eldertree (boss)
  *   ground    the grove's floor at night: StageArt.ground(ctx, x0, y0, w, h)
- *   effects   StageArt.fx: seed (a flower's shot), mark (where fruit lands), ripple (where a boss
- *             comes up), mound (a boss moving under the sand), aim (the line a vine snake whips along)
+ *   effects   StageArt.fx: seed (a flower's shot), swell and lit (a flower about to spit), mark (where
+ *             fruit lands), ripple (where a boss comes up), mound (a boss moving under the sand), aim
+ *             (the line a vine snake whips along)
  *   map       StageArt.map: paper, town, place, fog, cloud, fire, path, glow, halo, frame, ring, beat (map.js lays
  *             them out; the town's gate breathes with the same glow, halo and beat, so whatever glows is a way to go)
  *
@@ -289,6 +290,7 @@
   mob('walnut', 68, { x0: -46, y0: -30, x1: 52, y1: 38 }, paintWalnut, 10);
   mob('ripegiant', 116, { x0: -54, y0: -62, x1: 54, y1: 54 }, paintRipegiant, 6);
   mob('eldertree', 220, { x0: -64, y0: -98, x1: 64, y1: 46 }, paintEldertree, 4, false);
+  const BLOOM_HEAD = (-14 * SPEC.spitbloom.size) / 100; // a spitting flower's head, above the point it stands on
 
   // ---------------------------------------------------------------- the picture cache
 
@@ -587,6 +589,31 @@
       ctx.fillStyle = '#a7a292'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(42,26,16,0.7)'; ctx.stroke();
       ctx.beginPath(); ctx.moveTo(-r * 0.12, -r * 0.12); ctx.quadraticCurveTo(r * 0.02, -r * 0.5, r * 0.2, -r * 0.42); ctx.lineTo(r * 0.14, -r * 0.12); ctx.closePath();
       ctx.fillStyle = '#1b2131'; ctx.fill(); ctx.strokeStyle = DANGER; ctx.lineWidth = 2; ctx.stroke();
+      ctx.restore();
+    },
+    /**
+     * Behind a flower about to spit, round its head: an orange glow growing with k (0..1); lit, the
+     * moment before the seed, a wider pale burst. Drawn where the flower stands, in its own scale.
+     */
+    swell: function (ctx, x, y, k, lit) {
+      const q = clamp(k, 0, 1), r = lit ? 48 : 30 + 14 * q;
+      ctx.save(); ctx.translate(x, y + BLOOM_HEAD);
+      const gl = ctx.createRadialGradient(0, 0, r * 0.25, 0, 0, r);
+      if (lit) {
+        gl.addColorStop(0, 'rgba(255,252,234,0.95)'); gl.addColorStop(0.6, 'rgba(255,226,130,0.6)'); gl.addColorStop(1, 'rgba(255,226,130,0)');
+      } else {
+        gl.addColorStop(0, 'rgba(240,138,43,' + (0.25 + 0.4 * q).toFixed(3) + ')'); gl.addColorStop(1, 'rgba(240,138,43,0)');
+      }
+      ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.fill();
+      ctx.restore();
+    },
+    /** Over a lit flower: light added on its head, so it flashes bright and keeps its own colours. */
+    lit: function (ctx, x, y) {
+      ctx.save(); ctx.translate(x, y + BLOOM_HEAD);
+      ctx.globalCompositeOperation = 'lighter';
+      const gl = ctx.createRadialGradient(0, 0, 4, 0, 0, 30);
+      gl.addColorStop(0, 'rgba(255,240,200,0.5)'); gl.addColorStop(1, 'rgba(255,240,200,0)');
+      ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(0, 0, 30, 0, TAU); ctx.fill();
       ctx.restore();
     },
     /** The line a vine snake will whip along: moving orange dashes and a point at the end (k 0..1 aiming). */

@@ -638,15 +638,21 @@
     pushEvent(st, { t: 'ring' });
   }
 
-  /** Spitting flowers spring up in a ring around you, already rooted: break a gap and run. */
+  // Places left empty in a ring of flowers, all on the side you are heading: the way out (stages.md).
+  const BLOOM_GAP = 2;
+
+  /**
+   * Spitting flowers spring up in a ring around you, already rooted, leaving one wide gap where
+   * you are walking (where you face when you stand still), so you can see at once where to run.
+   */
   function spawnBloom(st) {
     const p = st.player;
     const count = Math.min(12, 8 + Math.floor(st.time / 60));
     const radius = Math.max(170, Math.min(320, Math.min(st.view.w, st.view.h) * 0.42));
-    const off = hash01(st.tick, 6) * Math.PI * 2;
+    const step = (Math.PI * 2) / (count + BLOOM_GAP), way = Math.atan2(p.faceY, p.faceX);
     for (let i = 0; i < count; i++) {
       if (st.enemies.length >= MAX_ALIVE) break;
-      const a = off + (Math.PI * 2 * i) / count;
+      const a = way + step * (i + (BLOOM_GAP + 1) / 2);
       const e = spawnEnemy(st, 'spitbloom', p.x + Math.cos(a) * radius, p.y + Math.sin(a) * radius);
       e.mode = 1;
       e.cdShot = 1.2;

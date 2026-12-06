@@ -1692,7 +1692,7 @@
   /**
    * Monsters back to front (whoever is lower stands in front), each facing you. A boss under the
    * sand is not drawn (drawDangerMarks shows where it goes); a vine snake taking aim shows the line
-   * it will whip along, under everyone; a flower about to spit swells.
+   * it will whip along, under everyone; a flower about to spit swells and lights up.
    */
   function drawEnemies(v, tm) {
     const es = state.enemies, px = state.player.x, list = shownMobs, MV = Core.MV, t = reduceMotion ? 0 : tm;
@@ -1712,12 +1712,16 @@
       const e = list[i];
       if (e.big) drawBigDecor(e);
       const o = { t: tm, phase: (e.id * 0.618) % 1, facing: faceOf(e, px) };
-      const swell = e.mv === MV.root && e.mode === 1 && e.cdShot < SWELL ? 1 + 0.18 * (1 - e.cdShot / SWELL) : 1;
-      if (swell > 1 && !reduceMotion) {
+      const k = e.mv === MV.root && e.mode === 1 && e.cdShot < SWELL.time ? 1 - e.cdShot / SWELL.time : 0;
+      if (k > 0) {
+        // a flower about to spit swells in an orange glow, then lights up: the seed comes next
+        const lit = e.cdShot < SWELL.lit, s = reduceMotion ? 1 : 1 + SWELL.grow * k;
         ctx.save();
         ctx.translate(e.x, e.y);
-        ctx.scale(swell, swell);
+        ctx.scale(s, s);
+        if (Stage) Stage.fx.swell(ctx, 0, 0, reduceMotion ? 1 : k, lit);
         drawArt(e.type, 0, 0, 40, e.flash > 0, o);
+        if (lit && Stage) Stage.fx.lit(ctx, 0, 0);
         ctx.restore();
       } else {
         drawArt(e.type, e.x, e.y, 40, e.flash > 0, o);
@@ -1726,7 +1730,9 @@
     }
     list.length = 0;
   }
-  const SWELL = 0.35; // a flower swells this long before it spits (stages.md)
+  // A flower about to spit (stages.md): it swells for time seconds, up to 1 + grow times its size,
+  // and lights up for the last lit seconds. With reduced motion it keeps its size and the glow is steady.
+  const SWELL = { time: 0.6, grow: 0.3, lit: 0.2 };
 
   /**
    * What is about to hurt you on the ground: where thrown fruit lands, where a boss comes up from
