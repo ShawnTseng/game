@@ -183,6 +183,10 @@
     'cat.weapon_new': { glyph: '✚' }, 'cat.weapon_up': { glyph: '▲' }, 'cat.passive': { glyph: '●' }, 'cat.fallback': { glyph: '♥' },
     'stat.dmg': { emoji: '⚔️' }, 'stat.arc': { glyph: '⭕' }, 'stat.blast': { glyph: '⭕' }, 'stat.radius': { glyph: '⭕' },
     'stat.cd': { emoji: '⏱' }, 'stat.heal': { glyph: '♥' }, 'stat.pierce': { glyph: '↣' },
+    // the Swordsman's own: how wide a crescent cuts, how far a crack runs and how long it stops
+    // them, how much the shield takes off and how long it holds
+    'stat.width': { glyph: '↔' }, 'stat.len': { emoji: '📏' }, 'stat.stop': { emoji: '⏸️' },
+    'stat.guard': { emoji: '🛡️' }, 'stat.dur': { emoji: '⏳' },
   };
   /** The text form of a code's picture, for buttons, tables and the HUD. */
   function icon(code) {
@@ -234,6 +238,7 @@
     piece: [44, 44, 34], pieceBig: [76, 76, 54], partRow: [26, 26, 22], // the bag: a piece, the picked one, a row's slot
     pieceCard: [88, 88, 76], // a loot card's piece
     sack: [34, 34, 26], sackFly: [48, 48, 40], // a run's sacks: in the row under ⏸, and as one falls
+    foeRow: [26, 26, 24], // the end's table of what hurt you: a kind of monster
   };
   const NARROW = matchMedia('(max-width: 600px)'), MID = matchMedia('(max-width: 760px)');
   function picPx(where) {
@@ -463,8 +468,8 @@
   let grown = null;         // { slot: level before } for the dots that just filled (looks only)
   let spGain = null;        // what the run that just ended added: { exp, lv0, lv1, sp, pts }
   let flyTimer = null;
-  let loot = null;          // the pieces the run that just ended brought: { items, shown }, or null
-  let lootTimer = null;
+  let loot = null;          // the pieces the run that just ended brought: { items }, or null
+  let records = null;       // what the run that just ended beat in the record (戰績): { time, kills }, or null
   let lootSounds = [];      // the card sounds still to come while the cards turn
   let sackFlies = [];       // the sacks on their way to the row under ⏸: { e (the event), tile, el, age, go, x, y }
   let bagFigs = [];         // the bag's picture of you in what you have on
@@ -472,9 +477,10 @@
 
   // UI-only effects. These use Math.random: looks only, never game results.
   let dmgNums = [], booms = [], slashes = [], trails = [], heals = [], puffs = [], frosts = [], pillars = [];
+  let cracks = [], roars = [], sparks = []; // the Swordsman's: Ground Slam's cracks, War Cry's roar, seeds cut in the air
   let shakeT = 0, hurtT = 0, bombT = 0, healT = 0;
-  // seconds a cut, a monster's last ink flecks, Freeze's frost and a Light Pillar last
-  const LIFE = { slash: 0.22, puff: 0.4, frost: 0.45, pillar: 0.4 };
+  // seconds a cut, a monster's last ink flecks, Freeze's frost, a Light Pillar, a crack, a roar and a cut seed last
+  const LIFE = { slash: 0.22, puff: 0.4, frost: 0.45, pillar: 0.4, crack: 0.55, roar: 0.45, spark: 0.3 };
   let pose = null;                 // how your job moves in a run (jobPose)
   let avatarFace = 1;              // which way you face in the plaza: right 1, left -1
   let warmed = false;              // the run's pictures, drawn ahead while you stand in the plaza
@@ -625,7 +631,7 @@
     clearTimeout(chestTimer);
     stopFly();
     growSeq++;
-    dropLoot();
+    hushLoot();
     clearSacks(true);
     ['hud', 'levelOv', 'chestOv', 'pauseOv', 'endOv', 'bossBar', 'lobbyUi'].forEach(hide);
     closePanels();
@@ -1337,7 +1343,8 @@
     toolArmed = null;
     endShown = false;
     dmgNums = []; booms = []; slashes = []; trails = []; heals = []; puffs = []; frosts = []; pillars = [];
-    gemsBefore = 0; arrowWait = Infinity; // the counted moments start over (countMoments)
+    cracks = []; roars = []; sparks = [];
+    gemsBefore = 0; arrowWait = waveWait = Infinity; // the counted moments start over (countMoments)
     pose = newPose();
     shakeT = hurtT = bombT = healT = 0;
     slotSig = '';
@@ -1349,7 +1356,7 @@
     clearTimeout(chestTimer);
     stopFly();
     growSeq++;
-    dropLoot();
+    hushLoot();
     clearSacks(true);
     ['lobbyUi', 'langBox', 'endOv', 'levelOv', 'chestOv', 'pauseOv', 'bossBar'].forEach(hide);
     closeGear();
@@ -1409,16 +1416,23 @@
       case 'bomb':
         sfx(e.t);
         break;
-      default: // trail and heal: the arrows and the lamp's pulse already sound
+      default:
+        // trail and heal: the arrows and the lamp's pulse already sound. The Swordsman's own borrow
+        // the sounds of the ways they took over from (第 15 塊): a crack the stars' burst, a cut seed
+        // a hit, the roar the lantern's pulse (his crescents: countMoments)
+        if (e.t === 'crack') sound.event('boom');
+        else if (e.t === 'cut') sound.event('dmg');
+        else if (e.t === 'cry') sfx('pulse');
         break;
     }
   }
 
-  // Two moments the rules keep no event for (game-core.js is left as it is): a volley of arrows
-  // (their wait starts over; with no monster in range it only waits 0.1 s) and XP picked up (gone
-  // from the sand; one merged into another stays). Called after every step of the rules.
+  // Moments the rules keep no event for (game-core.js is left as it is): a volley of arrows or of
+  // the Swordsman's crescents (their wait starts over; with nothing in range it only waits 0.1 s)
+  // and XP picked up (gone from the sand; one merged into another stays). Called after every step
+  // of the rules.
   const gemSeen = new WeakSet();
-  let gemsBefore = 0, arrowWait = Infinity; // set again when a run starts
+  let gemsBefore = 0, arrowWait = Infinity, waveWait = Infinity; // set again when a run starts
   function countMoments(st) {
     let kept = 0;
     for (const g of st.gems) {
@@ -1429,6 +1443,8 @@
     gemsBefore = st.gems.length;
     if (st.ws.arrowCd > arrowWait && st.ws.arrowCd > 0.15) sound.event('arrow');
     arrowWait = st.ws.arrowCd;
+    if (st.ws.waveCd > waveWait && st.ws.waveCd > 0.15) sound.event('slash'); // the sword's swing sends them
+    waveWait = st.ws.waveCd;
   }
 
   /** ⚙️'s switch or M: sound off, or on again with a click to say so; kept for next time. */
@@ -1559,6 +1575,9 @@
         case 'frost': frosts.push({ x: e.x, y: e.y, r: e.r, age: 0 }); break;
         case 'pillar': pillars.push({ x: e.x, y: e.y, r: e.r, age: 0 }); break;
         case 'trail': if (trails.length < 80) trails.push({ x0: e.x0, y0: e.y0, x1: e.x1, y1: e.y1, age: 0 }); break;
+        case 'crack': if (cracks.length < 12) cracks.push({ x: e.x, y: e.y, a: e.a, len: e.len, w: e.w, seed: Math.random() * 1000, age: 0 }); break;
+        case 'cry': roars.push({ r: e.r, age: 0 }); break;
+        case 'cut': if (sparks.length < 40) sparks.push({ x: e.x, y: e.y, age: 0 }); break;
         case 'heal':
           healT = 0.5;
           if (heals.length < 12) heals.push({ dx: (Math.random() - 0.5) * 34, age: 0 });
@@ -1682,6 +1701,9 @@
     age(puffs, LIFE.puff);
     age(frosts, LIFE.frost);
     age(pillars, LIFE.pillar);
+    age(cracks, LIFE.crack);
+    age(roars, LIFE.roar);
+    age(sparks, LIFE.spark);
     age(trails, 0.25);
     age(heals, 0.7);
     healT = Math.max(0, healT - dt);
@@ -1722,6 +1744,7 @@
     const v = { x0: camX - 140, y0: camY - 140, x1: camX + VW + 140, y1: camY + VH + 140 };
     drawStarMarks();
     drawPulses();
+    drawCracks(); // on the ground, under the monsters it stopped
     drawFrosts();
     drawDangerMarks(v, tm);
     drawGems(v, tm);
@@ -1731,8 +1754,12 @@
     drawShots(v);
     drawTrails();
     drawArrows();
+    drawWaves();
     drawPlayer(nowSec, tm); // after the monsters, so you are never lost under them
+    drawGuard(tm);
+    drawRoars();
     drawSlashes();
+    drawSparks();
     drawFallingStars();
     drawPillars(camY);
     drawBooms();
@@ -1909,6 +1936,12 @@
     for (const pu of state.pulses) fx(ctx, p.x, p.y, Math.max(1, pu.r), Math.min(1, pu.age / life));
   }
 
+  /** The Swordsman's Ground Slam: each crack running from where he stood as far and as wide as it stops them. */
+  function drawCracks() {
+    if (!Job) return;
+    for (const c of cracks) Job.fx.slam(ctx, c.x, c.y, c.a, c.len, c.w, c.age / LIFE.crack, c.seed);
+  }
+
   /**
    * Monsters back to front (whoever is lower stands in front), each facing you. A boss under the
    * sand is not drawn (drawDangerMarks shows where it goes); a vine snake taking aim shows the line
@@ -1946,7 +1979,10 @@
       } else {
         drawArt(e.type, e.x, e.y, 40, e.flash > 0, o);
       }
-      if (e.frz > 0) drawIce(e);
+      if (e.frz > 0) {
+        if (e.daze > state.time) drawDaze(e, t); // stopped by a crack: it reels
+        else drawIce(e);
+      }
     }
     list.length = 0;
   }
@@ -2039,6 +2075,13 @@
     for (const ar of state.arrows) {
       fx(ctx, ar.x, ar.y, Math.atan2(ar.vy, ar.vx), Math.min(90, Math.hypot(ar.x - ar.sx, ar.y - ar.sy)));
     }
+  }
+
+  /** The Swordsman's Sword Wave: crescents as wide as they cut, flying where they were sent. */
+  function drawWaves() {
+    if (!Job) return;
+    const W = Core.WEAPONS.wave, life = W.range / W.speed;
+    for (const v of state.waves) Job.fx.wave(ctx, v.x, v.y, v.a, (life - v.life) * W.speed, v.half);
   }
 
   /** The dashed line an arrow leaves behind, fading fast (the jobs' other shots draw their own). */
@@ -2154,6 +2197,27 @@
     for (const sl of slashes) fx(ctx, p.x, p.y - 4, sl.a, sl.r * 0.9, sl.age / LIFE.slash, sl.arc);
   }
 
+  /** War Cry's roar closing in from as far as it reached: the monsters in it come with it. */
+  function drawRoars() {
+    if (!Job) return;
+    const p = state.player;
+    for (const r of roars) Job.fx.cry(ctx, p.x, p.y, r.r, r.age / LIFE.roar);
+  }
+
+  /** War Cry's shield around you while it holds; in its last half second it blinks (fades, with reduced motion). */
+  function drawGuard(tm) {
+    const g = state.ws.guardT;
+    if (!Job || !(g > 0)) return;
+    const end = g < 0.5, a = !end ? 1 : reduceMotion ? 0.3 + g * 1.4 : Math.floor(tm * 10) % 2 ? 1 : 0.3;
+    Job.fx.guard(ctx, state.player.x, state.player.y - 4, a, reduceMotion ? 0 : tm);
+  }
+
+  /** A seed or a drop of ink cut in the air by a crescent: a quick cross and a spark. */
+  function drawSparks() {
+    if (!Job) return;
+    for (const s of sparks) Job.fx.cut(ctx, s.x, s.y, s.age / LIFE.spark);
+  }
+
   /** Healing in the light: plus marks rising from you. */
   function drawHeals() {
     if (!World) return;
@@ -2201,6 +2265,11 @@
     ctx.closePath(); ctx.fill(); ctx.stroke();
     flake(e.x, cy - r - 7, 5);
     ctx.restore();
+  }
+
+  /** A monster a crack stopped: three sparks going round over its head (still, with reduced motion). */
+  function drawDaze(e, t) {
+    if (Job) Job.fx.daze(ctx, e.x, e.y - Math.max(24, e.r * 1.3) - 8, Math.min(1, e.frz * 4), t);
   }
 
   /** The Priest's Light Pillar: a column of light falling from the top of the view onto the one it hits. */
@@ -2613,7 +2682,8 @@
     const job = st.hero.id;
     box.replaceChildren();
     box.classList.toggle('hidden', by.length === 0);
-    if (by.length) box.style.setProperty('--n', fmtNum(st.dealt[by[0]]).length + 0.5 + 'ch'); // the numbers line up
+    const n = by.length ? fmtNum(st.dealt[by[0]]).length + 0.5 : 0;
+    if (n) box.style.setProperty('--n', n + 'ch'); // the numbers line up
     for (const s of by) {
       const own = Core.ACTIVE_SKILLS.includes(s);
       const mark = el('span', 'dmg-pic');
@@ -2629,12 +2699,49 @@
         bar, el('span', 'dmg-n', fmtNum(st.dealt[s])));
       box.append(li);
     }
+    return n; // its number column, in ch
   }
 
   /**
-   * The end: how the night ended in big words over its picture, how long it lasted and how many
-   * fell (two big numbers), what each attack did (renderDealt), what the character got (gainLine),
-   * and two ways on: again, or back to town.
+   * What hurt you, at the end: each kind of monster whose touch, shot or bomb took your health this
+   * run (st.taken), most first, in the damage table's pattern: its picture and name, a bar against
+   * the most, and the health it took as ♥ -n (the heart of your health bar), so it never reads as
+   * what you dealt. The run that ended by health lost shows what took the last of it at the top or near it.
+   */
+  function renderTaken(st, box) {
+    const by = Object.keys(st.taken || {}).filter((k) => st.taken[k] > 0).sort((a, b) => st.taken[b] - st.taken[a]);
+    box.replaceChildren();
+    box.classList.toggle('hidden', by.length === 0);
+    const n = by.length ? ('♥ -' + fmtNum(st.taken[by[0]])).length + 1 : 0;
+    if (n) box.style.setProperty('--n', n + 'ch'); // the numbers line up
+    for (const k of by) {
+      const mark = el('span', 'dmg-pic');
+      mark.setAttribute('aria-hidden', 'true'); // its name stands beside it
+      mark.append(pic(k, 'foeRow'));
+      const bar = el('span', 'dmg-bar');
+      bar.setAttribute('aria-hidden', 'true');
+      bar.append(el('i'));
+      bar.firstChild.style.width = (st.taken[k] / st.taken[by[0]] * 100).toFixed(1) + '%';
+      const li = el('li', 'dmg-row');
+      li.dataset.src = k;
+      li.append(mark, el('span', 'dmg-name', t('enemy.' + k)), bar, el('span', 'dmg-n', '♥ -' + fmtNum(st.taken[k])));
+      box.append(li);
+    }
+    return n; // its number column, in ch
+  }
+
+  /** ★ 新紀錄 under a number that beat the record (戰績: the longest run, the most defeated in one run). */
+  function markRecords() {
+    for (const [id, k] of [['endTime', 'time'], ['endKills', 'kills']]) {
+      if (records && records[k]) $(id).append(el('span', 'end-rec', t('end.record')));
+    }
+  }
+
+  /**
+   * The end, one page (4c): how the night ended in big words over its picture, how long it lasted and
+   * how many fell (two big numbers, ★ 新紀錄 under one that beat the record), what each attack did
+   * (renderDealt) and what hurt you (renderTaken), what the character got (gainLine) and what the run
+   * dropped (showLoot: its cards, or 這局沒掉裝備), and two ways on: again, or back to town.
    */
   function showEnd() {
     const st = state, f = st.fair;
@@ -2650,7 +2757,8 @@
     $('endTitle').textContent = t('end.' + outcome);
     $('endTime').textContent = t('end.time', { time: fmtTime(st.endTime) });
     $('endKills').textContent = t('hud.kills', { n: fmtNum(st.kills) });
-    renderDealt(st, $('endDmg'));
+    const n = Math.max(renderDealt(st, $('endDmg')), renderTaken(st, $('endHurt')));
+    if (n) $('endLists').style.setProperty('--n', n + 'ch'); // one number column for both tables
     proof = {
       commitment: f.commitment,
       serverSeed: Fair.toHex(f.serverSeed),
@@ -2661,8 +2769,10 @@
     };
     if (SKILLS_ON) proof.skills = Object.assign({}, st.skills);
     spGain = awardRun(st, outcome); // the sacks are in the run's log already: drawn as they fell, on their own line
+    markRecords();
     stopFly();
     gainLine();
+    showLoot(st);
     $('proofMsg').textContent = '';
     tamper = null;
     $('verifyDetails').open = false; // each run's check starts folded
@@ -2678,7 +2788,6 @@
       renderDrawList();
     }
     show('endOv');
-    if (loot && loot.items.length) lootTimer = setTimeout(openLoot, lootWait());
     if (ODDS_ON) runVerify(); // checked at once; the button runs the same check again
     if (spGain && spGain.sp > 0 && !Skills.LEVELS && !reduceMotion) flyTimer = setTimeout(flySp, 350);
   }
@@ -3260,13 +3369,17 @@
    * Give the run's experience (and the points of the old rule) to its character, turn the sacks
    * its elites and boss left into pieces (items.js: each drawn as it fell, with the run's seal; kept
    * when it ended early too), keep its count of Sea Serpents that left no sack (even when none fell)
-   * and record the run, once per run. loot: what the sacks held, for the window.
+   * and record the run, once per run. loot: what the sacks held, for the end page; records: which of
+   * the record's two bests (戰績) the run beat (a first run beats nothing).
    */
   function awardRun(st, outcome) {
     loadSave();
     loot = null;
+    records = null;
     if (saveLocked || !runChar) return null;
     const got = Save.award(save, runChar.id, { kills: st.kills, endReason: st.endReason, endTime: st.endTime });
+    const was = save.stats;
+    if (was.runs > 0) records = { time: Math.floor(st.endTime) > was.bestTime, kills: st.kills > was.mostKills };
     Save.recordRun(save, {
       day: localDay(), char: runChar.id, hero: st.hero.id, stage: st.stage, skills: st.skills, attrs: st.attrs, luck: st.fair.playerSeed, seal: st.fair.commitment,
       end: outcome, time: Math.floor(st.endTime), kills: st.kills, lv: st.player.level, exp: got ? got.exp : 0, sp: got ? got.sp : 0,
@@ -3278,13 +3391,13 @@
         run: save.stats.runs, at: localDay(), pity: c.pity, streak: st.loot.streak,
       });
       Items.receive(save, c.id, opened);
-      if (opened.items.length) loot = { items: opened.items, shown: false };
+      if (opened.items.length) loot = { items: opened.items };
     }
     writeSave();
     return got;
   }
 
-  // ------------------------------------------------------------ the loot window: a run's pieces
+  // ------------------------------------------------------------ the loot on the end page: a run's pieces
 
   // What a piece adds, by its picture (the skill slots' own): attack, health, moving.
   const STAT_PIC = { hand: 'slot.power', body: 'slot.hp', head: 'slot.move' };
@@ -3299,55 +3412,44 @@
     return box;
   }
 
-  /** When the window opens: after the experience bar has filled (the eye goes there first). */
+  /** When the cards turn over: after the experience bar has filled (the eye goes there first). */
   function lootWait() {
     if (reduceMotion || !spGain || !Skills.LEVELS) return 600;
     return GROW_WAIT + Math.min(2400, 1000 + 400 * Math.max(0, spGain.lv1 - spGain.lv0)) + 350;
   }
 
   /**
-   * The run's pieces, one card each: face down (the sack as it fell: its frame, stars and word), then
-   * turning over one by one (0.3 s each; at once with reduced motion). A card: its rarity as the
-   * frame's shape, its stars and its word, the piece by itself, its name, what it adds (▲ more than
-   * what it has on now, ▼ less), and 穿上. 收下, Esc or Enter closes it; every piece stays in the bag
-   * either way. A press on 再出發 or 回城 before it opened opens it first, so no run's pieces go by unseen.
+   * What the run dropped, on the end page itself (4c: one page, no window over it): a card per piece,
+   * face down first (the sack as it fell: its frame, stars and word), turning over one by one once the
+   * experience bar has filled (0.3 s each; face up at once with reduced motion). A card: its rarity as
+   * the frame's shape, its stars and its word, the piece by itself, its name, what it adds (▲ more than
+   * what it has on now, ▼ less), and 穿上. Every piece is in the bag either way. A run at a place that
+   * drops gear where no sack fell says 這局沒掉裝備; a place with no gear of its own says nothing.
    */
-  function openLoot() {
-    clearTimeout(lootTimer);
-    if (!loot || !loot.items.length || !visible('endOv')) return;
-    loot.shown = true;
-    renderLoot(!reduceMotion);
-    $('lootOv').firstElementChild.setAttribute('aria-label', t('loot.label')); // read aloud only: the cards say it
-    show('lootOv');
-    sfx('panel');
+  function showLoot(st) {
+    hushLoot();
+    const has = !!(loot && loot.items.length), none = !!st.loot && st.sacks.length === 0;
+    $('lootCards').textContent = '';
+    $('endLoot').setAttribute('aria-label', t('loot.label')); // read aloud only: the cards say it
+    $('endLoot').classList.toggle('hidden', !has && !none);
+    $('lootNone').classList.toggle('hidden', !none);
+    if (!has) return;
+    const wait = reduceMotion ? 0 : lootWait();
+    renderLoot(!reduceMotion, wait);
     // a card sound as each one turns (its front shows from 0.4 s, one every 0.35 s: style.css)
-    if (!reduceMotion) lootSounds = loot.items.map((it, i) => setTimeout(() => sfx('pick'), 400 + 350 * i));
-    $('btnLootOk').focus({ preventScroll: true }); // a phone with many cards scrolls: start at the first ones
-  }
-  function lootFirst() {
-    if (!loot || loot.shown || !loot.items.length) return false;
-    openLoot();
-    return true;
-  }
-  function closeLoot() {
-    hushLoot();
-    hide('lootOv');
-    $('btnAgain').focus();
-  }
-  function dropLoot() {
-    clearTimeout(lootTimer);
-    hushLoot();
-    hide('lootOv');
+    if (!reduceMotion) lootSounds = loot.items.map((it, i) => setTimeout(() => sfx('pick'), wait + 400 + 350 * i));
   }
   function hushLoot() {
     lootSounds.forEach(clearTimeout);
     lootSounds = [];
   }
 
-  function renderLoot(turning) {
+  /** wait: ms before the first card turns (the experience bar first). */
+  function renderLoot(turning, wait) {
     const box = $('lootCards');
     box.textContent = '';
     box.classList.toggle('turning', !!turning);
+    box.style.setProperty('--wait', ((wait || 0) / 1000).toFixed(2) + 's');
     const c = runChar && Save.char(save, runChar.id);
     loot.items.forEach((it, i) => {
       const b = Items.BASES[it.base], st = Items.statOf(it);
@@ -3382,9 +3484,9 @@
   function wearPiece(id) {
     if (!runChar || !changeSave((s) => Items.wear(s, runChar.id, id))) return;
     const focusAt = [...$('lootCards').querySelectorAll('button')].findIndex((b) => b === document.activeElement);
-    renderLoot(false);
+    renderLoot(false, 0);
     const btns = $('lootCards').querySelectorAll('button');
-    (btns[focusAt] || $('btnLootOk')).focus();
+    (btns[focusAt] || $('btnAgain')).focus();
   }
 
   // ------------------------------------------------------------ the bag: you and every piece
@@ -3692,13 +3794,6 @@
       toggleMute(); // anywhere, panels and a paused run too
       return;
     }
-    if (visible('lootOv')) {
-      if (e.code === 'Escape' || (e.key === 'Enter' && tag !== 'BUTTON')) {
-        e.preventDefault();
-        closeLoot();
-      }
-      return;
-    }
     if (panelOpen()) {
       if (e.code === 'Escape' || (!typing && !visible('askOv') &&
           ((e.code === 'KeyK' && visible('skillsOv')) || (e.code === 'KeyI' && !e.repeat && visible('bagOv'))))) {
@@ -3871,9 +3966,8 @@
     Core.surrender(state);
     syncPhase();
   });
-  $('btnAgain').addEventListener('click', () => { if (!lootFirst()) startRun(state ? state.stage : 'beach'); }); // the same place again
-  $('btnLobby').addEventListener('click', () => { if (!lootFirst()) showLobby(); });
-  $('btnLootOk').addEventListener('click', closeLoot);
+  $('btnAgain').addEventListener('click', () => startRun(state ? state.stage : 'beach')); // the same place again
+  $('btnLobby').addEventListener('click', () => showLobby());
   $('btnVerify').addEventListener('click', runVerify);
   // You in the corner open your skills (with the tree's switch off, it only shows you).
   if (SKILLS_ON) $('btnSkills').addEventListener('click', () => openPanel('skillsOv'));

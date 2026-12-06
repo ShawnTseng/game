@@ -6,7 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>無影島</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="style.css?v=24c44dc">
+<link rel="stylesheet" href="style.css?v=9d9abc3">
 </head>
 <body>
 <canvas id="game"></canvas>
@@ -185,69 +185,81 @@
   </div>
 </section>
 
-<!-- End: how the night ended (big words over its own picture: dawn, the fallen lantern, the way
-     back to the gate), the night's two numbers, and what the character got: experience filling
-     its bar, a level. -->
+<!-- End, one page (4c): how the night ended (big words over its own picture: dawn, the fallen
+     lantern, the way back to the gate); on the left what happened: the night's two numbers (★ 新紀錄
+     under one that beat the record), what each attack did and what hurt you; on the right what the
+     character got: experience filling its bar, a level, and what the night dropped (its cards turn
+     over once the bar has filled), or 這局沒掉裝備. Nothing opens over it. -->
 <section id="endOv" class="overlay hidden">
   <div class="panel end-panel">
-    <div id="endHead" class="end-head">
-      <span id="endPic" class="end-pic"></span>
-      <h2 id="endTitle" class="end-title"></h2>
+    <!-- Only this part scrolls when a night brings more than fits (many cards on a small screen);
+         再出發 and 回城 stay in sight under it. -->
+    <div class="end-scroll">
+      <div id="endHead" class="end-head">
+        <span id="endPic" class="end-pic"></span>
+        <h2 id="endTitle" class="end-title"></h2>
+      </div>
+      <div class="end-body">
+        <div class="end-did">
+          <div class="end-nums">
+            <span id="endTime" class="end-num"></span>
+            <span id="endKills" class="end-num"></span>
+          </div>
+          <!-- The two tables share their columns, so their pictures, names, bars and numbers line up. -->
+          <div id="endLists" class="dmg-lists">
+            <!-- What each attack took off the monsters this night, biggest first: its picture and name, a
+                 bar against the biggest, the number. -->
+            <ol id="endDmg" class="dmg-list hidden"></ol>
+            <!-- What hurt you: each kind of monster, most first, the same pattern; its number is ♥ -n. -->
+            <ol id="endHurt" class="dmg-list hurt-list hidden"></ol>
+          </div>
+        </div>
+        <div class="end-got">
+          <div id="lvBox" class="lv-box hidden">
+            <div class="lv-row"><span id="lvNum" class="lv-num"></span><span id="lvUp" class="lv-up hidden" data-i18n="end.lvUp"></span></div>
+            <span id="lvBar" class="lv-bar"><i></i></span>
+            <span id="lvGain" class="lv-gain"></span>
+          </div>
+          <p class="sp-line hidden" id="spLine"></p>
+          <!-- What the night dropped: a card per piece (face down, the sack as it fell; then turned over:
+               its rarity, the piece, its name, what it adds, 穿上), or 這局沒掉裝備 where gear can drop. -->
+          <div id="endLoot" class="end-loot hidden" role="group">
+            <div id="lootCards" class="loot-cards"></div>
+            <p id="lootNone" class="loot-none hidden" data-i18n="loot.none"></p>
+          </div>
+        </div>
+      </div>
+      <!-- A run's own draws stay sealed and checked in code, one ⓘ away; only odds that stay with the
+           character for good are for players (owner, 12/5), so this shows with ODDS_ON in game.js. -->
+      <details id="verifyDetails" class="fold">
+        <summary data-i18n="verify.details"></summary>
+        <div id="verifyResult" class="verify-result"></div>
+        <div class="actions">
+          <button type="button" id="btnVerify" data-i18n="verify.recompute"></button>
+          <label class="toggle"><input type="checkbox" id="tamperToggle"> <span data-i18n="verify.tamper"></span></label>
+        </div>
+        <p class="note" id="tamperNote"></p>
+        <dl class="seeds">
+          <dt data-i18n="verify.commit"></dt><dd><code id="vC" class="hash"></code></dd>
+          <dt data-i18n="verify.seed"></dt><dd><code id="vS" class="hash"></code></dd>
+          <dt data-i18n="verify.player"></dt><dd><code id="vP" class="hash"></code></dd>
+        </dl>
+        <ol id="drawList" class="draw-list"></ol>
+        <div class="actions">
+          <button type="button" id="btnProof" data-i18n="verify.copyProof"></button>
+          <span id="proofMsg" class="msg"></span>
+        </div>
+        <p class="note" data-i18n="info.verify"></p>
+        <p class="note" data-i18n="info.demo"></p>
+      </details>
     </div>
-    <div class="end-nums">
-      <span id="endTime" class="end-num"></span>
-      <span id="endKills" class="end-num"></span>
-    </div>
-    <!-- What each attack took off the monsters this night, biggest first: its picture (its name is
-         read aloud), a bar against the biggest, the number. No words: it shows which ones carried it. -->
-    <ol id="endDmg" class="dmg-list hidden"></ol>
-    <div id="lvBox" class="lv-box hidden">
-      <div class="lv-row"><span id="lvNum" class="lv-num"></span><span id="lvUp" class="lv-up hidden" data-i18n="end.lvUp"></span></div>
-      <span id="lvBar" class="lv-bar"><i></i></span>
-      <span id="lvGain" class="lv-gain"></span>
-    </div>
-    <p class="sp-line hidden" id="spLine"></p>
     <div class="actions end-go">
       <button type="button" id="btnAgain" class="primary big" data-i18n="end.again"></button>
       <button type="button" id="btnLobby" data-i18n="end.lobby"></button>
     </div>
-    <!-- A run's own draws stay sealed and checked in code, one ⓘ away; only odds that stay with the
-         character for good are for players (owner, 12/5), so this shows with ODDS_ON in game.js. -->
-    <details id="verifyDetails" class="fold">
-      <summary data-i18n="verify.details"></summary>
-      <div id="verifyResult" class="verify-result"></div>
-      <div class="actions">
-        <button type="button" id="btnVerify" data-i18n="verify.recompute"></button>
-        <label class="toggle"><input type="checkbox" id="tamperToggle"> <span data-i18n="verify.tamper"></span></label>
-      </div>
-      <p class="note" id="tamperNote"></p>
-      <dl class="seeds">
-        <dt data-i18n="verify.commit"></dt><dd><code id="vC" class="hash"></code></dd>
-        <dt data-i18n="verify.seed"></dt><dd><code id="vS" class="hash"></code></dd>
-        <dt data-i18n="verify.player"></dt><dd><code id="vP" class="hash"></code></dd>
-      </dl>
-      <ol id="drawList" class="draw-list"></ol>
-      <div class="actions">
-        <button type="button" id="btnProof" data-i18n="verify.copyProof"></button>
-        <span id="proofMsg" class="msg"></span>
-      </div>
-      <p class="note" data-i18n="info.verify"></p>
-      <p class="note" data-i18n="info.demo"></p>
-    </details>
   </div>
 </section>
 
-<!-- The loot window (items.md), over the end screen: the run's pieces from elites and the boss,
-     one card each (its rarity's stars and word, the piece by itself, its name, what it adds),
-     turning over one by one; 穿上 puts one on, 收下 closes it. -->
-<section id="lootOv" class="overlay hidden">
-  <div class="panel loot-panel" role="dialog" aria-modal="true">
-    <div id="lootCards" class="loot-cards"></div>
-    <div class="actions">
-      <button type="button" id="btnLootOk" class="primary big" data-i18n="loot.ok"></button>
-    </div>
-  </div>
-</section>
 
 <!-- The bag (items.md), opened from the bag beside you in the corner or I in the plaza. You in what
      you have on: the three numbers a run starts with over you, your three slots beside you (head,
@@ -357,19 +369,19 @@
   </div>
 </section>
 
-<script src="fair.js?v=24c44dc"></script>
-<script src="i18n.js?v=24c44dc"></script>
-<script src="skills.js?v=24c44dc"></script>
-<script src="game-core.js?v=24c44dc"></script>
-<script src="items.js?v=24c44dc"></script>
-<script src="lobby.js?v=24c44dc"></script>
-<script src="save.js?v=24c44dc"></script>
-<script src="world-art.js?v=24c44dc"></script>
-<script src="stage-art.js?v=24c44dc"></script>
-<script src="job-art.js?v=24c44dc"></script>
-<script src="map.js?v=24c44dc"></script>
-<script src="sound/sounds.js?v=24c44dc"></script>
-<script src="sound/engine.js?v=24c44dc"></script>
-<script src="game.js?v=24c44dc"></script>
+<script src="fair.js?v=9d9abc3"></script>
+<script src="i18n.js?v=9d9abc3"></script>
+<script src="skills.js?v=9d9abc3"></script>
+<script src="game-core.js?v=9d9abc3"></script>
+<script src="items.js?v=9d9abc3"></script>
+<script src="lobby.js?v=9d9abc3"></script>
+<script src="save.js?v=9d9abc3"></script>
+<script src="world-art.js?v=9d9abc3"></script>
+<script src="stage-art.js?v=9d9abc3"></script>
+<script src="job-art.js?v=9d9abc3"></script>
+<script src="map.js?v=9d9abc3"></script>
+<script src="sound/sounds.js?v=9d9abc3"></script>
+<script src="sound/engine.js?v=9d9abc3"></script>
+<script src="game.js?v=9d9abc3"></script>
 </body>
 </html>

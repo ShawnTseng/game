@@ -52,26 +52,26 @@
   const HEAL_FALLBACK = 0.3;
   const MAX_EVENTS = 900;
 
-  // The four first jobs (jobs.md). Each starts its run with its own attack (weapon). The other
-  // three ways to hit (WEAPONS below: a cut in front, a shot that flies, a strike where they crowd,
-  // a ring from you) come in its run as attacks of its own (jobs.md 第 11b 塊, 12/6: a job never
-  // draws another job's attack): `attacks` names each one for the job, by the weapon whose numbers
-  // it uses. Only the name and the look are the job's; the numbers, the draws and the save keep
-  // the weapon's id.
+  // The four first jobs (jobs.md). Each starts its run with its own attack (weapon) and draws only
+  // its own others (jobs.md 第 11b 塊, 12/6): `attacks` names each one, by the weapon whose numbers
+  // and moves it uses. The Swordsman's are his own weapons, each with a way of its own (第 15 塊);
+  // the other three still borrow the four first ways to hit (a cut in front, a shot that flies, a
+  // strike where they crowd, a ring from you) under names and looks of their own, until their turn.
   const HEROES = Object.freeze([
-    Object.freeze({ id: 'pioneer', weapon: 'slash', attacks: Object.freeze({ slash: 'slash', arrow: 'wave', star: 'slam', lamp: 'cry' }) }),
+    Object.freeze({ id: 'pioneer', weapon: 'slash', attacks: Object.freeze({ slash: 'slash', wave: 'wave', slam: 'slam', cry: 'cry' }) }),
     Object.freeze({ id: 'lookout', weapon: 'arrow', attacks: Object.freeze({ slash: 'dagger', arrow: 'arrow', star: 'rain', lamp: 'gale' }) }),
     Object.freeze({ id: 'stargazer', weapon: 'star', attacks: Object.freeze({ slash: 'flame', arrow: 'bolt', star: 'star', lamp: 'ward' }) }),
     Object.freeze({ id: 'lamplighter', weapon: 'lamp', attacks: Object.freeze({ slash: 'hammer', arrow: 'ray', star: 'judge', lamp: 'lamp' }) }),
   ]);
 
-  /** The job's own attack that uses a weapon's numbers (its name and look): attackOf('pioneer', 'arrow') is 'wave'. */
+  /** The job's own attack that uses a weapon's numbers (its name and look): attackOf('lookout', 'slash') is 'dagger'. */
   function attackOf(heroId, weapon) {
     const h = HEROES.find(function (x) { return x.id === heroId; });
     return h && h.attacks[weapon] ? h.attacks[weapon] : weapon;
   }
 
-  const WEAPON_IDS = Object.freeze(['slash', 'arrow', 'star', 'lamp']);
+  // The Swordsman's own three come after the first four, so the other jobs' pools and records stay as they were.
+  const WEAPON_IDS = Object.freeze(['slash', 'arrow', 'star', 'lamp', 'wave', 'slam', 'cry']);
   const PASSIVE_IDS = Object.freeze(['stew', 'tailwind', 'courage', 'lodestone']);
 
   // Each attack: the stats shown on cards, and one row per level (Lv1 to Lv5).
@@ -137,10 +137,62 @@
         { dmg: 35, radius: 200, cd: 1.4, push: 400, heal: 0.8 },
       ],
     },
+    // The Swordsman's own (jobs.md 第 15 塊), tuned 12/6 with the test autopilot so that he wins
+    // about as often as with the borrowed ways before them (the beach and the Fruit Grove).
+    // Sword Wave: a crescent from the sword flies out and cuts what it passes, monsters and the
+    // seeds and ink flying at you (his answer to what shoots from afar). It aims at the nearest
+    // shot coming within `watch`, else the nearest monster. Levels: harder, two, wider and
+    // quicker, three.
+    wave: {
+      stats: ['count', 'dmg', 'width', 'cd'],
+      speed: 600,
+      range: 320,      // how far a crescent flies
+      watch: 300,      // a shot coming at you this close is aimed at first
+      spread: 0.45,    // radians between crescents: a fan
+      push: 40,
+      levels: [
+        { count: 1, dmg: 23, width: 70, cd: 1.1 },
+        { count: 1, dmg: 29, width: 70, cd: 1.1 },
+        { count: 2, dmg: 29, width: 70, cd: 1.1 },
+        { count: 2, dmg: 29, width: 100, cd: 0.9 },
+        { count: 3, dmg: 36, width: 100, cd: 0.9 },
+      ],
+    },
+    // Ground Slam: the sword driven into the ground; a crack runs from your feet toward the nearest
+    // monster, and whatever it crosses is hurt and stops a moment (an elite half as long, a boss
+    // not at all; a stopped flower does not spit). Levels: harder, two cracks, longer with a
+    // longer stop, three.
+    slam: {
+      stats: ['count', 'dmg', 'len', 'stop'],
+      w: 56,           // how wide a crack is
+      spread: 0.42,    // radians between cracks
+      levels: [
+        { count: 1, dmg: 52, len: 260, stop: 0.5, cd: 1.8 },
+        { count: 1, dmg: 65, len: 260, stop: 0.5, cd: 1.8 },
+        { count: 2, dmg: 65, len: 260, stop: 0.5, cd: 1.8 },
+        { count: 2, dmg: 65, len: 340, stop: 0.7, cd: 1.8 },
+        { count: 3, dmg: 83, len: 340, stop: 0.7, cd: 1.8 },
+      ],
+    },
+    // War Cry: a roar pulls the monsters in reach up to the sword's reach (a boss and a rooted
+    // flower stay put), hurts each, and the shield takes `guard`% off every hit for `dur` seconds.
+    // Levels: wider, a stronger guard, wider and longer, all of it.
+    cry: {
+      stats: ['radius', 'dmg', 'guard', 'dur'],
+      pull: 420,       // the tug toward you (about 60 closer)
+      hold: 70,        // never closer than this (plus its size): in the sword's reach, not on you
+      levels: [
+        { radius: 170, dmg: 18, guard: 30, dur: 3, cd: 5 },
+        { radius: 200, dmg: 24, guard: 30, dur: 3, cd: 5 },
+        { radius: 200, dmg: 24, guard: 40, dur: 3.5, cd: 5 },
+        { radius: 230, dmg: 32, guard: 40, dur: 4, cd: 5 },
+        { radius: 260, dmg: 40, guard: 50, dur: 4.5, cd: 5 },
+      ],
+    },
   };
 
   // The stat each attack's "range" skill changes (jobs.md: 攻擊範圍).
-  const AREA_STAT = Object.freeze({ slash: 'reach', arrow: 'range', star: 'blast', lamp: 'radius' });
+  const AREA_STAT = Object.freeze({ slash: 'reach', arrow: 'range', star: 'blast', lamp: 'radius', wave: 'width', slam: 'len', cry: 'radius' });
 
   // Per level.
   const PASSIVES = {
@@ -476,11 +528,12 @@
       gems: [],
       chests: [],
       arrows: [],
+      waves: [],    // the Swordsman's crescents in flight: { x, y, a, vx, vy, life, half, dmg, hits }
       stars: [],
       pulses: [],
       shots: [],    // { kind: 'ink' | 'seed', x, y, vx, vy, r, dmg, life }
       bombs: [],    // marked spots that burst: { kind: 'fruit' | 'dive', x, y, r, dmg, t (left), max, fx, fy }
-      ws: { slashCd: 0.5, cuts: [], arrowCd: 0.4, starCd: 0.6, lampCd: 0.3 },
+      ws: { slashCd: 0.5, cuts: [], arrowCd: 0.4, starCd: 0.6, lampCd: 0.3, waveCd: 0.4, slamCd: 0.6, slamSeq: 0, cryCd: 0.5, guardT: 0, guard: 0 },
       grid: { head: new Int32Array(GRID * GRID), next: new Int32Array(1024), ox: 0, oy: 0 },
       qa: [], qb: [], qc: [],
       mixW: new Float64Array(place.mix.length),
@@ -514,8 +567,9 @@
         nextSack: 0, // the sacks' own line of draws (Fair.drawSack)
         log: [],
       },
-      stats: { spawned: 0, levelUps: 0, chests: 0, elites: 0, hits: 0, damageTaken: 0, maxAlive: 0, healed: 0, regrown: 0 },
+      stats: { spawned: 0, levelUps: 0, chests: 0, elites: 0, hits: 0, damageTaken: 0, maxAlive: 0, healed: 0, regrown: 0, cut: 0 },
       dealt: {}, // health each attack took off monsters this run, by what hit (DEALT_BY): the end's table
+      taken: {}, // health each kind of monster took off you this run, by its kind (its own hits, shots and bombs): the end's table
       events: [],
       endReason: null, // boss | hp | surrender
       endTime: null,
@@ -783,7 +837,7 @@
     const S = MOVE.root.seed;
     st.shots.push({
       kind: 'seed', x: e.x + ux * e.r, y: e.y + uy * e.r, vx: ux * S.speed, vy: uy * S.speed,
-      r: S.r, dmg: S.dmg, life: S.life,
+      r: S.r, dmg: S.dmg, life: S.life, src: e.type,
     });
   }
 
@@ -936,13 +990,16 @@
 
   // ---------------------------------------------------------------- damage
 
-  function hurtPlayer(st, amount) {
+  /** src: the kind of monster whose touch, shot or bomb it was, so the end can show what hurt you most. */
+  function hurtPlayer(st, amount, src) {
     const p = st.player;
     if (p.inv > 0 || st.phase !== 'play') return;
+    if (st.ws.guardT > 0) amount = Math.max(1, Math.round(amount * (1 - st.ws.guard))); // War Cry's shield
     p.inv = INVULN;
     st.stats.hits++;
     pushEvent(st, { t: 'hurt', v: amount });
     if (st.god) return;
+    if (src) st.taken[src] = (st.taken[src] || 0) + Math.min(amount, p.hp); // only the health it really took
     p.hp = Math.max(0, p.hp - amount);
     st.stats.damageTaken += amount;
     if (p.hp <= 0) {
@@ -1080,9 +1137,12 @@
     const p = st.player;
     if (p.inv > 0) return;
     const n = queryCircle(st, p.x, p.y, p.r * 0.8, st.qa);
-    let worst = 0;
-    for (let k = 0; k < n; k++) if (st.qa[k].dmg > worst && !(st.qa[k].frz > 0)) worst = st.qa[k].dmg; // a frozen one hurts no one
-    if (worst > 0) hurtPlayer(st, worst);
+    let worst = 0, by = null;
+    for (let k = 0; k < n; k++) {
+      const e = st.qa[k];
+      if (e.dmg > worst && !(e.frz > 0)) { worst = e.dmg; by = e.type; } // a frozen one hurts no one
+    }
+    if (worst > 0) hurtPlayer(st, worst, by);
   }
 
   // ---------------------------------------------------------------- attacks
@@ -1091,7 +1151,7 @@
     return 1 + (PASSIVES.courage.pct / 100) * st.player.passives.courage;
   }
 
-  /** How far an owned attack reaches now, skills included (slash reach, arrow range, star burst, light ring). */
+  /** How far an owned attack reaches now, skills included (slash reach, arrow range, star burst, light ring; the Swordsman's crescent width, crack length, roar). */
   function reachOf(st, id) {
     const lv = st.player.weapons[id];
     if (!lv) return null;
@@ -1296,6 +1356,122 @@
     }
   }
 
+  // Swordsman's own ------------------------------------------------------------
+
+  /** Sword Wave: every cd seconds crescents fly at the nearest shot coming at you, else the nearest monster. */
+  function waveStep(st, mul) {
+    const p = st.player, ws = st.ws, W = WEAPONS.wave, m = st.mods.wave;
+    const L = W.levels[p.weapons.wave - 1];
+    ws.waveCd -= DT;
+    if (ws.waveCd > 0) return;
+    let tx = 0, ty = 0, best = W.watch * W.watch, found = false;
+    for (let i = 0; i < st.shots.length; i++) {
+      const sh = st.shots[i], dx = sh.x - p.x, dy = sh.y - p.y, d2 = dx * dx + dy * dy;
+      if (d2 < best && dx * sh.vx + dy * sh.vy < 0) { best = d2; tx = sh.x; ty = sh.y; found = true; } // coming at you
+    }
+    if (!found) {
+      const e = nearestEnemy(st, p.x, p.y, W.range, null);
+      if (!e) { ws.waveCd = 0.1; return; }
+      tx = e.x; ty = e.y;
+    }
+    ws.waveCd = L.cd * m.cd;
+    const a0 = Math.atan2(ty - p.y, tx - p.x), half = (L.width * m.width) / 2, dmg = L.dmg * mul * m.dmg;
+    for (let k = 0; k < L.count; k++) {
+      const a = a0 + (k % 2 ? 1 : -1) * W.spread * Math.ceil(k / 2);
+      st.waves.push({ x: p.x, y: p.y, a: a, vx: Math.cos(a) * W.speed, vy: Math.sin(a) * W.speed, life: W.range / W.speed, half: half, dmg: dmg, hits: [] });
+    }
+  }
+
+  /** Crescents in flight: each hurts a monster it passes once, and cuts every shot it meets. */
+  function wavesStep(st) {
+    const vs = st.waves, W = WEAPONS.wave;
+    for (let i = vs.length - 1; i >= 0; i--) {
+      const v = vs[i];
+      v.x += v.vx * DT;
+      v.y += v.vy * DT;
+      v.life -= DT;
+      const cx = Math.cos(v.a), cy = Math.sin(v.a);
+      const n = queryCircle(st, v.x, v.y, v.half + 12, st.qa);
+      for (let k = 0; k < n; k++) {
+        const e = st.qa[k];
+        if (v.hits.indexOf(e.id) !== -1) continue;
+        const dx = e.x - v.x, dy = e.y - v.y, along = dx * cx + dy * cy, side = dy * cx - dx * cy;
+        if (Math.abs(along) > e.r + 10 || Math.abs(side) > v.half + e.r * 0.5) continue;
+        v.hits.push(e.id);
+        damageEnemy(st, e, v.dmg, e.x - v.vx, e.y - v.vy, W.push, 'wave'); // pushed along the flight
+      }
+      const ss = st.shots;
+      for (let j = ss.length - 1; j >= 0; j--) {
+        const sh = ss[j], dx = sh.x - v.x, dy = sh.y - v.y, along = dx * cx + dy * cy, side = dy * cx - dx * cy;
+        if (Math.abs(along) > sh.r + 12 || Math.abs(side) > v.half + sh.r) continue;
+        pushEvent(st, { t: 'cut', x: sh.x, y: sh.y });
+        st.stats.cut++;
+        ss[j] = ss[ss.length - 1];
+        ss.pop();
+      }
+      if (v.life <= 0) {
+        vs[i] = vs[vs.length - 1];
+        vs.pop();
+      }
+    }
+  }
+
+  /** Ground Slam: cracks from your feet toward the nearest monster; what they cross is hurt and stops a moment. */
+  function slamStep(st, mul) {
+    const p = st.player, ws = st.ws, W = WEAPONS.slam, m = st.mods.slam;
+    const L = W.levels[p.weapons.slam - 1];
+    ws.slamCd -= DT;
+    if (ws.slamCd > 0) return;
+    const len = L.len * m.len;
+    const tgt = nearestEnemy(st, p.x, p.y, len, null);
+    if (!tgt) { ws.slamCd = 0.1; return; }
+    ws.slamCd = L.cd * m.cd;
+    const a0 = Math.atan2(tgt.y - p.y, tgt.x - p.x), dmg = L.dmg * mul * m.dmg, hw = W.w / 2, seq = ++ws.slamSeq;
+    for (let k = 0; k < L.count; k++) {
+      const a = a0 + (k % 2 ? 1 : -1) * W.spread * Math.ceil(k / 2), cx = Math.cos(a), cy = Math.sin(a);
+      const n = queryCircle(st, p.x + (cx * len) / 2, p.y + (cy * len) / 2, len / 2 + hw, st.qa);
+      for (let q = 0; q < n; q++) {
+        const e = st.qa[q];
+        if (e.slamMark === seq) continue; // two cracks over one monster: one hit
+        const dx = e.x - p.x, dy = e.y - p.y, along = dx * cx + dy * cy, side = dy * cx - dx * cy;
+        if (along < -e.r || along > len + e.r || Math.abs(side) > hw + e.r) continue;
+        e.slamMark = seq;
+        damageEnemy(st, e, dmg, p.x, p.y, 0, 'slam');
+        if (e.dead || e.boss) continue;
+        const d = e.elite ? L.stop / 2 : L.stop;
+        e.frz = Math.max(e.frz || 0, d);
+        e.daze = Math.max(e.daze || 0, st.time + d); // until when it reels (the look; e.frz stops it)
+      }
+      pushEvent(st, { t: 'crack', x: p.x, y: p.y, a: a, len: len, w: W.w });
+    }
+  }
+
+  /** War Cry: with a monster in reach, every cd seconds a roar pulls them in, and the shield guards for a while. */
+  function cryStep(st, mul) {
+    const p = st.player, ws = st.ws, W = WEAPONS.cry, m = st.mods.cry;
+    const L = W.levels[p.weapons.cry - 1];
+    if (ws.guardT > 0) ws.guardT = Math.max(0, ws.guardT - DT);
+    ws.cryCd -= DT;
+    if (ws.cryCd > 0) return;
+    const r = L.radius * m.radius;
+    const n = queryCircle(st, p.x, p.y, r, st.qa);
+    if (!n) { ws.cryCd = 0.1; return; }
+    ws.cryCd = L.cd * m.cd;
+    const dmg = L.dmg * mul * m.dmg;
+    for (let k = 0; k < n; k++) {
+      const e = st.qa[k];
+      damageEnemy(st, e, dmg, p.x, p.y, 0, 'cry');
+      if (e.dead || e.boss || !(e.push > 0) || (e.mv === MV.root && e.mode === 1)) continue; // a boss and a rooted flower stay put
+      const dx = p.x - e.x, dy = p.y - e.y, d = Math.sqrt(dx * dx + dy * dy) || 1;
+      const k2 = W.pull * e.push * Math.min(1, Math.max(0, d - W.hold - e.r) / 60); // up to the sword, not onto you
+      e.vx += (dx / d) * k2;
+      e.vy += (dy / d) * k2;
+    }
+    ws.guardT = L.dur;
+    ws.guard = L.guard / 100;
+    pushEvent(st, { t: 'cry', r: r });
+  }
+
   // Each job's own skill ------------------------------------------------------
 
   /** The job's own attack as it is now: its level, its skills (Whetstone and the like), Courage. */
@@ -1360,9 +1536,13 @@
     if (w.arrow) arrowStep(st, mul);
     if (w.star) starStep(st, mul);
     if (w.lamp) lampStep(st, mul);
+    if (w.wave) waveStep(st, mul);
+    if (w.slam) slamStep(st, mul);
+    if (w.cry) cryStep(st, mul);
     if (st.act) ownStep(st, mul);
     cutsStep(st);
     arrowsStep(st);
+    wavesStep(st);
     starsStep(st);
     pulsesStep(st);
   }
@@ -1378,7 +1558,7 @@
       st.shots.push({
         kind: 'ink', x: b.x + Math.cos(a) * b.r * 0.8, y: b.y + Math.sin(a) * b.r * 0.8,
         vx: Math.cos(a) * I.speed, vy: Math.sin(a) * I.speed,
-        r: SHOT_R, dmg: I.dmg, life: I.life,
+        r: SHOT_R, dmg: I.dmg, life: I.life, src: b.type,
       });
     }
     pushEvent(st, { t: 'bossShot' });
@@ -1395,7 +1575,7 @@
         x += Math.cos(a) * r;
         y += Math.sin(a) * r;
       }
-      st.bombs.push({ kind: 'fruit', x: x, y: y, r: F.r, dmg: F.dmg, t: F.warn, max: F.warn, fx: b.x, fy: b.y });
+      st.bombs.push({ kind: 'fruit', x: x, y: y, r: F.r, dmg: F.dmg, t: F.warn, max: F.warn, fx: b.x, fy: b.y, src: b.type });
     }
     pushEvent(st, { t: 'bossShot' });
   }
@@ -1412,7 +1592,7 @@
       if (b.timer >= D.under - D.warn) {
         b.mode = 1;
         b.x = p.x; b.y = p.y;
-        st.bombs.push({ kind: 'dive', x: p.x, y: p.y, r: D.r, dmg: D.dmg, t: D.warn, max: D.warn, fx: b.x, fy: b.y });
+        st.bombs.push({ kind: 'dive', x: p.x, y: p.y, r: D.r, dmg: D.dmg, t: D.warn, max: D.warn, fx: b.x, fy: b.y, src: b.type });
       }
     } else if (b.timer > D.under + 0.5) {
       surface(st, b); // the mark is gone (never in a normal run): come up anyway
@@ -1468,7 +1648,7 @@
       bs[i] = bs[bs.length - 1];
       bs.pop();
       const dx = p.x - b.x, dy = p.y - b.y, rr = b.r + p.r * 0.8;
-      if (dx * dx + dy * dy <= rr * rr) hurtPlayer(st, b.dmg);
+      if (dx * dx + dy * dy <= rr * rr) hurtPlayer(st, b.dmg, b.src);
       pushEvent(st, { t: 'burst', kind: b.kind, x: b.x, y: b.y, r: b.r });
       if (b.kind === 'dive' && st.boss && st.boss.under) surface(st, st.boss);
     }
@@ -1484,7 +1664,7 @@
       const dx = s.x - p.x, dy = s.y - p.y, rr = s.r + p.r * 0.8;
       let gone = s.life <= 0;
       if (!gone && dx * dx + dy * dy <= rr * rr) {
-        hurtPlayer(st, s.dmg);
+        hurtPlayer(st, s.dmg, s.src);
         gone = true;
       }
       if (gone) {
@@ -1562,10 +1742,10 @@
    * are not in it.
    */
   function levelUpPool(st) {
-    const p = st.player, PW = Fair.PUBLIC_WEIGHTS, pool = [], out = st.banned || [];
+    const p = st.player, PW = Fair.PUBLIC_WEIGHTS, pool = [], out = st.banned || [], mine = st.hero.attacks;
     for (let i = 0; i < WEAPON_IDS.length; i++) {
       const id = WEAPON_IDS[i], lv = p.weapons[id];
-      if (out.indexOf('w:' + id) !== -1) continue;
+      if (!mine[id] || out.indexOf('w:' + id) !== -1) continue; // only the job's own attacks
       if (lv === 0) pool.push({ id: 'w:' + id, label: id + '#1', category: 'weapon_new', w: PW.weapon_new });
       else if (lv < MAX_LEVEL) pool.push({ id: 'w:' + id, label: id + '#' + (lv + 1), category: 'weapon_up', w: PW.weapon_up });
     }
@@ -1860,7 +2040,7 @@
       return { ok: false, checked: base.checked, firstError: Object.assign({ reason: reason }, details || {}) };
     }
     if (!hero) return fail('hero');
-    const sim = { player: { weapons: {}, passives: {} }, banned: [], act: null, moveSlot: moveSlot, moveCap: moveCap };
+    const sim = { hero: hero, player: { weapons: {}, passives: {} }, banned: [], act: null, moveSlot: moveSlot, moveCap: moveCap };
     const p = sim.player;
     for (let k = 0; k < WEAPON_IDS.length; k++) p.weapons[WEAPON_IDS[k]] = 0;
     for (let k = 0; k < PASSIVE_IDS.length; k++) p.passives[PASSIVE_IDS[k]] = 0;

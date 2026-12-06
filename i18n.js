@@ -103,9 +103,22 @@
     'hud.kills': '💀 {n}',
     'hud.pause': '⏸',
     'hud.pauseLabel': '暫停',
-    // the island-back whale's bar, read aloud (on screen the bar is its picture and how much is left)
+    // the island-back whale's bar, read aloud (on screen the bar is its picture and how much is left);
+    // every kind's name also stands by its picture in the end's table of what hurt you (4c). Names
+    // as monsters.md has them for now (temporary; the monsters' own notes may rename them).
     'enemy.islandfish': '島背鯨',
     'enemy.eldertree': '老果樹',
+    'enemy.snakelet': '小企鵝',
+    'enemy.lacedragon': '小花邊龍',
+    'enemy.flyfish': '飛魚',
+    'enemy.crab': '城殼蟹',
+    'enemy.serpent': '大企鵝',
+    'enemy.wailfruit': '哇哇果',
+    'enemy.wailet': '小哇哇果',
+    'enemy.spitbloom': '吐籽花',
+    'enemy.vinesnake': '藤蛇',
+    'enemy.walnut': '核桃甲蟲',
+    'enemy.ripegiant': '大熟果',
 
     'odds.toggle': 'ⓘ 機率表',
     'lvl.note': '三張不會重複：抽到一張，就把它的籤拿掉，從剩下的籤再抽。',
@@ -140,9 +153,9 @@
     'intro.arrow': '遠射，穿過 1 隻',
     'intro.star': '星星砸向怪群',
     'intro.lamp': '光圈推開怪，回血',
-    'intro.wave': '飛出，穿過 1 隻',
-    'intro.slam': '震波打向怪群',
-    'intro.cry': '吼聲推開怪，回血',
+    'intro.wave': '砍掉飛來的籽',
+    'intro.slam': '地裂，怪停一下',
+    'intro.cry': '把怪吼來，舉盾',
     'intro.dagger': '近身刺，推開',
     'intro.rain': '箭落向怪群',
     'intro.gale': '風推開怪，回血',
@@ -190,13 +203,14 @@
     'end.lvUp': '升級！',
     'end.again': '▶ 再出發',
     'end.lobby': '🏠 回城',
+    'end.record': '★ 新紀錄',
 
-    // Gear (items.md): the window that opens a run's sacks, a piece's rarity on its frame, and the
+    // Gear (items.md): a run's sacks opened on the end page, a piece's rarity on its frame, and the
     // pieces (temporary names, cute and plain: the nearest place has the most everyday things).
     'loot.label': '戰利品',
     'loot.wear': '穿上',
     'loot.worn': '✓ 穿著',
-    'loot.ok': '收下',
+    'loot.none': '這局沒掉裝備',
     'bag.label': '背包',
     'bag.off': '脫下',
     'part.head': '帽子',
@@ -412,9 +426,21 @@
     'hud.kills': '💀 {n}',
     'hud.pause': '⏸',
     'hud.pauseLabel': 'Pause',
-    // the island-back whale's bar, read aloud (on screen the bar is its picture and how much is left)
+    // the island-back whale's bar, read aloud (on screen the bar is its picture and how much is left);
+    // every kind's name also stands by its picture in the end's table of what hurt you (4c)
     'enemy.islandfish': 'Island Whale',
     'enemy.eldertree': 'Elder Tree',
+    'enemy.snakelet': 'Little Penguin',
+    'enemy.lacedragon': 'Frilled Lizard',
+    'enemy.flyfish': 'Flying Fish',
+    'enemy.crab': 'Castle Crab',
+    'enemy.serpent': 'Big Penguin',
+    'enemy.wailfruit': 'Wailfruit',
+    'enemy.wailet': 'Little Wailfruit',
+    'enemy.spitbloom': 'Spitbloom',
+    'enemy.vinesnake': 'Vine Snake',
+    'enemy.walnut': 'Walnut Beetle',
+    'enemy.ripegiant': 'Big Ripe Fruit',
 
     'odds.toggle': 'ⓘ Odds table',
     'lvl.note': 'No repeats: once a card is drawn, its tickets come out and the next card is drawn from the tickets left.',
@@ -449,9 +475,9 @@
     'intro.arrow': 'Shoots far, pierces 1',
     'intro.star': 'Stars fall on crowds',
     'intro.lamp': 'A ring of light pushes and heals',
-    'intro.wave': 'Flies far, pierces 1',
-    'intro.slam': 'A quake hits crowds',
-    'intro.cry': 'A shout pushes back and heals',
+    'intro.wave': 'Cuts shots out of the air',
+    'intro.slam': 'Stops them a moment',
+    'intro.cry': 'Pulls them in; shield up',
     'intro.dagger': 'Stabs up close, pushes back',
     'intro.rain': 'Arrows fall on crowds',
     'intro.gale': 'A gust pushes back and heals',
@@ -499,13 +525,14 @@
     'end.lvUp': 'Level up!',
     'end.again': '▶ Play again',
     'end.lobby': '🏠 Back to town',
+    'end.record': '★ New record',
 
-    // Gear (items.md): the window that opens a run's sacks, a piece's rarity on its frame, and the
+    // Gear (items.md): a run's sacks opened on the end page, a piece's rarity on its frame, and the
     // pieces (temporary names, cute and plain: the nearest place has the most everyday things).
     'loot.label': 'Loot',
     'loot.wear': 'Wear',
     'loot.worn': '✓ Worn',
-    'loot.ok': 'Take',
+    'loot.none': 'No gear dropped this run',
     'bag.label': 'Bag',
     'bag.off': 'Take off',
     'part.head': 'Hat',
