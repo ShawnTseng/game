@@ -103,8 +103,8 @@
     'hud.kills': '💀 {n}',
     'hud.pause': '⏸',
     'hud.pauseLabel': '暫停',
-    // the Island Fish's bar, read aloud (on screen the bar is its picture and how much is left)
-    'enemy.islandfish': '島背巨魚',
+    // the island-back whale's bar, read aloud (on screen the bar is its picture and how much is left)
+    'enemy.islandfish': '島背鯨',
     'enemy.eldertree': '老果樹',
 
     'odds.toggle': 'ⓘ 機率表',
@@ -412,8 +412,8 @@
     'hud.kills': '💀 {n}',
     'hud.pause': '⏸',
     'hud.pauseLabel': 'Pause',
-    // the Island Fish's bar, read aloud (on screen the bar is its picture and how much is left)
-    'enemy.islandfish': 'Island Fish',
+    // the island-back whale's bar, read aloud (on screen the bar is its picture and how much is left)
+    'enemy.islandfish': 'Island Whale',
     'enemy.eldertree': 'Elder Tree',
 
     'odds.toggle': 'ⓘ Odds table',
