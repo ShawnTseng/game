@@ -197,9 +197,9 @@ kbd.key { display: inline-block; min-width: 30px; text-align: center; font-famil
 .hud-left { position: absolute; left: 16px; top: 28px; width: 330px; }
 .bar { position: relative; height: 24px; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.2); border-radius: 12px; overflow: hidden; margin-bottom: 8px; }
 .bar .fill { position: absolute; left: 0; top: 0; bottom: 0; width: 100%; transition: width .12s linear; }
-.hp-bar .fill { background: linear-gradient(90deg, #5d6dff, #a77bff); }
+.hp-bar .fill { background: linear-gradient(90deg, #c8283a, #ff5f5f); }
 .hp-bar.low { border-color: var(--warn); }
-.hp-bar.low .fill { background: linear-gradient(90deg, #ff9f43, #ffc56b); }
+.hp-bar.low .fill { background: repeating-linear-gradient(135deg, #c8283a 0 7px, #ff8a7a 7px 12px); } /* low: stripes, not only a colour */
 .bar-text { position: relative; z-index: 1; display: block; text-align: center; font-size: 13px; line-height: 24px; font-weight: 800; text-shadow: 0 1px 2px #000, 0 0 3px #000; }
 .slots { display: flex; flex-wrap: wrap; gap: 6px; }
 .slot { display: inline-flex; align-items: center; gap: 4px; background: rgba(10,12,28,.7); border: 1px solid var(--line); border-radius: 9px; padding: 2px 8px; font-size: 13px; font-weight: 700; }
@@ -218,8 +218,8 @@ kbd.key { display: inline-block; min-width: 30px; text-align: center; font-famil
 .kills { font-size: 14px; font-weight: 700; }
 .hud-right { position: absolute; right: 16px; top: 28px; }
 .pause-btn { pointer-events: auto; min-height: 40px; padding: 6px 14px; font-size: 18px; font-weight: 700; background: rgba(10,12,28,.75); }
-.boss-bar { position: absolute; left: 50%; top: 116px; transform: translateX(-50%); width: min(620px, 60vw); height: 26px; background: rgba(255,255,255,.08); border: 1px solid #c9a6ff; border-radius: 13px; overflow: hidden; }
-.boss-bar .fill { position: absolute; left: 0; top: 0; bottom: 0; background: linear-gradient(90deg, #8b5cf6, #c084fc); }
+.boss-bar { position: absolute; left: 50%; top: 116px; transform: translateX(-50%); width: min(620px, 60vw); height: 26px; background: rgba(255,255,255,.08); border: 1px solid #ff9a9a; border-radius: 13px; overflow: hidden; }
+.boss-bar .fill { position: absolute; left: 0; top: 0; bottom: 0; background: linear-gradient(90deg, #a8202f, #f0505a); }
 .boss-bar .bar-text { line-height: 26px; }
 
 /* Overlays */

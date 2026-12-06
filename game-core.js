@@ -943,13 +943,29 @@
 
   /** A glimmer of light on the sand: what a monster leaves when it breaks up. */
   function dropGem(st, x, y, v) {
-    if (st.gems.length >= GEM_CAP) {
-      // Too many on the ground: add the value to an existing glimmer instead.
-      st.gemMerge = (st.gemMerge + 1) % st.gems.length;
-      st.gems[st.gemMerge].v += v;
+    const gems = st.gems;
+    if (gems.length >= GEM_CAP) {
+      // Too many on the ground: the one lying farthest from you moves here with its value added,
+      // so the light still falls where the monster broke up (a whole screen broken at once too)
+      // and none is lost. One already flying to you keeps flying.
+      const p = st.player;
+      let far = -1, best = -1;
+      for (let i = 0; i < gems.length; i++) {
+        const g = gems[i];
+        if (g.mag) continue;
+        const dx = g.x - p.x, dy = g.y - p.y, d2 = dx * dx + dy * dy;
+        if (d2 > best) { best = d2; far = i; }
+      }
+      if (far < 0) { // every one is flying to you: add it to one of them
+        st.gemMerge = (st.gemMerge + 1) % gems.length;
+        gems[st.gemMerge].v += v;
+        return;
+      }
+      const g = gems[far];
+      g.x = x; g.y = y; g.v += v;
       return;
     }
-    st.gems.push({ x: x, y: y, v: v, mag: false, sp: 0 });
+    gems.push({ x: x, y: y, v: v, mag: false, sp: 0 });
   }
 
   function killEnemy(st, e) {
@@ -1808,6 +1824,7 @@
     DT: DT,
     TICKS_PER_SEC: TICKS_PER_SEC,
     BOSS_TIME: BOSS_TIME,
+    GEM_CAP: GEM_CAP,
     ELITE_EVERY: ELITE_EVERY,
     MAX_LEVEL: MAX_LEVEL,
     HEROES: HEROES,
