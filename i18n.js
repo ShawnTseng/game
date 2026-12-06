@@ -26,6 +26,10 @@
     'lang.en': 'English',
 
     'lobby.go': '▶ 出發',
+    'map.title': '地圖',
+    'map.go': '▶ 出發',
+    'place.beach': '巨骨灘',
+    'place.orchard': '果實林',
     'menu.skills': '技能',
     'lobby.hintTouch': '👆 拖曳',
     // ⚙️ 快捷鍵: every key in one place, as the key's own face and a word or two; no screen shows a key
@@ -92,6 +96,7 @@
     'hud.pauseLabel': '暫停',
     // the Island Fish's bar, read aloud (on screen the bar is its picture and how much is left)
     'enemy.islandfish': '島背巨魚',
+    'enemy.eldertree': '老果樹',
 
     'odds.toggle': 'ⓘ 機率表',
     'lvl.note': '三張不會重複：抽到一張，就把它的籤拿掉，從剩下的籤再抽。',
@@ -281,6 +286,10 @@
     'lang.en': 'English',
 
     'lobby.go': '▶ Start',
+    'map.title': 'Map',
+    'map.go': '▶ Start',
+    'place.beach': 'Bone Beach',
+    'place.orchard': 'Fruit Grove',
     'menu.skills': 'Skills',
     'lobby.hintTouch': '👆 Drag',
     // ⚙️ Shortcuts: every key in one place, as the key's own face and a word or two; no screen shows a key
@@ -347,6 +356,7 @@
     'hud.pauseLabel': 'Pause',
     // the Island Fish's bar, read aloud (on screen the bar is its picture and how much is left)
     'enemy.islandfish': 'Island Fish',
+    'enemy.eldertree': 'Elder Tree',
 
     'odds.toggle': 'ⓘ Odds table',
     'lvl.note': 'No repeats: once a card is drawn, its tickets come out and the next card is drawn from the tickets left.',

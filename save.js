@@ -4,8 +4,8 @@
  *
  * Fields: v, mode, buzz, tickets, weapons, chars, charSeq, pets, cards, cardPity, jars, receipts,
  * rare, items, found, runs, stats. This build uses chars (the characters on the desk, at most
- * MAX_CHARS, each with its job, name, look, experience, skill tree, the gear it has on and its
- * sack count), items (every piece of gear, worn or not: items.js), found (which rarities of each
+ * MAX_CHARS, each with its job, name, look, experience, skill tree, the gear it has on, its
+ * sack count and the places it made it to dawn in), items (every piece of gear, worn or not: items.js), found (which rarities of each
  * piece were ever got, for the collection book later), runs, and stats (the record, 戰績); every other
  * field keeps its default until something needs it. A save from a newer version is refused,
  * never overwritten.
@@ -27,7 +27,7 @@
   'use strict';
 
   const KEY = 'trending-defense.save.v1'; // the first name stays, so saves made before 12/6 still load
-  const VERSION = 5;
+  const VERSION = 6;
   // Before version 4 changes a save, game.js keeps its whole text here (version 4 takes off the
   // characters version 3 made by itself).
   const BEFORE_V4_KEY = KEY + '.before-v4';
@@ -165,8 +165,25 @@
     return out;
   }
 
+  /**
+   * Version 5 to 6 (12/6, the map): each character keeps the nights it made it to dawn, per place
+   * (dawns). Every run so far was on Bone Beach, so a character's wins among the runs kept count as
+   * its dawns there; wins older than the last RUNS_KEPT runs are not known, so one more is needed.
+   */
+  function v5to6(s) {
+    const out = clone(s);
+    out.v = 6;
+    const runs = Array.isArray(out.runs) ? out.runs.filter(isObj) : [];
+    for (const c of Array.isArray(out.chars) ? out.chars : []) {
+      if (!isObj(c) || !has(Skills.JOBS, c.job)) continue; // a job from later is kept untouched
+      const won = runs.filter(function (r) { return r.char === c.id && r.end === 'win'; }).length;
+      c.dawns = won ? { beach: won } : {};
+    }
+    return out; // the runs stay as they were: one without a place was on Bone Beach (lastStage)
+  }
+
   // One step per old version: MIGRATIONS[n] turns a version n save into version n + 1.
-  const MIGRATIONS = Object.freeze({ 1: v1to2, 2: v2to3, 3: v3to4, 4: v4to5 });
+  const MIGRATIONS = Object.freeze({ 1: v1to2, 2: v2to3, 3: v3to4, 4: v4to5, 5: v5to6 });
 
   /** A look with only the names world-art.js knows. */
   function cleanLook(look) {
@@ -191,13 +208,23 @@
    * exp: experience (its level comes from it); runPts: points earned run by run, the way they came
    * before levels (used when Skills.LEVELS is off); skills: its tree; runs, fullAt, afterFull: runs
    * played, the run its tree filled up, runs since; gear: the pieces it has on (item ids or null);
-   * pity: its empty elite sacks in a row, per place (items.js).
+   * pity: its empty elite sacks in a row, per place (items.js); dawns: place id -> nights it made
+   * it to dawn there (one is enough to light the place on the map and open the next, stages.md).
    */
   function freshChar(id, job, look, name) {
     return {
       id: id, job: job, name: cleanName(name), look: cleanLook(look), exp: 0, runPts: 0, skills: {}, runs: 0, fullAt: null, afterFull: 0,
-      gear: { hand: null, body: null, head: null }, pity: {},
+      gear: { hand: null, body: null, head: null }, pity: {}, dawns: {},
     };
+  }
+
+  const PLACE_ID = /^[a-z]{1,24}$/;
+  /** Dawns as counts by place id; a place this build does not know yet is kept (a later build added it). */
+  function cleanDawns(d) {
+    const out = {};
+    if (!isObj(d)) return out;
+    for (const k of Object.keys(d).sort()) if (PLACE_ID.test(k) && count(d[k]) > 0) out[k] = count(d[k]);
+    return out;
   }
 
   const GEAR_SLOTS = Object.freeze(['hand', 'body', 'head']);
@@ -294,6 +321,7 @@
     out.runs = count(c.runs);
     out.fullAt = c.fullAt == null ? null : count(c.fullAt);
     out.afterFull = count(c.afterFull);
+    out.dawns = cleanDawns(c.dawns);
     // Levels that are not valid any more (a hand-edited save, a later change to the grid) or that
     // its points no longer cover (levels switched off) are taken back; their points are free again.
     out.skills = Skills.fit(c.job, c.skills, points(out));
@@ -574,14 +602,14 @@
   }
 
   /**
-   * A finished run (changes save). r: { day: 'YYYY-MM-DD', char (id), hero (its job), skills,
-   * luck, seal, end: win | lose | surrender, time, kills, lv (the run's own level), exp, sp }.
-   * lot and order are filled by later steps.
+   * A finished run (changes save). r: { day: 'YYYY-MM-DD', char (id), hero (its job), stage (the
+   * place; none: Bone Beach), skills, luck, seal, end: win | lose | surrender, time, kills, lv (the
+   * run's own level), exp, sp }. lot and order are filled by later steps. A win is a dawn there.
    */
   function recordRun(save, r) {
-    const st = save.stats;
+    const st = save.stats, stage = PLACE_ID.test(r.stage || '') ? r.stage : 'beach';
     save.runs.push({
-      n: st.runs + 1, day: r.day, char: r.char == null ? null : r.char, hero: r.hero, skills: clone(r.skills || {}),
+      n: st.runs + 1, day: r.day, char: r.char == null ? null : r.char, hero: r.hero, stage: stage, skills: clone(r.skills || {}),
       luck: r.luck, seal: r.seal, lot: null, order: null, end: r.end, time: r.time, kills: r.kills, lv: r.lv,
       exp: count(r.exp), sp: count(r.sp),
     });
@@ -597,7 +625,17 @@
     if (c) {
       c.runs++;
       if (c.fullAt != null) c.afterFull++;
+      if (r.end === 'win') c.dawns[stage] = (c.dawns[stage] || 0) + 1;
     }
+  }
+
+  /** The place a character went last (its newest run kept), or null before its first run. */
+  function lastStage(save, id) {
+    for (let i = save.runs.length - 1; i >= 0; i--) {
+      const r = save.runs[i];
+      if (r && r.char === id) return PLACE_ID.test(r.stage || '') ? r.stage : 'beach';
+    }
+    return null;
   }
 
   /** After learning: note the character's run count the first time every open tier is full. */
@@ -655,6 +693,7 @@
     treeView: treeView,
     award: award,
     recordRun: recordRun,
+    lastStage: lastStage,
     noteFull: noteFull,
     statsRows: statsRows,
   };

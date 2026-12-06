@@ -150,6 +150,9 @@
   // glyphs stay as the text form, for copied text and the pictures' alt, and the card marks are
   // shapes. New art replaces an entry here and nothing else.
   const World = window.WorldArt || null;
+  // stage: drawn by stage-art.js, the places past Bone Beach (stand-ins until the new art style, stages.md)
+  const Stage = window.StageArt || null;
+  const PlaceMap = window.PlaceMap || null; // the guild's map (map.js), opened by 出發
   const ART = {
     pioneer: { emoji: '🛡️', world: true }, lookout: { emoji: '🏹', world: true },
     stargazer: { emoji: '🔭', world: true }, lamplighter: { emoji: '🏮', world: true },
@@ -158,6 +161,9 @@
     heal: { emoji: '🩹' }, vacuum: { emoji: '✨' }, bomb: { emoji: '💥' }, legend: { emoji: '🌟' }, heal30: { emoji: '🩹' },
     snakelet: { emoji: '🐍', world: true }, lacedragon: { emoji: '🦎', world: true }, flyfish: { emoji: '🐟', world: true },
     crab: { emoji: '🦀', world: true }, serpent: { emoji: '🐉', world: true }, islandfish: { emoji: '🐋', world: true },
+    wailfruit: { emoji: '🍑', stage: true }, wailet: { emoji: '🍒', stage: true }, spitbloom: { emoji: '🌼', stage: true },
+    vinesnake: { emoji: '🐍', stage: true }, walnut: { emoji: '🪲', stage: true }, ripegiant: { emoji: '🍑', stage: true },
+    eldertree: { emoji: '🌳', stage: true },
     light: { glyph: '✦', world: true }, crate: { emoji: '📦', world: true }, dawn: { emoji: '🌅' },
     gate: { emoji: '🚪', world: true }, fallen: { emoji: '🏮' }, retreat: { emoji: '🚶' },
     'slot.whirl': { emoji: '🌀' }, 'slot.multi': { glyph: '⇶' }, 'slot.freeze': { emoji: '❄️' }, 'slot.pillar': { emoji: '🔦' },
@@ -184,7 +190,8 @@
   // glimmer, the gate, and the pictures that end a night). A string carries a picture as a
   // mark (picMark), so a dictionary line can place it, and setRich turns the marks into pictures.
   // Copied text keeps the text form (icon).
-  const PICS = new Set(World && World.iconURL ? World.ICONS.concat(World.MONSTERS, ['crate', 'light', 'gate']) : []);
+  const STAGE_PICS = new Set(Stage && Stage.iconURL ? Stage.MONSTERS : []);
+  const PICS = new Set((World && World.iconURL ? World.ICONS.concat(World.MONSTERS, ['crate', 'light', 'gate']) : []).concat([...STAGE_PICS]));
   const PIC_MARK = /\uE000([^\uE001]*)\uE001/;
   function picMark(code) {
     return PICS.has(code) ? '\uE000' + code + '\uE001' : icon(code);
@@ -203,7 +210,7 @@
   }
   /** A code's small picture where it sits: an img with its text form as alt, or that text where there is no picture. */
   function pic(code, where, alt) {
-    const px = picPx(where), url = PICS.has(code) ? World.iconURL(code, px) : '';
+    const px = picPx(where), url = STAGE_PICS.has(code) ? Stage.iconURL(code, px) : PICS.has(code) ? World.iconURL(code, px) : '';
     const text = alt == null ? icon(code) : alt;
     if (!url) return document.createTextNode(text);
     const img = new Image(px, px);
@@ -233,18 +240,20 @@
   function drawArt(code, x, y, size, flash, o) {
     const a = ART[code];
     if (!a) return;
-    if (a.world && World) {
+    if ((a.world && World) || (a.stage && Stage)) {
       o = o || {};
       o.flash = !!flash;
       if (reduceMotion) o.still = true;
-      World.draw(ctx, code, x, y, o);
+      (a.stage ? Stage : World).draw(ctx, code, x, y, o);
     } else if (a.emoji || a.glyph) {
       drawSprite(sprite(a.emoji || a.glyph, size || 32, flash), x, y);
     }
   }
   /** Where a world picture's top is, above the point it stands on (world units, negative). */
   function artTop(code) {
-    return World && ART[code] && ART[code].world ? World.box(code).y0 : -24;
+    const a = ART[code];
+    if (a && a.stage && Stage) return Stage.box(code).y0;
+    return World && a && a.world ? World.box(code).y0 : -24;
   }
   const UI_FONT = getComputedStyle(document.documentElement).getPropertyValue('--font') || 'sans-serif';
   const EMOJI_FONT = '"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
@@ -281,6 +290,7 @@
   function setSprRes(r) {
     sprRes = r;
     if (World) World.setRes(r);
+    if (Stage) Stage.setRes(r);
   }
 
   function resize() {
@@ -293,6 +303,7 @@
     canvas.style.height = VH + 'px';
     spriteCache.clear();
     if (World) World.reset(); // drawn again at the new size when next needed
+    if (Stage) Stage.reset();
     setSprRes(dpr);
     warmed = warmedPics = false;
     if (state) { state.view.w = VW; state.view.h = VH; }
@@ -347,6 +358,12 @@
     g.closePath();
   }
 
+  /** The run's place behind everything: the grove's floor, or Bone Beach. */
+  function drawGround(x0, y0, w, h, tm) {
+    if (state.stage === 'orchard' && Stage) Stage.ground(ctx, x0, y0, w, h);
+    else drawBeach(x0, y0, w, h, tm);
+  }
+
   /**
    * The first night's beach behind everything, for the world rectangle (x0, y0, w, h): sand with
    * fog lying low. No light sweeps past any more: there is no lighthouse in the world.
@@ -374,7 +391,7 @@
 
   let state = null;        // the run; null on the desk, in the character maker and in the plaza
   let lobby = null;        // the plaza from lobby.js; positions in world units
-  let menu = null;         // 'desk' or 'create' while one of those screens is open
+  let menu = null;         // 'desk', 'create' or 'map' while one of those screens is open
   let paused = false;
   let acc = 0;
   let lastNow = 0;
@@ -545,6 +562,7 @@
 
   /** Close the plaza or the run, and every panel and overlay on them. */
   function leaveWorld() {
+    if (PlaceMap) PlaceMap.close();
     state = null;
     lobby = null;
     menu = null;
@@ -572,7 +590,7 @@
     if (lobby.walked > 60) markSeen();
     for (const s of entered) {
       actOn(s);
-      if (state || panelOpen()) return;
+      if (state || menu || panelOpen()) return;
     }
   }
 
@@ -580,10 +598,50 @@
     return !!s && s.kind === 'gate';
   }
 
-  /** Walking into a spot or tapping it: out through the gate, into the night. */
+  /** Walking into a spot or tapping it: out through the gate, onto the map to pick a place. */
   function actOn(s) {
     if (state || !actionable(s)) return;
-    startRun();
+    openMap();
+  }
+
+  // ------------------------------------------------------------ the guild's map (map.js, stages.md)
+
+  /**
+   * 出發: the map, to pick a place; 出發 on it starts the night there. A place out of the fog that
+   * this character has never been to is picked for you (it just came out of the fog); else the
+   * place it went last; else the newest one out of the fog.
+   */
+  function openMap() {
+    const c = curChar();
+    if (state || menu || !c) return;
+    if (!PlaceMap || !Stage) {
+      startRun('beach');
+      return;
+    }
+    keys.clear();
+    stick = null;
+    hoverId = null;
+    canvas.style.cursor = '';
+    closePanels();
+    closeGear();
+    menu = 'map';
+    ['lobbyUi', 'langBox'].forEach(hide);
+    const places = Core.STAGE_IDS.map((id) => ({ id: id, state: Core.placeState(id, c.dawns), name: t('place.' + id), boss: Core.STAGES[id].boss }));
+    const went = new Set(save.runs.filter((r) => r.char === c.id).map((r) => r.stage || 'beach'));
+    const out = places.filter((p) => p.state !== 'fog'), last = Save.lastStage(save, c.id);
+    const fresh = out.filter((p) => p.state === 'open' && !went.has(p.id)).pop();
+    const pick = fresh ? fresh.id : out.some((p) => p.id === last) ? last : out[out.length - 1].id;
+    PlaceMap.open({ places: places, pick: pick, label: t('map.title'), still: reduceMotion, go: startRun, close: closeMap });
+  }
+
+  /** ✕ or Esc on the map: back in town, standing where you were. */
+  function closeMap() {
+    if (menu !== 'map') return;
+    PlaceMap.close();
+    menu = null;
+    keys.clear();
+    show('lobbyUi');
+    show('langBox');
   }
 
   /** Camera: the plaza fills the screen, so it stays put (lobby.js picks the zoom). */
@@ -662,6 +720,7 @@
     if (!World) return;
     if (warmed !== true) {
       World.setRes(dpr); // a run draws at the screen's own resolution
+      if (Stage) Stage.setRes(dpr);
       const c = curChar();
       const codes = warmed ? null : [curJob()].concat(World.MONSTERS, ['light', 'crate']);
       warmed = World.warm(codes, 4, { look: c ? c.look : null }) ? true : 'busy';
@@ -1137,13 +1196,15 @@
 
   // ------------------------------------------------------------ run lifecycle
 
-  function startRun() {
+  /** A night in a place (a stage id; none or unknown: Bone Beach). */
+  function startRun(stage) {
     loadSave();
     const c = curChar();
     if (!c) {
       showDesk();
       return;
     }
+    if (PlaceMap) PlaceMap.close();
     runChar = { id: c.id, look: Object.assign({}, c.look), gear: Items.gearLooks(save, c) };
     storageSet(CHAR_KEY, String(c.id));
     // Every draw of the run is sealed before it starts: the seal of a fresh secret code is fixed
@@ -1151,7 +1212,7 @@
     const S = Fair.newServerSeed();
     const opts = {
       heroId: c.job, serverSeed: S, playerSeed: randomSeedWord(), commitment: Fair.commit(S),
-      gameplaySeed: Fair.randomUint32(), viewW: VW, viewH: VH,
+      gameplaySeed: Fair.randomUint32(), viewW: VW, viewH: VH, stage: Core.STAGES[stage] ? stage : 'beach',
     };
     if (SKILLS_ON) opts.skills = Object.assign({}, c.skills); // fixed for the whole run, and written into its record
     opts.gear = Items.gearTotals(save, c); // what it has on adds to the same sums, fixed for the run
@@ -1180,6 +1241,10 @@
     hideScreens();
     menu = null;
     closePanels();
+    const bar = $('bossBar'); // its picture shows the place's boss; its name is read aloud
+    bar.dataset.i18nLabel = 'enemy.' + state.stageDef.boss;
+    bar.setAttribute('aria-label', t(bar.dataset.i18nLabel));
+    bar.title = t(bar.dataset.i18nLabel);
     show('hud');
     sfx('start');
   }
@@ -1215,8 +1280,8 @@
         sound.event(e.t);
         break;
       case 'kill':
-        if (e.type === Core.ELITE) sfx('killBig');
-        else if (e.type !== Core.BOSS_TYPE) sound.event(e.type === 'crab' ? 'crab' : 'kill'); // the boss: dawn says it
+        if ((Core.ENEMY_TYPES[e.type] || {}).elite) sfx('killBig');
+        else if (!(Core.ENEMY_TYPES[e.type] || {}).boss) sound.event(e.type === 'crab' ? 'crab' : 'kill'); // the boss: dawn says it
         break;
       case 'hurt':
       case 'pulse':
@@ -1383,6 +1448,9 @@
           if (heals.length < 12) heals.push({ dx: (Math.random() - 0.5) * 34, age: 0 });
           break;
         case 'bomb': bombT = 0.45; shakeT = 0.35; break;
+        case 'burst': booms.push({ x: e.x, y: e.y, r: e.r, age: 0 }); break; // thrown fruit, or a boss coming up
+        case 'dive':
+        case 'surface': if (puffs.length < 60) puffs.push({ x: e.x, y: e.y, r: 90, age: 0 }); break;
         default: break;
       }
     }
@@ -1441,11 +1509,12 @@
     const camX = p.x - VW / 2 + sx, camY = p.y - VH / 2 + sy;
     // whole device pixels, so the sand stays sharp while you walk
     ctx.setTransform(dpr, 0, 0, dpr, Math.round(-camX * dpr), Math.round(-camY * dpr));
-    drawBeach(camX, camY, VW, VH);
+    drawGround(camX, camY, VW, VH, tm);
     const v = { x0: camX - 140, y0: camY - 140, x1: camX + VW + 140, y1: camY + VH + 140 };
     drawStarMarks();
     drawPulses();
     drawFrosts();
+    drawDangerMarks(v, tm);
     drawGems(v, tm);
     drawChests(nowSec, tm);
     drawEnemies(v, tm);
@@ -1547,22 +1616,60 @@
     for (const pu of state.pulses) World.fx.ring(ctx, p.x, p.y, Math.max(1, pu.r), Math.min(1, pu.age / life));
   }
 
-  /** Monsters back to front (whoever is lower stands in front), each facing you. */
+  /**
+   * Monsters back to front (whoever is lower stands in front), each facing you. A boss under the
+   * sand is not drawn (drawDangerMarks shows where it goes); a vine snake taking aim shows the line
+   * it will whip along, under everyone; a flower about to spit swells.
+   */
   function drawEnemies(v, tm) {
-    const es = state.enemies, px = state.player.x, list = shownMobs;
+    const es = state.enemies, px = state.player.x, list = shownMobs, MV = Core.MV, t = reduceMotion ? 0 : tm;
     list.length = 0;
     for (let i = 0; i < es.length; i++) {
       const e = es[i];
-      if (!e.dead && e.x >= v.x0 && e.x <= v.x1 && e.y >= v.y0 && e.y <= v.y1) list.push(e);
+      if (!e.dead && !e.under && e.x >= v.x0 && e.x <= v.x1 && e.y >= v.y0 && e.y <= v.y1) list.push(e);
     }
     list.sort(byY);
+    if (Stage) {
+      const L = Core.MOVE.lunge;
+      for (const e of list) {
+        if (e.mv === MV.lunge && e.mode === 1) Stage.fx.aim(ctx, e.x, e.y, e.ax, e.ay, L.mul * e.speed * L.dash, 1 - e.timer / L.aim, t);
+      }
+    }
     for (let i = 0; i < list.length; i++) {
       const e = list[i];
       if (e.big) drawBigDecor(e);
-      drawArt(e.type, e.x, e.y, 40, e.flash > 0, { t: tm, phase: (e.id * 0.618) % 1, facing: faceOf(e, px) });
+      const o = { t: tm, phase: (e.id * 0.618) % 1, facing: faceOf(e, px) };
+      const swell = e.mv === MV.root && e.mode === 1 && e.cdShot < SWELL ? 1 + 0.18 * (1 - e.cdShot / SWELL) : 1;
+      if (swell > 1 && !reduceMotion) {
+        ctx.save();
+        ctx.translate(e.x, e.y);
+        ctx.scale(swell, swell);
+        drawArt(e.type, 0, 0, 40, e.flash > 0, o);
+        ctx.restore();
+      } else {
+        drawArt(e.type, e.x, e.y, 40, e.flash > 0, o);
+      }
       if (e.frz > 0) drawIce(e);
     }
     list.length = 0;
+  }
+  const SWELL = 0.35; // a flower swells this long before it spits (stages.md)
+
+  /**
+   * What is about to hurt you on the ground: where thrown fruit lands, where a boss comes up from
+   * under the sand, and the boss moving under it. Orange, with turning dashes and points or waves.
+   */
+  function drawDangerMarks(v, tm) {
+    if (!Stage) return;
+    const t = reduceMotion ? 0 : tm;
+    for (const b of state.bombs) {
+      if (b.x < v.x0 || b.x > v.x1 || b.y < v.y0 || b.y > v.y1) continue;
+      const k = 1 - Math.max(0, b.t) / b.max;
+      if (b.kind === 'dive') Stage.fx.ripple(ctx, b.x, b.y, b.r, k, t);
+      else Stage.fx.mark(ctx, b.x, b.y, b.r, k, t);
+    }
+    const bo = state.boss;
+    if (bo && !bo.dead && bo.under && bo.mode === 0) Stage.fx.mound(ctx, bo.x, bo.y, bo.r, t);
   }
   const shownMobs = [];
   const byY = (a, b) => a.y - b.y;
@@ -1614,6 +1721,7 @@
   function drawShots(v) {
     for (const s of state.shots) {
       if (s.x < v.x0 || s.x > v.x1 || s.y < v.y0 || s.y > v.y1) continue;
+      if (s.kind === 'seed' && Stage) { Stage.fx.seed(ctx, s.x, s.y, Math.atan2(s.vy, s.vx), s.r); continue; } // a flower's seed
       if (World) { World.fx.shot(ctx, s.x, s.y, Math.atan2(s.vy, s.vx), s.r); continue; } // a drop of the boss's ink
       ctx.beginPath();
       ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
@@ -2697,7 +2805,7 @@
     if (saveLocked || !runChar) return null;
     const got = Save.award(save, runChar.id, { kills: st.kills, endReason: st.endReason, endTime: st.endTime });
     Save.recordRun(save, {
-      day: localDay(), char: runChar.id, hero: st.hero.id, skills: st.skills, luck: st.fair.playerSeed, seal: st.fair.commitment,
+      day: localDay(), char: runChar.id, hero: st.hero.id, stage: st.stage, skills: st.skills, luck: st.fair.playerSeed, seal: st.fair.commitment,
       end: outcome, time: Math.floor(st.endTime), kills: st.kills, lv: st.player.level, exp: got ? got.exp : 0, sp: got ? got.sp : 0,
     });
     const c = Save.char(save, runChar.id);
@@ -2971,7 +3079,7 @@
       if (!lobby || typing) return;
       if (e.key === 'Enter' && tag !== 'BUTTON' && !corner) {
         e.preventDefault();
-        startRun();
+        openMap();
         return;
       }
       if (e.code === 'KeyK' && SKILLS_ON) {
@@ -3017,7 +3125,9 @@
    * desk, 1 to 4 pick a job.
    */
   function menuKey(e, tag, corner) {
-    if (menu === 'desk') {
+    if (menu === 'map') {
+      PlaceMap.key(e);
+    } else if (menu === 'desk') {
       if (e.key === 'Enter' && tag !== 'BUTTON' && !corner) {
         const list = Save.known(save), c = list.find((x) => x.id === curId) || list[0];
         if (c) {
@@ -3104,7 +3214,7 @@
     Core.surrender(state);
     syncPhase();
   });
-  $('btnAgain').addEventListener('click', () => { if (!lootFirst()) startRun(); });
+  $('btnAgain').addEventListener('click', () => { if (!lootFirst()) startRun(state ? state.stage : 'beach'); }); // the same place again
   $('btnLobby').addEventListener('click', () => { if (!lootFirst()) showLobby(); });
   $('btnLootOk').addEventListener('click', closeLoot);
   $('btnVerify').addEventListener('click', runVerify);
@@ -3213,13 +3323,14 @@
       get lobby() { return lobby; },
       get save() { return save; },
       get char() { return curChar(); },
-      get screen() { return opening ? 'opening' : state ? 'run' : menu || (lobby ? 'plaza' : ''); }, // desk, create, opening, plaza or run
+      get screen() { return opening ? 'opening' : state ? 'run' : menu || (lobby ? 'plaza' : ''); }, // desk, create, opening, plaza, map or run
       get make() { return make; },
       get boxes() { return drawnBoxes.slice(); }, // plaza labels drawn last frame, CSS pixels
+      get map() { return PlaceMap ? PlaceMap.view() : null; }, // the open map: the chosen place, each place's state and middle
       screenOf: (x, y) => (lobby && !state ? toScreen(lobbyView(), x, y) : null), // plaza world point to CSS pixels
       get plain() { return plain; },
       set plain(v) { plain = !!v; lateFrames = 0; }, // speed pages hold the full look on, or the plain one
-      Core: Core, Fair: Fair, Lobby: Lobby, Skills: Skills, Save: Save,
+      Core: Core, Fair: Fair, Lobby: Lobby, Skills: Skills, Save: Save, Stage: Stage,
     };
   }
 })();

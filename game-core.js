@@ -2,9 +2,11 @@
  * game-core.js: pure game state and update logic. No DOM, no display text.
  * Ids and numbers only; game.js draws it and i18n.js names it.
  *
- * One run is one night on the beach outside Fog Harbor (world-full.md): the job's own attack
- * fires by itself, monsters come from every side, a Sea Serpent every 60 s drops a driftwood
- * crate, and the Island Fish comes at 4:30. Defeat it and you made it to dawn.
+ * One run is one night in one place of the new land (world-full.md, stages.md): the job's own
+ * attack fires by itself, monsters come from every side, the place's elite every 60 s drops a
+ * driftwood crate, and its boss comes at 4:30. Defeat it and you made it to dawn. STAGES lists
+ * the places (Bone Beach first, then the Fruit Grove); each monster moves its own way
+ * (monsters.md).
  *
  * Browser: plain <script> after fair.js and skills.js; sets globalThis.GameCore.
  * Node: require or import it; it requires ./fair.js and ./skills.js itself.
@@ -31,9 +33,7 @@
   const TICKS_PER_SEC = 60;
   const DT = 1 / TICKS_PER_SEC;
   const BOSS_TIME = 270;          // 4:30
-  const ELITE_EVERY = 60;         // a Sea Serpent every 60 s
-  const RING_FIRST = 40;
-  const RING_EVERY = 45;
+  const ELITE_EVERY = 60;         // the place's elite every 60 s
   const MAX_ALIVE = 520;
   const CELL = 64;
   const GRID = 64;                // 64 x 64 cells of 64 px around the player
@@ -138,20 +138,94 @@
     lodestone: { pct: 30 },   // +30% pickup radius
   };
 
-  // The first night: the beach outside Fog Harbor (world-full.md). Same numbers as the monsters
-  // before them: the 12/5 tuning won about 60% of autopilot runs.
+  // Every monster (monsters.md). move: how it moves (MOVE below; none = straight at you);
+  // push: how far a hit pushes it (elites a quarter, bosses hardly, 0 = not at all);
+  // luck: [chance, glimmer] a bigger glimmer instead of its own; split: [type, n] what it
+  // breaks into when defeated.
   const ENEMY_TYPES = {
-    snakelet: { hp: 9, speed: 70, dmg: 5, r: 12, xp: 1 },       // small sea snakes: come in crowds
-    lacedragon: { hp: 22, speed: 85, dmg: 7, r: 14, xp: 1 },    // little lace dragons: the plain ones
-    flyfish: { hp: 12, speed: 160, dmg: 6, r: 13, xp: 1 },      // flying fish: fast
-    crab: { hp: 80, speed: 55, dmg: 12, r: 18, xp: 3 },         // castle crabs: hard
-    serpent: { hp: 450, speed: 64, dmg: 14, r: 32, xp: 10 },    // the Sea Serpent: every 60 s, drops a crate
-    islandfish: { hp: 5600, speed: 40, dmg: 22, r: 72, xp: 0 }, // the Island Fish: at 4:30, before dawn
+    // Bone Beach: creatures of the shore.
+    snakelet: { hp: 9, speed: 70, dmg: 5, r: 12, xp: 1, move: 'wiggle' },                // small sea snakes: crowds, swim side to side
+    lacedragon: { hp: 22, speed: 85, dmg: 7, r: 14, xp: 1, move: 'rage', luck: [0.15, 3] }, // little lace dragons: flare up when hit
+    flyfish: { hp: 12, speed: 160, dmg: 6, r: 13, xp: 1, move: 'hop' },                  // flying fish: leap where you were
+    crab: { hp: 80, speed: 70, dmg: 12, r: 18, xp: 3, move: 'zigzag', push: 0.7, luck: [0.15, 10] }, // castle crabs: sideways, heavy
+    serpent: { hp: 450, speed: 64, dmg: 14, r: 32, xp: 10, move: 'coil', elite: true },   // the Sea Serpent: circles in, drops a crate
+    islandfish: { hp: 5600, speed: 40, dmg: 22, r: 72, xp: 0, boss: true },              // the Island Fish: at 4:30, sinks when hurt
+    // The Fruit Grove: trees whose fruit has faces.
+    wailfruit: { hp: 12, speed: 72, dmg: 5, r: 13, xp: 1, split: ['wailet', 2] },         // wailing fruit: crowds, break in two
+    wailet: { hp: 4, speed: 105, dmg: 3, r: 9, xp: 1 },                                  // a half: fast, breaks no more
+    spitbloom: { hp: 18, speed: 55, dmg: 5, r: 14, xp: 1, move: 'root', luck: [0.15, 3] }, // spitting flowers: root and spit seeds
+    vinesnake: { hp: 15, speed: 80, dmg: 7, r: 13, xp: 1, move: 'lunge' },                // vine snakes: aim, then whip along a line
+    walnut: { hp: 60, speed: 42, dmg: 10, r: 18, xp: 3, push: 0, luck: [0.15, 10] },      // walnut beetles: slow, cannot be pushed
+    ripegiant: { hp: 480, speed: 105, dmg: 15, r: 34, xp: 10, move: 'roll', elite: true, split: ['wailfruit', 4] }, // rolls straight
+    eldertree: { hp: 6000, speed: 0, dmg: 22, r: 78, xp: 0, move: 'still', boss: true, push: 0 }, // the Elder Tree: never walks
   };
-  const ELITE = 'serpent';
-  const BOSS_TYPE = 'islandfish';
 
-  const BOSS = { shotEvery: 2.6, shotCount: 12, shotSpeed: 130, shotDmg: 12, shotLife: 9, minionEvery: 7, minions: 6 };
+  // How each kind moves. Times in seconds; mul = times the monster's own speed.
+  const MOVE = {
+    wiggle: { side: 0.5, period: 1.2 },
+    rage: { time: 0.8, mul: 1.3 },
+    hop: { leap: 0.45, rest: 0.35, leapMul: 270 / 160, restMul: 25 / 160 },
+    zigzag: { min: 1.2, max: 2.0 },                     // 45 degrees off, changing side
+    coil: { near: 140, far: 400, radial: 0.55, around: 0.85 },
+    root: { stop: 280, go: 440, first: 0.8, every: 2.4, seed: { speed: 210, r: 7, dmg: 6, life: 2.6 } },
+    lunge: { reach: 230, aim: 0.6, dash: 0.5, rest: 0.8, every: 2.6, mul: 520 / 80, dmg: 9 },
+    roll: { roll: 2.2, wobble: 0.6 },
+  };
+  const MV = Object.freeze({ chase: 0, wiggle: 1, rage: 2, hop: 3, zigzag: 4, coil: 5, root: 6, lunge: 7, roll: 8, still: 9 });
+  const SPLIT_PUSH = 240;          // how hard the pieces bounce apart
+
+  // The bosses. ink: a ring of ink drops; bombs: fruit thrown at you, each landing spot marked
+  // first; minions: monsters it calls; dive: at these shares of its health it sinks (cannot be
+  // hit), comes up under you (the spot marked warn seconds before) and throws a ring.
+  const BOSSES = {
+    islandfish: {
+      ink: { every: 2.6, first: 2.0, count: 12, speed: 130, dmg: 12, life: 9 },
+      minions: { every: 7, first: 4.0, count: 6, types: ['snakelet', 'lacedragon'] },
+      dive: { at: [0.75, 0.5, 0.25], under: 1.6, warn: 0.9, speed: 260, r: 72, dmg: 20, ring: 16 },
+    },
+    eldertree: {
+      bombs: { every: 3.2, first: 2.0, count: 3, countLow: 5, low: 0.5, spread: 140, warn: 1.0, r: 58, dmg: 14 },
+      minions: { every: 7, first: 4.0, count: 6, types: ['wailfruit'] },
+    },
+  };
+
+  // The places on the guild's map (stages.md), in the order they open. mix: [type, from (s),
+  // most, seconds per +1] (no ramp = the most from the start); ring: the crowd that closes in
+  // around you; hpMul and rateMul scale the place's monsters and how fast they come; after:
+  // the place you must make it to dawn in first; level: the level of the gear found there
+  // (items.md: gear goes by the place, not by the monster).
+  const STAGES = Object.freeze({
+    beach: Object.freeze({
+      id: 'beach', after: null, level: 1,
+      mix: [['snakelet', 0, 10, 0], ['lacedragon', 15, 9, 12], ['flyfish', 50, 6, 20], ['crab', 110, 5, 30]],
+      ring: { kind: 'snakes', first: 40, every: 45 },
+      elite: 'serpent', boss: 'islandfish', bossNear: false,
+      hpMul: 0.92, rateMul: 1,
+    }),
+    orchard: Object.freeze({
+      id: 'orchard', after: 'beach', level: 2,
+      mix: [['wailfruit', 0, 10, 0], ['spitbloom', 25, 5, 13], ['vinesnake', 55, 6, 16], ['walnut', 110, 5, 30]],
+      ring: { kind: 'bloom', first: 45, every: 50 },
+      elite: 'ripegiant', boss: 'eldertree', bossNear: true,
+      hpMul: 1.2, rateMul: 0.9,
+    }),
+  });
+  const STAGE_IDS = Object.freeze(Object.keys(STAGES));
+
+  /**
+   * How a place shows on the map for a character, from its dawns (place id -> nights it made it
+   * to dawn there): 'lit' once it made it to dawn there, 'open' once the place before it is lit
+   * (the first place always is), else 'fog' (stages.md: the fog clears where you make it to dawn).
+   */
+  function placeState(id, dawns) {
+    const S = STAGES[id], d = dawns || {};
+    if (!S) return 'fog';
+    if (d[id] >= 1) return 'lit';
+    return !S.after || d[S.after] >= 1 ? 'open' : 'fog';
+  }
+  // The first place's elite and boss (the names other files used before there were places).
+  const ELITE = STAGES.beach.elite;
+  const BOSS_TYPE = STAGES.beach.boss;
 
   // This week's notice on the guild board: glimmers +50%.
   const EVENT = Object.freeze({ id: 'glimmers', bonus: 0.5 });
@@ -219,6 +293,14 @@
     };
   }
 
+  /** A number in [0, 1) from two integers: each monster's own rhythm, without touching the spawn PRNG. */
+  function hash01(a, b) {
+    let h = Math.imul((a | 0) ^ 0x9e3779b9, 0x85ebca6b);
+    h = Math.imul(h ^ (h >>> 13) ^ Math.imul(b | 0, 0xc2b2ae35), 0x27d4eb2f);
+    h ^= h >>> 16;
+    return (h >>> 0) / 4294967296;
+  }
+
   function xpNeed(level) {
     return Math.round(8 + 5 * level + 0.6 * level * level);
   }
@@ -246,6 +328,7 @@
   /**
    * opts: { heroId (a job id), serverSeed (32 bytes), playerSeed (string), gameplaySeed (uint32),
    *         commitment (hex shown before the run; optional), viewW, viewH,
+   *         stage (a STAGES id; the beach when missing or unknown),
    *         skills ({ slot: level }, optional), gear ({ statId: total }, optional: items.js
    *         gearTotals), god (test only), noSpawn (test only) }
    * The run keeps the commitment that was shown before it started, so the end-of-run
@@ -272,8 +355,11 @@
     const weapons = {}, passives = {};
     for (const id of WEAPON_IDS) weapons[id] = 0;
     for (const id of PASSIVE_IDS) passives[id] = 0;
+    const place = Object.hasOwn(STAGES, opts.stage) ? STAGES[opts.stage] : STAGES.beach;
     const st = {
       hero: hero,
+      stage: place.id,
+      stageDef: place,
       tick: 0,
       time: 0,
       phase: 'play', // play | levelup | chest | won | lost
@@ -299,17 +385,19 @@
       arrows: [],
       stars: [],
       pulses: [],
-      shots: [],
+      shots: [],    // { kind: 'ink' | 'seed', x, y, vx, vy, r, dmg, life }
+      bombs: [],    // marked spots that burst: { kind: 'fruit' | 'dive', x, y, r, dmg, t (left), max, fx, fy }
       ws: { slashCd: 0.5, cuts: [], arrowCd: 0.4, starCd: 0.6, lampCd: 0.3 },
       grid: { head: new Int32Array(GRID * GRID), next: new Int32Array(1024), ox: 0, oy: 0 },
       qa: [], qb: [], qc: [],
+      mixW: new Float64Array(place.mix.length),
       spawnAcc: 0,
       nextEliteAt: ELITE_EVERY,
-      nextRingAt: RING_FIRST,
+      nextRingAt: place.ring.first,
       boss: null,
       bossSpawnTime: null,
       kills: 0,
-      tally: {},  // monsters defeated by type, elites and the boss included
+      tally: {},  // monsters defeated by type, elites and the boss included: for drops and the bestiary
       sacks: [],  // { kind: 'elite' | 'boss', type, t }: opened when the run ends (items.js)
       bonusAcc: 0,
       gemMerge: 0,
@@ -384,7 +472,7 @@
     const bigs = st.bigs;
     for (let k = 0; k < bigs.length; k++) {
       const e = bigs[k];
-      if (e.dead) continue;
+      if (e.dead || e.under) continue; // a boss under the sand cannot be touched or hit
       const dx = e.x - x, dy = e.y - y, rr = r + e.r;
       if (dx * dx + dy * dy <= rr * rr) out[n++] = e;
     }
@@ -433,19 +521,37 @@
     return { x: st.player.x + x, y: st.player.y + y };
   }
 
+  /**
+   * A new monster at (x, y). hpMul: its health multiplier; missing = how hard monsters are at
+   * this time in this place. Each one gets its own rhythm (when it leaps, which side it turns)
+   * from its id, so a behavior never shifts where monsters appear.
+   */
   function spawnEnemy(st, type, x, y, hpMul) {
     const T = ENEMY_TYPES[type];
     if (!T) throw new Error('unknown monster type ' + type);
-    const mul = hpMul || hpScale(st.time);
+    const mul = hpMul || hpScale(st.time) * st.stageDef.hpMul;
     const hp = Math.round(T.hp * mul);
+    const id = st.nextId++;
     const e = {
-      id: st.nextId++, type: type, x: x, y: y, vx: 0, vy: 0,
+      id: id, type: type, x: x, y: y, vx: 0, vy: 0,
       hp: hp, maxHp: hp, r: T.r, dmg: T.dmg,
       speed: T.speed * (0.92 + 0.16 * st.rng()),
       flash: 0, pulseMark: 0,
-      dead: false, big: T.r > SMALL_MAX_R, elite: type === ELITE, boss: type === BOSS_TYPE,
+      dead: false, big: T.r > SMALL_MAX_R, elite: !!T.elite, boss: !!T.boss,
       cx: 0, cy: 0, cdShot: 0, cdSpawn: 0,
+      mv: MV[T.move || 'chase'], push: T.push != null ? T.push : T.boss ? 0.04 : T.elite ? 0.25 : 1,
+      mode: 0,      // the step of its move: hop 1 = in the air; zigzag = its side; root 1 = rooted;
+                    // lunge 1 aim, 2 dash, 3 rest; roll 1 = stopped
+      timer: 0, ax: 0, ay: 0, ph: 0, spin: 1,
+      dive: !!(T.boss && BOSSES[type] && BOSSES[type].dive), dives: 0, under: false,
     };
+    switch (e.mv) {
+      case MV.wiggle: e.ph = hash01(id, 1) * Math.PI * 2; break;
+      case MV.hop: e.timer = hash01(id, 2) * MOVE.hop.rest; break;
+      case MV.zigzag: e.mode = hash01(id, 3) < 0.5 ? 0 : 1; e.timer = MOVE.zigzag.min + (MOVE.zigzag.max - MOVE.zigzag.min) * hash01(id, 4); break;
+      case MV.coil: e.spin = hash01(id, 5) < 0.5 ? -1 : 1; break;
+      case MV.roll: e.mode = 1; e.timer = 0.3; break;
+    }
     st.enemies.push(e);
     if (e.big) st.bigs.push(e);
     st.stats.spawned++;
@@ -453,15 +559,16 @@
   }
 
   function pickEnemyType(st, t) {
-    const wSnake = 10;
-    const wLace = t < 15 ? 0 : Math.min(9, (t - 15) / 12);
-    const wFly = t < 50 ? 0 : Math.min(6, (t - 50) / 20);
-    const wCrab = t < 110 ? 0 : Math.min(5, (t - 110) / 30);
-    let u = st.rng() * (wSnake + wLace + wFly + wCrab);
-    if ((u -= wSnake) < 0) return 'snakelet';
-    if ((u -= wLace) < 0) return 'lacedragon';
-    if ((u -= wFly) < 0) return 'flyfish';
-    return 'crab';
+    const mix = st.stageDef.mix, w = st.mixW;
+    let sum = 0;
+    for (let i = 0; i < mix.length; i++) {
+      const m = mix[i];
+      w[i] = t < m[1] ? 0 : m[3] ? Math.min(m[2], (t - m[1]) / m[3]) : m[2];
+      sum += w[i];
+    }
+    let u = st.rng() * sum;
+    for (let i = 0; i < mix.length - 1; i++) if ((u -= w[i]) < 0) return mix[i][0];
+    return mix[mix.length - 1][0];
   }
 
   /** Small sea snakes close in from every side at once. */
@@ -477,30 +584,60 @@
     pushEvent(st, { t: 'ring' });
   }
 
+  /** Spitting flowers spring up in a ring around you, already rooted: break a gap and run. */
+  function spawnBloom(st) {
+    const p = st.player;
+    const count = Math.min(12, 8 + Math.floor(st.time / 60));
+    const radius = Math.max(170, Math.min(320, Math.min(st.view.w, st.view.h) * 0.42));
+    const off = hash01(st.tick, 6) * Math.PI * 2;
+    for (let i = 0; i < count; i++) {
+      if (st.enemies.length >= MAX_ALIVE) break;
+      const a = off + (Math.PI * 2 * i) / count;
+      const e = spawnEnemy(st, 'spitbloom', p.x + Math.cos(a) * radius, p.y + Math.sin(a) * radius);
+      e.mode = 1;
+      e.cdShot = 1.2;
+    }
+    pushEvent(st, { t: 'ring' });
+  }
+
+  /** The place's boss at 4:30: off screen, or (bossNear) growing out of the ground in view. */
+  function spawnBoss(st) {
+    const S = st.stageDef, B = BOSSES[S.boss], p = st.player;
+    let pos;
+    if (S.bossNear) {
+      const long = Math.max(st.view.w, st.view.h);
+      const dist = Math.max(220, Math.min(330, long * 0.36));
+      const side = st.rng() < 0.5 ? -1 : 1;
+      const off = (st.rng() - 0.5) * 0.3 * Math.min(st.view.w, st.view.h);
+      pos = st.view.w >= st.view.h ? { x: p.x + side * dist, y: p.y + off } : { x: p.x + off, y: p.y + side * dist };
+    } else {
+      pos = spawnPoint(st, 140);
+    }
+    const b = spawnEnemy(st, S.boss, pos.x, pos.y, 1);
+    b.cdShot = (B.ink || B.bombs).first;
+    b.cdSpawn = B.minions.first;
+    st.boss = b;
+    st.bossSpawnTime = st.time;
+    pushEvent(st, { t: 'boss' });
+  }
+
   function spawnStep(st) {
     if (st.noSpawn) return;
-    const t = st.time;
-    if (!st.boss && t >= BOSS_TIME) {
-      const pos = spawnPoint(st, 140);
-      const b = spawnEnemy(st, BOSS_TYPE, pos.x, pos.y, 1);
-      b.cdShot = 2.0;
-      b.cdSpawn = 4.0;
-      st.boss = b;
-      st.bossSpawnTime = t;
-      pushEvent(st, { t: 'boss' });
-    }
+    const t = st.time, S = st.stageDef;
+    if (!st.boss && t >= BOSS_TIME) spawnBoss(st);
     if (t >= st.nextEliteAt) {
       st.nextEliteAt += ELITE_EVERY;
       const pos = spawnPoint(st, 80);
-      spawnEnemy(st, ELITE, pos.x, pos.y);
+      spawnEnemy(st, S.elite, pos.x, pos.y);
       st.stats.elites++;
       pushEvent(st, { t: 'elite' });
     }
     if (!st.boss && t >= st.nextRingAt) {
-      st.nextRingAt += RING_EVERY;
-      spawnRing(st);
+      st.nextRingAt += S.ring.every;
+      if (S.ring.kind === 'bloom') spawnBloom(st);
+      else spawnRing(st);
     }
-    let rate = spawnRate(t);
+    let rate = spawnRate(t) * S.rateMul;
     if (st.boss) rate *= 0.45;
     st.spawnAcc += rate * DT;
     while (st.spawnAcc >= 1) {
@@ -529,18 +666,31 @@
     if (p.inv > 0) p.inv = Math.max(0, p.inv - DT);
   }
 
+  const WIGGLE_W = (Math.PI * 2) / MOVE.wiggle.period;
+
+  /** A spitting flower's seed, flying at where you stand now. */
+  function spitSeed(st, e, ux, uy) {
+    const S = MOVE.root.seed;
+    st.shots.push({
+      kind: 'seed', x: e.x + ux * e.r, y: e.y + uy * e.r, vx: ux * S.speed, vy: uy * S.speed,
+      r: S.r, dmg: S.dmg, life: S.life,
+    });
+  }
+
   function moveEnemies(st) {
     const p = st.player, es = st.enemies;
     const damp = Math.exp(-7 * DT);
     const farX = st.view.w * 1.1 + 200, farY = st.view.h * 1.1 + 200;
     for (let i = 0; i < es.length; i++) {
       const e = es[i];
-      if (e.dead) continue;
+      if (e.dead || e.under) continue; // a boss under the sand moves in bossStep
       const dx = p.x - e.x, dy = p.y - e.y;
       if (!e.big && (dx > farX || dx < -farX || dy > farY || dy < -farY)) {
-        // Left far behind: come back in from the edge of the view.
+        // Left far behind: come back in from the edge of the view, starting its move over.
         const pos = spawnPoint(st, 60);
         e.x = pos.x; e.y = pos.y; e.vx = 0; e.vy = 0;
+        e.mode = e.mv === MV.zigzag ? e.mode : 0;
+        e.dmg = ENEMY_TYPES[e.type].dmg;
         continue;
       }
       if (e.frz > 0) { // frozen (the Mage's Freeze): it stays where it is, even when hit
@@ -549,12 +699,97 @@
         continue;
       }
       const d = Math.sqrt(dx * dx + dy * dy) || 1;
-      let sp = e.speed;
-      if (e.slowT > 0) { e.slowT -= DT; sp *= 1 - e.slow; } // the Island Fish is only slowed
+      let ux = dx / d, uy = dy / d, sp = e.speed;
+      if (e.slowT > 0) { e.slowT -= DT; sp *= 1 - e.slow; } // a boss is only slowed, never frozen
       if (e.big && d > 950) sp *= 3; // big ones catch up when far away
+      else {
+        switch (e.mv) {
+          case MV.wiggle: { // swims from side to side on its way to you
+            const s = Math.sin(e.ph + st.time * WIGGLE_W) * MOVE.wiggle.side;
+            const nx = ux - uy * s, ny = uy + ux * s;
+            ux = nx; uy = ny;
+            break;
+          }
+          case MV.rage: // fins flared after a hit: faster for a moment
+            if (e.timer > 0) { e.timer -= DT; sp *= MOVE.rage.mul; }
+            break;
+          case MV.hop: { // a short rest, then a leap at where you were when it jumped
+            const H = MOVE.hop;
+            e.timer -= DT;
+            if (e.timer <= 0) {
+              if (e.mode === 0) { e.mode = 1; e.timer += H.leap; e.ax = ux; e.ay = uy; }
+              else { e.mode = 0; e.timer += H.rest; }
+            }
+            if (e.mode === 1) { ux = e.ax; uy = e.ay; sp *= H.leapMul; } else sp *= H.restMul;
+            break;
+          }
+          case MV.zigzag: { // sideways: 45 degrees off, changing side now and then
+            const Z = MOVE.zigzag;
+            e.timer -= DT;
+            if (e.timer <= 0) { e.mode ^= 1; e.timer += Z.min + (Z.max - Z.min) * hash01(e.id, st.tick); }
+            const s = e.mode ? 1 : -1;
+            const nx = (ux - s * uy) * Math.SQRT1_2, ny = (uy + s * ux) * Math.SQRT1_2;
+            ux = nx; uy = ny;
+            break;
+          }
+          case MV.coil: { // circles you, closing in, then strikes
+            const C = MOVE.coil;
+            if (d > C.near && d < C.far) {
+              const nx = C.radial * ux - C.around * uy * e.spin, ny = C.radial * uy + C.around * ux * e.spin;
+              const n = Math.sqrt(nx * nx + ny * ny);
+              ux = nx / n; uy = ny / n;
+            }
+            break;
+          }
+          case MV.root: { // walks up, roots, and spits; pulls its roots up when you get away
+            const R = MOVE.root;
+            if (e.mode === 0) {
+              if (d <= R.stop) { e.mode = 1; e.cdShot = R.first; }
+            } else if (d > R.go) {
+              e.mode = 0;
+            }
+            if (e.mode === 1) {
+              sp = 0;
+              e.cdShot -= DT;
+              if (e.cdShot <= 0) { e.cdShot += R.every; spitSeed(st, e, ux, uy); }
+            }
+            break;
+          }
+          case MV.lunge: { // stops and aims (a line shows where), whips along it, rests
+            const L = MOVE.lunge;
+            e.cdShot -= DT;
+            if (e.mode === 0) {
+              if (d <= L.reach && e.cdShot <= 0) { e.mode = 1; e.timer = L.aim; e.ax = ux; e.ay = uy; e.cdShot = L.every; }
+            } else {
+              e.timer -= DT;
+              if (e.timer <= 0) {
+                if (e.mode === 1) { e.mode = 2; e.timer += L.dash; e.dmg = L.dmg; }
+                else if (e.mode === 2) { e.mode = 3; e.timer += L.rest; e.dmg = ENEMY_TYPES[e.type].dmg; }
+                else e.mode = 0;
+              }
+            }
+            if (e.mode === 2) { ux = e.ax; uy = e.ay; sp *= L.mul; }
+            else if (e.mode !== 0) sp = 0;
+            break;
+          }
+          case MV.roll: { // rolls straight where you were, stops, wobbles, aims again
+            const Ro = MOVE.roll;
+            e.timer -= DT;
+            if (e.timer <= 0) {
+              if (e.mode === 1) { e.mode = 0; e.timer += Ro.roll; e.ax = ux; e.ay = uy; }
+              else { e.mode = 1; e.timer += Ro.wobble; }
+            }
+            if (e.mode === 0) { ux = e.ax; uy = e.ay; } else sp = 0;
+            break;
+          }
+          case MV.still:
+            sp = 0;
+            break;
+        }
+      }
       const stop = d < (p.r + e.r) * 0.5 ? 0 : 1;
-      e.x += (dx / d * sp * stop + e.vx) * DT;
-      e.y += (dy / d * sp * stop + e.vy) * DT;
+      e.x += (ux * sp * stop + e.vx) * DT;
+      e.y += (uy * sp * stop + e.vy) * DT;
       e.vx *= damp; e.vy *= damp;
       if (e.flash > 0) e.flash -= DT;
     }
@@ -609,20 +844,47 @@
 
   /** src: what hit it (DEALT_BY), so the end can show what each attack did. */
   function damageEnemy(st, e, amount, fromX, fromY, knock, src) {
-    if (e.dead) return;
+    if (e.dead || e.under) return;
     const dmg = Math.max(1, Math.round(amount));
     st.dealt[src] = (st.dealt[src] || 0) + Math.min(dmg, e.hp); // only the health it really took
     e.hp -= dmg;
     e.flash = 0.1;
     pushEvent(st, { t: 'dmg', x: e.x, y: e.y - e.r, v: dmg });
-    if (knock > 0) {
+    if (knock > 0 && e.push > 0 && !(e.mv === MV.root && e.mode === 1)) { // rooted flowers stay put
       const dx = e.x - fromX, dy = e.y - fromY;
       const d = Math.sqrt(dx * dx + dy * dy) || 1;
-      const k = knock * (e.boss ? 0.04 : e.elite ? 0.25 : 1);
+      const k = knock * e.push;
       e.vx += (dx / d) * k;
       e.vy += (dy / d) * k;
     }
     if (e.hp <= 0) killEnemy(st, e);
+    else if (e.mv === MV.rage) e.timer = MOVE.rage.time;
+    else if (e.dive) maybeDive(st, e);
+  }
+
+  /** A boss that sinks when hurt: past one of its marks it goes under (once, however many marks one hit crosses). */
+  function maybeDive(st, b) {
+    const at = BOSSES[b.type].dive.at, f = b.hp / b.maxHp;
+    if (b.dives >= at.length || f > at[b.dives]) return;
+    while (b.dives < at.length && f <= at[b.dives]) b.dives++;
+    b.under = true;
+    b.mode = 0;
+    b.timer = 0;
+    b.vx = 0; b.vy = 0;
+    pushEvent(st, { t: 'dive', x: b.x, y: b.y });
+  }
+
+  /** A monster that breaks into pieces: they bounce apart across your line toward it. */
+  function splitInto(st, e, type, n) {
+    const p = st.player;
+    const a0 = Math.atan2(p.y - e.y, p.x - e.x) + Math.PI / 2;
+    for (let i = 0; i < n; i++) {
+      if (st.enemies.length >= MAX_ALIVE) break;
+      const a = a0 + (Math.PI * 2 * i) / n;
+      const c = spawnEnemy(st, type, e.x + Math.cos(a) * e.r * 0.5, e.y + Math.sin(a) * e.r * 0.5);
+      c.vx = Math.cos(a) * SPLIT_PUSH;
+      c.vy = Math.sin(a) * SPLIT_PUSH;
+    }
   }
 
   /** A glimmer of light on the sand: what a monster leaves when it breaks up. */
@@ -648,9 +910,10 @@
       pushEvent(st, { t: 'sack', kind: kind, x: e.x, y: e.y });
     }
     if (e.boss) return;
-    let v = ENEMY_TYPES[e.type].xp;
-    if (e.type === 'lacedragon' && st.rng() < 0.15) v = 3;
-    if (e.type === 'crab' && st.rng() < 0.15) v = 10;
+    const T = ENEMY_TYPES[e.type];
+    let v = T.xp;
+    if (T.luck && st.rng() < T.luck[0]) v = T.luck[1];
+    if (T.split) splitInto(st, e, T.split[0], T.split[1]);
     if (e.elite) {
       dropGem(st, e.x - 14, e.y, 10);
       dropGem(st, e.x + 14, e.y, 10);
@@ -960,31 +1223,99 @@
 
   // ---------------------------------------------------------------- boss
 
+  /** A ring of ink drops thrown out from the boss. */
+  function inkRing(st, b, count) {
+    const I = BOSSES[b.type].ink;
+    const off = st.time * 0.7;
+    for (let i = 0; i < count; i++) {
+      const a = off + (Math.PI * 2 * i) / count;
+      st.shots.push({
+        kind: 'ink', x: b.x + Math.cos(a) * b.r * 0.8, y: b.y + Math.sin(a) * b.r * 0.8,
+        vx: Math.cos(a) * I.speed, vy: Math.sin(a) * I.speed,
+        r: SHOT_R, dmg: I.dmg, life: I.life,
+      });
+    }
+    pushEvent(st, { t: 'bossShot' });
+  }
+
+  /** Fruit thrown at you: one where you stand, the rest near you; each spot is marked until it bursts. */
+  function fruitBombs(st, b) {
+    const F = BOSSES[b.type].bombs, p = st.player;
+    const n = b.hp / b.maxHp <= F.low ? F.countLow : F.count;
+    for (let i = 0; i < n; i++) {
+      let x = p.x, y = p.y;
+      if (i > 0) {
+        const a = st.rng() * Math.PI * 2, r = F.spread * Math.sqrt(st.rng());
+        x += Math.cos(a) * r;
+        y += Math.sin(a) * r;
+      }
+      st.bombs.push({ kind: 'fruit', x: x, y: y, r: F.r, dmg: F.dmg, t: F.warn, max: F.warn, fx: b.x, fy: b.y });
+    }
+    pushEvent(st, { t: 'bossShot' });
+  }
+
+  /** Under the sand: head for you, then mark where it comes up; it comes up when the mark bursts. */
+  function diveStep(st, b) {
+    const D = BOSSES[b.type].dive, p = st.player;
+    b.timer += DT;
+    if (b.mode === 0) {
+      const dx = p.x - b.x, dy = p.y - b.y, d = Math.sqrt(dx * dx + dy * dy) || 1;
+      const step = Math.min(d, D.speed * DT);
+      b.x += (dx / d) * step;
+      b.y += (dy / d) * step;
+      if (b.timer >= D.under - D.warn) {
+        b.mode = 1;
+        b.x = p.x; b.y = p.y;
+        st.bombs.push({ kind: 'dive', x: p.x, y: p.y, r: D.r, dmg: D.dmg, t: D.warn, max: D.warn, fx: b.x, fy: b.y });
+      }
+    } else if (b.timer > D.under + 0.5) {
+      surface(st, b); // the mark is gone (never in a normal run): come up anyway
+    }
+  }
+
+  function surface(st, b) {
+    b.under = false;
+    b.mode = 0;
+    b.timer = 0;
+    inkRing(st, b, BOSSES[b.type].dive.ring);
+    pushEvent(st, { t: 'surface', x: b.x, y: b.y });
+  }
+
   function bossStep(st) {
     const b = st.boss;
     if (!b || b.dead) return;
+    if (b.under) { diveStep(st, b); return; } // no ink and no calls while under
+    const B = BOSSES[b.type];
     b.cdShot -= DT;
     b.cdSpawn -= DT;
     if (b.cdShot <= 0) {
-      b.cdShot = BOSS.shotEvery;
-      const off = st.time * 0.7;
-      for (let i = 0; i < BOSS.shotCount; i++) {
-        const a = off + (Math.PI * 2 * i) / BOSS.shotCount;
-        st.shots.push({
-          x: b.x + Math.cos(a) * b.r * 0.8, y: b.y + Math.sin(a) * b.r * 0.8,
-          vx: Math.cos(a) * BOSS.shotSpeed, vy: Math.sin(a) * BOSS.shotSpeed,
-          r: SHOT_R, dmg: BOSS.shotDmg, life: BOSS.shotLife,
-        });
-      }
-      pushEvent(st, { t: 'bossShot' });
+      if (B.ink) { b.cdShot = B.ink.every; inkRing(st, b, B.ink.count); }
+      else { b.cdShot = B.bombs.every; fruitBombs(st, b); }
     }
     if (b.cdSpawn <= 0) {
-      b.cdSpawn = BOSS.minionEvery;
-      for (let i = 0; i < BOSS.minions; i++) {
+      const M = B.minions;
+      b.cdSpawn = M.every;
+      for (let i = 0; i < M.count; i++) {
         if (st.enemies.length >= MAX_ALIVE) break;
-        const a = (Math.PI * 2 * i) / BOSS.minions;
-        spawnEnemy(st, i % 2 ? 'lacedragon' : 'snakelet', b.x + Math.cos(a) * (b.r + 24), b.y + Math.sin(a) * (b.r + 24));
+        const a = (Math.PI * 2 * i) / M.count;
+        spawnEnemy(st, M.types[i % M.types.length], b.x + Math.cos(a) * (b.r + 24), b.y + Math.sin(a) * (b.r + 24));
       }
+    }
+  }
+
+  /** Marked spots burst when their time is up: inside the mark, you are hit. */
+  function bombsStep(st) {
+    const p = st.player, bs = st.bombs;
+    for (let i = bs.length - 1; i >= 0; i--) {
+      const b = bs[i];
+      b.t -= DT;
+      if (b.t > 0) continue;
+      bs[i] = bs[bs.length - 1];
+      bs.pop();
+      const dx = p.x - b.x, dy = p.y - b.y, rr = b.r + p.r * 0.8;
+      if (dx * dx + dy * dy <= rr * rr) hurtPlayer(st, b.dmg);
+      pushEvent(st, { t: 'burst', kind: b.kind, x: b.x, y: b.y, r: b.r });
+      if (b.kind === 'dive' && st.boss && st.boss.under) surface(st, st.boss);
     }
   }
 
@@ -1214,6 +1545,7 @@
           if (Math.abs(e.x - p.x) <= hw + e.r && Math.abs(e.y - p.y) <= hh + e.r) damageEnemy(st, e, BOMB_DMG, p.x, p.y, 200, 'bomb');
         }
         st.shots.length = 0;
+        for (let i = st.bombs.length - 1; i >= 0; i--) if (st.bombs[i].kind === 'fruit') st.bombs.splice(i, 1);
         pushEvent(st, { t: 'bomb' });
         cleanup(st);
         if (st.boss && st.boss.dead) win(st);
@@ -1335,6 +1667,7 @@
     weaponsStep(st);
     bossStep(st);
     shotsStep(st);
+    bombsStep(st);
     if (st.phase !== 'play') return;
     pickupsStep(st);
     cleanup(st);
@@ -1355,6 +1688,12 @@
     AREA_STAT: AREA_STAT,
     PASSIVES: PASSIVES,
     ENEMY_TYPES: ENEMY_TYPES,
+    MOVE: MOVE,
+    BOSSES: BOSSES,
+    STAGES: STAGES,
+    STAGE_IDS: STAGE_IDS,
+    placeState: placeState,
+    MV: MV,
     ELITE: ELITE,
     BOSS_TYPE: BOSS_TYPE,
     EVENT: EVENT,
@@ -1375,6 +1714,7 @@
     reachOf: reachOf,
     pickupRadius: pickupRadius,
     spawnEnemy: spawnEnemy,
+    damageEnemy: damageEnemy,
     xpNeed: xpNeed,
     mulberry32: mulberry32,
   };

@@ -84,6 +84,16 @@ kbd.key { display: inline-block; min-width: 30px; text-align: center; font-famil
 .sound-switch[aria-checked="true"] .switch-track::after { transform: translateX(18px); background: #ffffff; }
 @media (prefers-reduced-motion: reduce) { .switch-track::after { transition: none; } }
 
+/* The guild's map: drawn on its canvas; the places you can pick are see-through buttons over their
+   pictures, 出發 at the bottom, ✕ top right */
+.map-screen { position: fixed; inset: 0; z-index: 8; overflow: hidden; background: #dcc9a0; }
+.map-screen canvas { position: absolute; left: 0; top: 0; display: block; }
+.map-places { position: absolute; inset: 0; pointer-events: none; }
+.map-places .place { position: absolute; pointer-events: auto; padding: 0; background: transparent; border: 0; border-radius: 40%; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.map-places .place:focus-visible { outline: 3px solid #2f56c8; outline-offset: 2px; }
+.map-go { position: absolute; left: 50%; bottom: max(18px, env(safe-area-inset-bottom)); transform: translateX(-50%); min-width: 9em; box-shadow: 0 6px 18px rgba(0,0,0,.35); }
+.map-close { position: absolute; right: 14px; top: 13px; background: rgba(10,12,28,.85); border-color: #5a6fd1; }
+
 /* The desk and the character maker: whole screens over the canvas, on a wooden desk */
 .screen { position: fixed; inset: 0; z-index: 8; overflow: auto; display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 14px; padding: 64px 20px 28px;
   background:

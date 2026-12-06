@@ -6,7 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>地圖外（暫名）</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="style.css?v=d642140">
+<link rel="stylesheet" href="style.css?v=fb2ec3c">
 </head>
 <body>
 <canvas id="game"></canvas>
@@ -41,6 +41,15 @@
     </div>
     <button type="button" id="btnMakeBack" class="icon-btn panel-x" data-i18n="panel.close" data-i18n-label="panel.closeLabel"></button>
   </div>
+</section>
+
+<!-- The guild's map (map.js): 出發 in town opens it. The places are drawn on its canvas; the ones you
+     can pick are buttons over them, their names read aloud only. -->
+<section id="mapOv" class="map-screen hidden" role="dialog" aria-modal="true">
+  <canvas id="mapCv"></canvas>
+  <div id="mapPlaces" class="map-places"></div>
+  <button type="button" id="btnMapGo" class="primary big map-go" data-i18n="map.go"></button>
+  <button type="button" id="btnMapClose" class="icon-btn map-close" data-i18n="panel.close" data-i18n-label="panel.closeLabel"></button>
 </section>
 
 <!-- Lobby: the plaza is drawn on the canvas and fills the screen. In its top left corner, you: your
@@ -93,8 +102,8 @@
   <div class="hud-right">
     <button type="button" id="btnPause" class="pause-btn" data-i18n="hud.pause" data-i18n-label="hud.pauseLabel"></button>
   </div>
-  <!-- The Island Fish's bar: its picture and how much is left (its name is read aloud). A run shows
-       no banners: the serpent is told by how it looks, the Island Fish by this bar. -->
+  <!-- The boss's bar: its picture and how much is left (its name is read aloud; game.js sets it for
+       the place). A run shows no banners: an elite is told by how it looks, the boss by this bar. -->
   <div class="boss-bar hidden" id="bossBar" role="img" data-i18n-label="enemy.islandfish"><div class="fill" id="bossFill"></div><span class="bar-text" id="bossText"></span></div>
 </div>
 
@@ -304,16 +313,18 @@
   </div>
 </section>
 
-<script src="fair.js?v=d642140"></script>
-<script src="i18n.js?v=d642140"></script>
-<script src="skills.js?v=d642140"></script>
-<script src="game-core.js?v=d642140"></script>
-<script src="items.js?v=d642140"></script>
-<script src="lobby.js?v=d642140"></script>
-<script src="save.js?v=d642140"></script>
-<script src="world-art.js?v=d642140"></script>
-<script src="sound/sounds.js?v=d642140"></script>
-<script src="sound/engine.js?v=d642140"></script>
-<script src="game.js?v=d642140"></script>
+<script src="fair.js?v=fb2ec3c"></script>
+<script src="i18n.js?v=fb2ec3c"></script>
+<script src="skills.js?v=fb2ec3c"></script>
+<script src="game-core.js?v=fb2ec3c"></script>
+<script src="items.js?v=fb2ec3c"></script>
+<script src="lobby.js?v=fb2ec3c"></script>
+<script src="save.js?v=fb2ec3c"></script>
+<script src="world-art.js?v=fb2ec3c"></script>
+<script src="stage-art.js?v=fb2ec3c"></script>
+<script src="map.js?v=fb2ec3c"></script>
+<script src="sound/sounds.js?v=fb2ec3c"></script>
+<script src="sound/engine.js?v=fb2ec3c"></script>
+<script src="game.js?v=fb2ec3c"></script>
 </body>
 </html>
