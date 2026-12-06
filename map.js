@@ -7,10 +7,10 @@
  * Each place is a button over its picture. Pressing one picks it: its card shows what is there
  * (game.js fills it). Pressing the picked one again, or the card's glowing ▶, sets out; the place
  * picked when the map opens sets out at the first press. Your own figure stands on the place you
- * would set out to, at the end of the path from the town's gate. A place in the fog can be picked
- * to see its card, but pressing it again only shakes it: nobody can go there yet. Reaching dawn in
- * a place lights it (a fire in its bowl, drawn in colour, its boss beside it) and brings the next
- * place out of the fog.
+ * would set out to, at the end of the path from the town's gate. A place in the fog has the big 🔒
+ * on its cloud (the one every "can't pick it yet" shows); it can be picked to see its card, but
+ * pressing it again only shakes it: nobody can go there yet. Reaching dawn in a place lights it (a
+ * fire in its bowl, drawn in colour, its boss beside it) and brings the next place out of the fog.
  *
  *   PlaceMap.open({ places: [{ id, state: 'open' | 'lit' | 'fog', name, boss }], town, pick, label,
  *                   hero: { job, look, gear }, card(place), go(id), close(), still })
@@ -78,6 +78,14 @@
       n.style.top = (L.s * 0.94) + 'px';
       n.setAttribute('aria-hidden', 'true');
       b.append(n);
+      if (fog) { // the big 🔒 on its cloud, the one every "can't pick it yet" shows (game.js lockMark)
+        const k = doc.createElement('span');
+        k.className = 'lock-mark';
+        k.textContent = '🔒';
+        k.setAttribute('aria-hidden', 'true');
+        k.style.top = (L.s * 0.5) + 'px';
+        b.append(k);
+      }
       b.addEventListener('pointerdown', () => { if (cur) cur.down = cur.sel; });
       b.addEventListener('click', (e) => press(p.id, e));
       b.addEventListener('focus', () => choose(p.id));

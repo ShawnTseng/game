@@ -98,6 +98,7 @@ kbd.key { display: inline-block; min-width: 30px; text-align: center; font-famil
 .map-places .place[aria-pressed="true"]:focus-visible { outline: none; } /* the turning ring marks it already */
 .place-name { position: absolute; left: 50%; transform: translateX(-50%); padding: 1px 10px 2px; border-radius: 999px; background: rgba(250,244,228,.92); border: 1.5px solid rgba(42,26,16,.5); color: #2a1a10; font-weight: 800; font-size: 15px; line-height: 1.35; white-space: nowrap; pointer-events: none; }
 .place.fog .place-name { border-style: dashed; color: rgba(42,26,16,.75); }
+.place > .lock-mark { position: absolute; left: 50%; transform: translate(-50%, -50%); pointer-events: none; } /* on the cloud; its top is set in map.js */
 .map-card { position: absolute; z-index: 1; display: flex; align-items: center; gap: 14px; max-width: 420px; padding: 10px 12px 10px 14px; border-radius: 10px; background: rgba(250,244,228,.97); border: 2px solid #2a1a10; color: #2a1a10; box-shadow: 0 8px 22px rgba(40,26,10,.35); }
 /* beside a place, the card is a speech bubble: an ink-edged tail (the card's own colour) toward its place */
 .map-card[data-side]::before, .map-card[data-side]::after { content: ''; position: absolute; border-style: solid; border-color: transparent; }
@@ -108,7 +109,7 @@ kbd.key { display: inline-block; min-width: 30px; text-align: center; font-famil
 .map-card[data-side="right"]::before { left: -26px; border-right: 14px solid #2a1a10; }
 .map-card[data-side="right"]::after { left: -22px; border-right: 12px solid #faf4e4; }
 .map-card.docked { left: 12px; right: 12px; bottom: max(12px, env(safe-area-inset-bottom)); max-width: 440px; margin: 0 auto; }
-.map-card.fog { gap: 0; }
+.map-card.fog { gap: 0; border-style: dashed; }
 .mc-info { min-width: 0; flex: 1; }
 .mc-wrap { display: flex; flex-direction: column; gap: 6px; }
 .mc-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
@@ -336,6 +337,15 @@ table.odds tr.picked td { color: var(--gold); }
 @keyframes lootHide { to { transform: rotateY(90deg); visibility: hidden; } }
 @keyframes lootShow { to { transform: rotateY(0deg); } }
 @media (max-width: 600px) { .loot-card { width: 136px; height: 240px; } .loot-pic { width: 92px; height: 86px; } }
+/* Can't use it, can't pick it yet: a piece for another job, a slot of the skill tree that needs
+   another first, a place still in the fog. One look everywhere, every cue at once so that any one
+   alone still says it (never colour alone): it goes grey, its border is dashed, the one big 🔒 sits
+   on it (the same size wherever it is), and what it waits for shows by it (the job's picture, the
+   slot it needs, the fog's ？). */
+:root { --lock: #7e86ad; --lock-text: #9aa1c4; }
+.lock-mark { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 50%;
+  background: #15182c; border: 2px dashed #b9bfdc; font-size: 17px; line-height: 1; box-shadow: 0 0 0 2px rgba(10,12,28,.45); }
+@media (max-width: 600px) { .lock-mark { width: 28px; height: 28px; font-size: 15px; } }
 /* The bag (items.md): you on the left (the three numbers over you, your three slots beside you,
    head, body and hand from the top, each with its word under it), the pieces on the right in a row
    per slot (the row starts with the slot's grey outline), the picked one along the bottom. Every
@@ -357,6 +367,10 @@ table.odds tr.picked td { color: var(--gold); }
 .slot-word { font-size: 12.5px; line-height: 1.1; color: var(--muted); font-weight: 700; }
 .bag-fig { display: block; flex: 1; min-width: 0; height: 252px; }
 .bag-grid { display: flex; flex-direction: column; gap: 10px; max-height: 376px; overflow: auto; margin-top: 46px; padding: 5px; } /* three rows of tiles with their names, then it scrolls */
+/* its scroll bar always shows when there is more below (your other characters' rows are under yours) */
+.bag-grid::-webkit-scrollbar { width: 10px; }
+.bag-grid::-webkit-scrollbar-track { background: rgba(255,255,255,.04); border-radius: 5px; }
+.bag-grid::-webkit-scrollbar-thumb { background: #4a5488; border: 2px solid var(--panel); border-radius: 5px; }
 .bag-row { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 8px; align-items: start; }
 .bag-row + .bag-row { padding-top: 10px; border-top: 1px solid var(--line); }
 .row-pic { display: flex; align-items: center; justify-content: center; height: 80px; }
@@ -382,12 +396,17 @@ table.odds tr.picked td { color: var(--gold); }
 .tile-frame:not(.r1)::before { border-radius: 0; clip-path: polygon(calc(var(--cut) - 1px) 0, calc(100% - var(--cut) + 1px) 0, 100% calc(var(--cut) - 1px), 100% calc(100% - var(--cut) + 1px), calc(100% - var(--cut) + 1px) 100%, calc(var(--cut) - 1px) 100%, 0 calc(100% - var(--cut) + 1px), 0 calc(var(--cut) - 1px)); }
 .tile-frame.r4::before { inset: 3px; box-shadow: inset 0 0 0 2px var(--panel2), inset 0 0 0 3px var(--rc); }
 .tile-stars { font-size: 10px; line-height: 12px; }
-/* 🔒 sits over the picture's corner, with a ring of the panel's colour */
-.tile-lock { position: absolute; left: 6px; top: 3px; z-index: 2; font-size: 11px; line-height: 14px;
-  text-shadow: 0 0 2px var(--panel2), 0 0 2px var(--panel2), 0 0 3px var(--panel2); }
-.tile-pic { display: flex; align-items: center; justify-content: center; height: 46px; margin: 1px 0; }
+.tile-pic { position: relative; display: flex; align-items: center; justify-content: center; height: 46px; margin: 1px 0; }
 .tile-name { max-width: 100%; font-size: 11px; line-height: 1.15; font-weight: 700; text-align: center; overflow-wrap: break-word; }
-.bag-tile.off .tile-pic { opacity: .5; }
+/* Another job's piece (12/6, Shawn: 「不可以用的裝備, 不夠明顯」): the whole tile goes grey (its frame,
+   stars, picture, name and number; its rarity still shows by the stars and the frame's shape), the
+   frame is dashed, and the big 🔒 sits on its picture. Its row starts with that job's picture. */
+.bag-tile.off .tile-frame, .bag-pick.off .pick-frame { --rc: var(--lock); background: var(--panel2); outline: 2px dashed var(--rc); outline-offset: -2px; }
+.bag-tile.off .tile-pic > img.pic, .bag-pick.off .pick-pic > img.pic { filter: grayscale(1); opacity: .45; }
+.bag-tile.off .tile-name, .bag-tile.off .tile-v, .bag-pick.off .pick-text { color: var(--lock-text); }
+.bag-tile.off .tile-v > img.pic, .bag-pick.off .pick-stat > img.pic { filter: grayscale(1); opacity: .55; }
+.tile-pic > .lock-mark { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); }
+.bag-row.job + .bag-row, .bag-row + .bag-row.job { border-top-style: dashed; } /* below the line: for your other characters */
 .tile-pic > img.pic, .pick-pic > img.pic, .row-pic > img.pic, .bag-tile.empty > img.pic { display: block; max-width: 100%; max-height: 100%; object-fit: contain; } /* made for the width it opened at: a phone turned upright keeps them in */
 .tile-v { display: inline-flex; align-items: center; gap: 2px; margin-top: auto; padding-top: 2px; font-size: 12.5px; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .bag-pick { grid-column: 1 / -1; display: flex; align-items: center; gap: 18px; padding: 10px 16px; border: 1px solid var(--line); border-radius: 14px; background: rgba(255,255,255,.03); }
@@ -400,7 +419,8 @@ table.odds tr.picked td { color: var(--gold); }
 .pick-rare .stars { font-size: 15px; line-height: 16px; }
 .pick-stat { display: inline-flex; align-items: center; gap: 4px; font-size: 21px; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .pick-to { white-space: nowrap; }
-.pick-lock { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; font-size: 19px; }
+.pick-lock { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; }
+.bag-pick.off .pick-text { --rc: var(--lock); }
 #btnBagWear { margin-left: auto; min-width: 116px; padding: 10px 18px; font-size: 17px; }
 @media (prefers-reduced-motion: reduce) { .bag-num.bump b { animation: none; } }
 @media (max-width: 600px) {
@@ -455,7 +475,7 @@ table.odds tr.picked td { color: var(--gold); }
 
 /* Skill tree. A node's state is told by colour, symbol and border at once:
    can: orange, ＋, solid border | max: blue fill, ◆, thick border
-   lock: grey, 🔒, dashed border, what it needs | idle (no points now): plain, no symbol */
+   lock: grey, the big 🔒, dashed border, what it needs | idle (no points now): plain, no symbol */
 .skills-panel { max-width: 660px; }
 .skills-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 12px; }
 .skills-head h2 { margin: 0 auto 0 0; font-size: 21px; }
@@ -511,8 +531,10 @@ table.odds tr.picked td { color: var(--gold); }
 .node.max { border: 3px solid var(--pass); background: rgba(95,180,255,.2); padding: 7px 9px; }
 .node.max .n-mark, .node.max .dots { color: var(--pass); }
 .node.max:hover:not(:disabled) { border-color: var(--pass); }
-.node.lock { border-style: dashed; border-color: #5d6488; background: rgba(255,255,255,.02); color: #a7aed0; }
-.node.lock:hover:not(:disabled) { border-color: #8a91b8; }
+.node.lock { border-style: dashed; border-color: var(--lock); background: rgba(255,255,255,.02); color: var(--lock-text); }
+.node.lock:hover:not(:disabled) { border-color: #a3aad0; }
+.node.lock .n-icon { filter: grayscale(1); opacity: .55; } /* the slot it needs keeps its colour: that is the one to look for */
+.node.lock .n-mark { margin: -6px -4px -6px auto; } /* the big 🔒 where ＋ and ◆ go, the line no taller */
 .node.sel { box-shadow: 0 0 0 3px rgba(255,255,255,.9); }
 /* lines from a slot to the slots that need it: solid once the need is met, dashed before */
 .link { position: relative; }

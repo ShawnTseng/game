@@ -245,6 +245,26 @@
       .map(function (x) { return x.it; });
   }
 
+  /**
+   * The bag in rows, as it shows: a row per slot (BAG_ORDER) with the pieces a character of job can
+   * put on, then a row per other job (Core.HEROES' order) with the pieces only that job can put on,
+   * so another job's weapon reads "for your other character" (12/6: they looked like your own). A
+   * row with nothing is left out; each keeps the bag's order. [{ slot, items } or { job, items }]
+   */
+  function bagRows(save, job) {
+    const list = bag(save, job), rows = [];
+    const owner = function (it) { return canWear(job, it) ? '' : BASES[it.base].job || ''; };
+    BAG_ORDER.forEach(function (s) {
+      const items = list.filter(function (it) { return !owner(it) && BASES[it.base].slot === s; });
+      if (items.length) rows.push({ slot: s, items: items });
+    });
+    Core.HEROES.forEach(function (h) {
+      const items = list.filter(function (it) { return owner(it) === h.id; });
+      if (items.length) rows.push({ job: h.id, items: items });
+    });
+    return rows;
+  }
+
   /** Whether rarity rare of a piece (its base) was ever got: the collection book's light. */
   function gotRare(save, base, rare) {
     const f = save && save.found && has(save.found, base) ? save.found[base] : null;
@@ -338,6 +358,7 @@
     gearLooks: gearLooks,
     compare: compare,
     bag: bag,
+    bagRows: bagRows,
     receive: receive,
     gotRare: gotRare,
     wear: wear,

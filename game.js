@@ -269,6 +269,16 @@
     if (text != null) n.textContent = text;
     return n;
   }
+  /**
+   * The one 🔒 of "can't use it, can't pick it yet", the same size wherever it sits (style.css
+   * .lock-mark): on another job's piece in the bag and in the bar under it, on a slot of the skill
+   * tree that needs another first, on a place in the fog and its card. What it waits for is beside it.
+   */
+  function lockMark() {
+    const m = el('span', 'lock-mark', '🔒');
+    m.setAttribute('aria-hidden', 'true');
+    return m;
+  }
   /** A level out of max as dots, the way the skill tree shows it; fresh marks the dot just reached. */
   function pipsEl(cls, lv, max, fresh) {
     const box = el('span', 'dots' + (cls ? ' ' + cls : ''));
@@ -672,11 +682,12 @@
    * read): its name, 建議 Lv (the level it is made for) and 霧散 N 次 (how often the fog lifted
    * for this character there: the save's dawns, since 12/6 撐到霧散 is how a night is won); under
    * them its monsters as pictures as you meet them (what one breaks into smaller), its elite
-   * bigger and its boss biggest with 王 beside it (a shadow until met). A place in the fog shows ？
-   * and its level only.
+   * bigger and its boss biggest with 王 beside it (a shadow until met). A place in the fog shows the
+   * big 🔒, ？ and its level only, on a dashed card.
    */
   function mapCardOf(p) {
     const box = el('div', 'mc-wrap'), head = el('div', 'mc-head'), fog = p.state === 'fog';
+    if (fog) head.append(lockMark());
     head.append(el('b', 'mc-name', fog ? '？' : p.name), el('span', 'mc-lv', t('map.suggest', { lv: t('char.lv', { lv: p.lv }) })));
     box.append(head);
     if (fog) return box;
@@ -2730,10 +2741,10 @@
   }
 
   /**
-   * A slot: its picture and name, ＋ when it can take a level and ◆ when full, and its level as
-   * dots; the bar under the tree says what the picked one does. A level the plan adds is
-   * a hollow diamond and a level it takes back a crossed ring, so the plan shows by shape, not by
-   * colour alone.
+   * A slot: its picture and name, ＋ when it can take a level, ◆ when full, the big 🔒 (and the
+   * slot it needs) until it can, and its level as dots; the bar under the tree says what the picked
+   * one does. A level the plan adds is a hollow diamond and a level it takes back a crossed ring, so
+   * the plan shows by shape, not by colour alone.
    */
   function nodeEl(h, nd) {
     const id = plan.job, lv = h.skills[nd.slot] || 0, was = plan.from.skills[nd.slot] || 0;
@@ -2749,9 +2760,11 @@
       el('span', 'n-mark', st === 'can' ? '＋' : st === 'max' ? '◆' : ''));
     b.append(top);
     if (st === 'lock') {
-      // 🔒 and the slot it needs, with one dot per level it needs: filled as far as that slot has come
+      // the big 🔒 where ＋ and ◆ go; under it the slot it needs, in its colour, with one dot per
+      // level it needs: filled as far as that slot has come
+      top.lastChild.append(lockMark());
       const need = nd.need.find((q) => (h.skills[q[0]] || 0) < q[1]);
-      const n = richEl('span', 'n-need', '🔒 ' + picMark(slotCode(id, need[0])) + ' ', 'need');
+      const n = richEl('span', 'n-need', picMark(slotCode(id, need[0])) + ' ', 'need');
       n.append(pipsEl('need-dots', Math.min(h.skills[need[0]] || 0, need[1]), need[1]));
       b.append(n);
     } else {
@@ -3241,10 +3254,21 @@
     return [['slot.power', pct(n.dmg)], ['slot.hp', String(Math.round(n.hp))], ['slot.move', pct(n.speed)]];
   }
 
+  /**
+   * The bag's rows, top to bottom (Items.bagRows): a row per slot with the pieces this character
+   * can put on, the slot's outline at its start; then a row per other job with the pieces only that
+   * job can put on, that job's picture at its start ("for your other character").
+   */
+  function bagRows(c) {
+    return Items.bagRows(save, c.job).map((r) => (r.job
+      ? { job: r.job, head: r.job, label: t('hero.' + r.job + '.name'), tiles: r.items }
+      : { head: PART_PIC[r.slot], label: t('part.' + r.slot), tiles: r.items }));
+  }
+
   /** The bag opens on its first piece, or on what you have on when it is empty. */
   function openBag() {
-    const c = curChar(), on = Items.worn(save, c);
-    const first = Items.bag(save, c.job)[0] || Items.BAG_ORDER.map((s) => on[s]).find(Boolean);
+    const c = curChar(), on = Items.worn(save, c), rows = bagRows(c);
+    const first = (rows.length && rows[0].tiles[0]) || Items.BAG_ORDER.map((s) => on[s]).find(Boolean);
     bagPick = first ? first.id : null;
     $('bagOv').firstElementChild.setAttribute('aria-label', t('bag.label')); // read aloud only: you and the pieces say it
     renderBag();
@@ -3254,13 +3278,14 @@
    * You in what you have on, the three numbers over you and your three slots beside you (head,
    * body, hand, top to bottom), each with its word under it (帽子 衣服 武器: Shawn could not tell
    * them apart by the pictures alone, 12/6); an empty one shows the slot's grey outline. Every piece
-   * nobody has on, a row per slot in the same order, each row starting with the slot's outline (a
-   * slot with none has no row), in the bag's order (Items.bag); the picked one along the bottom.
+   * nobody has on, in rows (bagRows): yours a row per slot in the same order, each starting with
+   * the slot's outline, then other jobs' a row per job, each starting with the job's picture, below
+   * a dashed line; the picked one along the bottom.
    */
   function renderBag() {
     const c = curChar();
     if (!c) return;
-    const on = Items.worn(save, c), list = Items.bag(save, c.job);
+    const on = Items.worn(save, c), rows = bagRows(c);
     if (bagPick && !save.items.some((it) => it.id === bagPick)) bagPick = null;
     bagFigs = [{ cv: $('bagFig'), kind: 'body', still: true, drawn: '', src: () => curChar() || c }];
     const nums = $('bagNums');
@@ -3285,31 +3310,30 @@
     }
     const grid = $('bagGrid');
     grid.textContent = '';
-    for (const s of Items.BAG_ORDER) {
-      const mine = list.filter((it) => Items.BASES[it.base].slot === s);
-      if (!mine.length) continue;
-      const row = el('div', 'bag-row'), tiles = el('div', 'row-tiles');
+    for (const r of rows) {
+      const row = el('div', 'bag-row' + (r.job ? ' job' : '')), tiles = el('div', 'row-tiles');
       row.setAttribute('role', 'group');
-      row.setAttribute('aria-label', t('part.' + s));
+      row.setAttribute('aria-label', r.label);
       const head = el('span', 'row-pic');
-      head.append(pic(PART_PIC[s], 'partRow', ''));
-      for (const it of mine) tiles.append(tileEl(c, it));
+      head.append(pic(r.head, 'partRow', ''));
+      for (const it of r.tiles) tiles.append(tileEl(c, it));
       row.append(head, tiles);
       grid.append(row);
     }
-    grid.classList.toggle('empty', !list.length);
-    if (!list.length) grid.append(pic('bag', 'outcome', '')); // nothing in it: the bag, faint
+    grid.classList.toggle('empty', !rows.length);
+    if (!rows.length) grid.append(pic('bag', 'outcome', '')); // nothing in it: the bag, faint
     renderBagPick(c);
   }
 
   /**
    * A piece as a tile, in its rarity's frame (the loot card's shapes, never colour alone): its stars,
-   * its picture, its name and what it adds; 🔒 when this job cannot wear it. Its rarity's word is in
-   * the bar along the bottom when it is picked, and read aloud with the rest.
+   * its picture, its name and what it adds. When this job cannot wear it, all of it goes grey, the
+   * frame dashed, with the big 🔒 on its picture (no glow). Its rarity's word is in the bar along
+   * the bottom when it is picked, and read aloud with the rest.
    */
   function tileEl(c, it) {
     const b = Items.BASES[it.base], st = Items.statOf(it), mine = Items.canWear(c.job, it);
-    const btn = el('button', 'bag-tile' + (mine ? '' : ' off') + (it.rare === 4 ? ' glow' : ''));
+    const btn = el('button', 'bag-tile' + (mine ? '' : ' off') + (mine && it.rare === 4 ? ' glow' : ''));
     btn.type = 'button';
     btn.dataset.id = it.id;
     btn.setAttribute('aria-pressed', it.id === bagPick ? 'true' : 'false');
@@ -3320,11 +3344,7 @@
     const v = el('span', 'tile-v');
     v.append(pic(STAT_PIC[b.slot], 'tile', ''), pieceV(b.slot, st.v));
     frame.append(stars, art, el('span', 'tile-name', t('eq.' + it.base)), v);
-    if (!mine) {
-      const lock = el('span', 'tile-lock', '🔒');
-      lock.setAttribute('aria-hidden', 'true');
-      frame.append(lock);
-    }
+    if (!mine) art.append(lockMark());
     btn.append(frame);
     btn.addEventListener('click', () => pickPiece(it.id));
     return btn;
@@ -3341,7 +3361,8 @@
   /**
    * The bar along the bottom: the picked piece big, its name, its rarity (stars and word), what it
    * adds against the one on in its slot ("+8% → +12% ▲": ▲ more, ▼ less) and 穿上; what it adds and
-   * 脫下 when it is on; 🔒 and the job that can wear it, by its picture, when this one cannot.
+   * 脫下 when it is on. When this one cannot wear it, the bar goes grey like its tile, and where
+   * 穿上 would be: the big 🔒 and the picture of the job that can.
    */
   function renderBagPick(c) {
     const it = bagPick ? save.items.find((x) => x.id === bagPick) : null;
@@ -3349,8 +3370,9 @@
     if (!it) return;
     const b = Items.BASES[it.base], st = Items.statOf(it), mine = Items.canWear(c.job, it);
     const now = Items.worn(save, c)[b.slot], isOn = !!now && now.id === it.id;
+    $('bagPick').classList.toggle('off', !mine);
     $('pickFrame').className = 'tile-frame pick-frame r' + it.rare;
-    $('pickGlow').classList.toggle('glow', it.rare === 4);
+    $('pickGlow').classList.toggle('glow', mine && it.rare === 4);
     $('pickPic').replaceChildren(piecePic(it, 'pieceBig'));
     $('pickText').className = 'pick-text r' + it.rare;
     $('pickName').textContent = t('eq.' + it.base);
@@ -3373,7 +3395,7 @@
       btn.classList.toggle('primary', !isOn); // 穿上 leads; 脫下 is the quieter one
       btn.disabled = saveLocked;
     } else {
-      lock.replaceChildren('🔒 ', pic(b.job, 'detail', t('hero.' + b.job + '.name')));
+      lock.replaceChildren(lockMark(), pic(b.job, 'stat', t('hero.' + b.job + '.name')));
     }
   }
 
