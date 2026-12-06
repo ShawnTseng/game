@@ -200,7 +200,7 @@
   }
   // A picture's CSS size where it sits, about the text beside it: [wide, up to 760 px, up to 600 px].
   const PIC_PX = {
-    slot: [17, 17, 14], card: [46, 40, 40], line: [18, 18, 18], title: [44, 44, 40], bar: [20, 20, 17], boss: [40, 40, 36],
+    slot: [17, 17, 14], card: [46, 40, 40], line: [18, 18, 18], title: [44, 44, 40], boss: [40, 40, 36],
     table: [18, 18, 18], why: [17, 17, 17], hero: [24, 24, 21], prize: [56, 56, 48], outcome: [76, 76, 60],
     node: [18, 18, 18], need: [14, 14, 14], detail: [22, 22, 22], block: [15, 15, 15], msg: [17, 17, 17],
     stat: [30, 30, 26], gear: [18, 18, 18], dmg: [22, 22, 20], me: [26, 26, 24], tile: [15, 15, 14],
@@ -747,7 +747,7 @@
     const at = (codes, where) => codes.map((c) => [c, picPx(where)]);
     const items = Core.WEAPON_IDS.concat(Core.PASSIVE_IDS), prizes = Fair.CHEST_TABLE.map((c) => c.id);
     return [].concat(at(items, 'slot'), at(items.concat(['heal30']), 'card'), at(Core.WEAPON_IDS, 'line'),
-      at(Object.keys(ART).filter((k) => k.startsWith('stat.')), 'line'), at(['light'], 'bar'), at([Core.BOSS_TYPE], 'boss'),
+      at(Object.keys(ART).filter((k) => k.startsWith('stat.')), 'line'), at([Core.BOSS_TYPE], 'boss'),
       at(['light', 'crate'], 'title'), at(prizes, 'prize'), at(Object.values(OUTCOME_PIC), 'outcome'),
       ODDS_ON ? at(items.concat(prizes), 'table') : [], at([Core.BOSS_TYPE], 'why'))
       .filter((q) => PICS.has(q[0]));
@@ -1996,8 +1996,8 @@
     $('hpBar').classList.toggle('low', low);
     setText('hpText', t(low ? 'hud.hpLow' : 'hud.hp', { hp: Math.ceil(p.hp), max: p.maxHp }));
     setWidth('hpFill', p.hp / p.maxHp);
-    setPic('xpText', 'light', 'bar'); // the bar shows how far; a run's level has no number (growth.md)
-    setWidth('xpFill', p.xp / p.xpNext);
+    setWidth('xpFill', p.xp / p.xpNext); // the bar along the top edge
+    setText('xpLv', String(p.level)); // this run's level at its end: a number, no Lv (only a character says Lv)
     setText('timer', fmtTime(st.time));
     setText('kills', t('hud.kills', { n: fmtNum(st.kills) }));
     updateSlots();
@@ -2270,6 +2270,7 @@
   // ------------------------------------------------------------ pause overlay (ODDS_ON: what a level-up can draw now)
 
   function showPause() {
+    renderDealt(state, $('pauseDmg')); // what each attack has done so far this run
     $('oddsDetails').classList.toggle('hidden', !ODDS_ON);
     $('oddsDetails').open = false;
     if (ODDS_ON) fillPauseOdds();
@@ -2313,22 +2314,20 @@
   const OUTCOME_PIC = { win: 'dawn', lose: 'fallen', surrender: 'retreat' };
 
   /**
-   * The end's damage table: each attack, the job's own skill and the crate's blast that hurt a
-   * monster this night (Core.DEALT_BY), biggest first: its picture, named aloud; a bar against the
-   * biggest; the health it took off. One look says which ones carried the night.
+   * The damage table, at the end and so far in the pause: each attack, the job's own skill and the
+   * crate's blast that hurt a monster this run (Core.DEALT_BY), biggest first: its picture and
+   * name; a bar against the biggest; the health it took off. One look says which ones carry the run.
    */
-  function renderDealt(st) {
+  function renderDealt(st, box) {
     const by = Core.DEALT_BY.filter((s) => st.dealt[s] > 0).sort((a, b) => st.dealt[b] - st.dealt[a]);
-    const box = $('endDmg'), job = st.hero.id;
+    const job = st.hero.id;
     box.replaceChildren();
     box.classList.toggle('hidden', by.length === 0);
     if (by.length) box.style.setProperty('--n', fmtNum(st.dealt[by[0]]).length + 0.5 + 'ch'); // the numbers line up
     for (const s of by) {
       const own = Core.ACTIVE_SKILLS.includes(s);
-      const said = t(own ? Skills.nameKey(job, s) : s === 'bomb' ? 'chest.bomb' : 'name.' + s); // read aloud only
       const mark = el('span', 'dmg-pic');
-      mark.setAttribute('role', 'img');
-      mark.setAttribute('aria-label', said);
+      mark.setAttribute('aria-hidden', 'true'); // its name stands beside it
       mark.append(pic(own ? slotCode(job, s) : s, 'dmg'));
       const bar = el('span', 'dmg-bar');
       bar.setAttribute('aria-hidden', 'true');
@@ -2336,7 +2335,8 @@
       bar.firstChild.style.width = (st.dealt[s] / st.dealt[by[0]] * 100).toFixed(1) + '%';
       const li = el('li', 'dmg-row');
       li.dataset.src = s;
-      li.append(mark, bar, el('span', 'dmg-n', fmtNum(st.dealt[s])));
+      li.append(mark, el('span', 'dmg-name', t(own ? Skills.nameKey(job, s) : s === 'bomb' ? 'chest.bomb' : 'name.' + s)),
+        bar, el('span', 'dmg-n', fmtNum(st.dealt[s])));
       box.append(li);
     }
   }
@@ -2360,7 +2360,7 @@
     $('endTitle').textContent = t('end.' + outcome);
     $('endTime').textContent = t('end.time', { time: fmtTime(st.endTime) });
     $('endKills').textContent = t('hud.kills', { n: fmtNum(st.kills) });
-    renderDealt(st);
+    renderDealt(st, $('endDmg'));
     proof = {
       commitment: f.commitment,
       serverSeed: Fair.toHex(f.serverSeed),
@@ -2599,8 +2599,8 @@
   }
 
   /**
-   * A slot: its picture, ＋ when it can take a level and ◆ when full, and its level as dots; its
-   * name is read aloud and shows in the bar under the tree once picked. A level the plan adds is
+   * A slot: its picture and name, ＋ when it can take a level and ◆ when full, and its level as
+   * dots; the bar under the tree says what the picked one does. A level the plan adds is
    * a hollow diamond and a level it takes back a crossed ring, so the plan shows by shape, not by
    * colour alone.
    */
@@ -2613,7 +2613,8 @@
     b.setAttribute('aria-label', t('pips.aria', { name: name, lv: lv, max: nd.max }));
     b.setAttribute('aria-pressed', nd.slot === selSlot ? 'true' : 'false');
     const top = el('span', 'n-top');
-    top.append(richEl('span', 'n-icon', picMark(slotCode(id, nd.slot)), 'node'), el('span', 'n-mark', st === 'can' ? '＋' : st === 'max' ? '◆' : ''));
+    top.append(richEl('span', 'n-icon', picMark(slotCode(id, nd.slot)), 'node'), el('span', 'n-name', name),
+      el('span', 'n-mark', st === 'can' ? '＋' : st === 'max' ? '◆' : ''));
     b.append(top);
     if (st === 'lock') {
       // 🔒 and the slot it needs, with one dot per level it needs: filled as far as that slot has come
