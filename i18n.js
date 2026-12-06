@@ -298,10 +298,10 @@
 
     // ⚙️ 戰績: four numbers, each under its picture
     'stats.title': '📊 戰績',
-    'stats.runs': '局數',
-    'stats.wins': '勝利',
-    'stats.best': '最久',
-    'stats.most': '最多打倒',
+    'stats.runs': '總局數',
+    'stats.wins': '勝場',
+    'stats.best': '撐最久',
+    'stats.most': '一局最多打倒',
   };
 
   const en = {
@@ -585,8 +585,8 @@
     'stats.title': '📊 Record',
     'stats.runs': 'Runs',
     'stats.wins': 'Wins',
-    'stats.best': 'Longest',
-    'stats.most': 'Most defeated',
+    'stats.best': 'Longest run',
+    'stats.most': 'Most defeated in a run',
   };
 
   const STRINGS = { zh: zh, en: en };
