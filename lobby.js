@@ -1,5 +1,6 @@
 /*
- * lobby.js: the town you start from before a run: one open ground and one glowing gate (plan.md 2.3). Pure logic: no DOM, no display text.
+ * lobby.js: the town you start from before a run: one open ground, one glowing gate (plan.md 2.3)
+ * and in the middle the library with the book (抄書館, plan.md 2.4). Pure logic: no DOM, no display text.
  * Every position is in world units, the same units a run uses (a hero walks 200 a second).
  *
  * The plaza fills the screen. plaza(viewW, viewH) zooms so the layout below fits under the
@@ -33,7 +34,8 @@
   const TOP_PX = 52;
   const EDGE = Object.freeze({ side: 26, top: 26, feet: 34, tagPx: 32, tagMax: 40 });
   const SPREAD = Object.freeze({ x: 1.45, y: 1.35 });
-  const SPAWN = Object.freeze({ x: 0, y: 68 });
+  // You start beside the library, down and to the left, so the way up to the gate passes it by.
+  const SPAWN = Object.freeze({ x: -150, y: 100 });
   // WALL: the town wall's foot along the top, at spread 1. The gate stands in it; the wall and
   // what is beyond it are scenery, so my avatar stops with its feet on that line (its
   // centre EDGE.feet above it).
@@ -45,8 +47,15 @@
   // it stands here only once it works (town.md). Walking in (avatar centre within r) acts once;
   // walk out and back in to act again. Tapping within `tap` acts too.
   //   gate: the way out, glowing in the wall (starts a run: the map)
+  //   library: the house in the middle of the town (the centre of the nine squares, plan.md 2.4),
+  //            open in front, the big book inside; its door is the spot, just in front of it
+  //            (opens the book). foot: the house's front edge (world y at spread 1; the house
+  //            keeps its size, so it stays as far from its door on any screen).
+  // solid: ground a thing stands on that you walk round, not through (world units, from its x
+  // and its foot: half its width, how deep it goes back from the foot). Feet never stand on it.
   const SPOTS = Object.freeze([
     { id: 'gate', kind: 'gate', x: 0, y: WALL, r: 46, tap: 70 },
+    { id: 'library', kind: 'library', x: 0, y: 50, r: 30, tap: 80, foot: 60, solid: Object.freeze({ half: 74, deep: 44 }) },
   ].map(function (s) { return Object.freeze(s); }));
 
   function clamp(v, a, b) {
@@ -68,7 +77,9 @@
     const cy = -TOP_PX / (2 * scale); // the layout sits in the middle of the room under the band
     const y0 = cy - h / 2, y1 = cy + h / 2, wall = WALL * sy;
     const spots = Object.freeze(SPOTS.map(function (s) {
-      return Object.freeze(Object.assign({}, s, { x: s.x * sx, y: s.y * sy }));
+      const at = { x: s.x * sx, y: s.y * sy };
+      if (s.foot != null) at.foot = at.y + (s.foot - s.y); // the house keeps its size: its front stays as far from its door
+      return Object.freeze(Object.assign({}, s, at));
     }));
     return Object.freeze({
       scale: scale, w: w, h: h, cx: 0, cy: cy, x0: -w / 2, x1: w / 2, y0: y0, y1: y1,
@@ -85,6 +96,42 @@
 
   function makeAvatar(heroId, x, y) {
     return { heroId: heroId, x: x, y: y, faceX: 0, faceY: -1, moving: false };
+  }
+
+  /** Whether my avatar at (x, y) (its centre) would have its feet on ground a thing takes up (its solid). */
+  function blocked(pl, x, y) {
+    const fy = y + EDGE.feet;
+    for (const s of pl.spots) {
+      if (!s.solid) continue;
+      if (Math.abs(x - s.x) < s.solid.half && fy > s.foot - s.solid.deep && fy < s.foot) return true;
+    }
+    return false;
+  }
+
+  /**
+   * If my avatar's feet are on a solid (the screen turned and the layout moved under it), the
+   * nearest place just off it, inside the walk area: out to a side, behind or in front. Changes a.
+   */
+  function unblock(pl, a) {
+    const W = pl.walk, e = 0.5;
+    for (let k = 0; k < pl.spots.length && blocked(pl, a.x, a.y); k++) {
+      let best = null, bd = Infinity;
+      for (const s of pl.spots) {
+        if (!s.solid) continue;
+        const tries = [
+          { x: s.x - s.solid.half - e, y: a.y }, { x: s.x + s.solid.half + e, y: a.y },
+          { x: a.x, y: s.foot - s.solid.deep - EDGE.feet - e }, { x: a.x, y: s.foot - EDGE.feet },
+        ];
+        for (const t of tries) {
+          if (t.x < W.x0 || t.x > W.x1 || t.y < W.y0 || t.y > W.y1 || blocked(pl, t.x, t.y)) continue;
+          const d = Math.abs(t.x - a.x) + Math.abs(t.y - a.y);
+          if (d < bd) { bd = d; best = t; }
+        }
+      }
+      if (!best) break;
+      a.x = best.x; a.y = best.y;
+    }
+    return a;
   }
 
   /** Which spots hold the point (x, y) by their walk-in radius. */
@@ -113,6 +160,7 @@
     const a = lb.me;
     a.x = clamp((a.x / old.spread.x) * pl.spread.x, W.x0, W.x1);
     a.y = clamp((a.y / old.spread.y) * pl.spread.y, W.y0, W.y1);
+    unblock(pl, a); // never left standing in a house: every way out would be refused
     lb.plaza = pl;
     lb.inside = insideMap(pl, a.x, a.y);
     return lb;
@@ -124,6 +172,7 @@
    */
   function step(lb, input, dt) {
     const a = lb.me, W = lb.plaza.walk;
+    unblock(lb.plaza, a); // a way out first, should anything have left my feet on a house
     let dx = (input && input.x) || 0, dy = (input && input.y) || 0;
     const len = Math.sqrt(dx * dx + dy * dy);
     if (len > 1e-6) {
@@ -134,7 +183,13 @@
       a.moving = false;
     }
     const d = SPEED * Math.max(0, Math.min(0.1, dt || 0));
-    const nx = clamp(a.x + dx * d, W.x0, W.x1), ny = clamp(a.y + dy * d, W.y0, W.y1);
+    let nx = clamp(a.x + dx * d, W.x0, W.x1), ny = clamp(a.y + dy * d, W.y0, W.y1);
+    // A house is walked round: a step that would end on it keeps the part that does not (slides along it).
+    if (blocked(lb.plaza, nx, ny)) {
+      if (!blocked(lb.plaza, nx, a.y)) ny = a.y;
+      else if (!blocked(lb.plaza, a.x, ny)) nx = a.x;
+      else { nx = a.x; ny = a.y; }
+    }
     lb.walked += Math.sqrt((nx - a.x) * (nx - a.x) + (ny - a.y) * (ny - a.y));
     a.x = nx;
     a.y = ny;
@@ -171,6 +226,7 @@
     createLobby: createLobby,
     refit: refit,
     makeAvatar: makeAvatar,
+    blocked: blocked,
     step: step,
     spotAt: spotAt,
     spot: spot,

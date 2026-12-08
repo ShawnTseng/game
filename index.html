@@ -6,7 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>餘山</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="style.css?v=c0e5720">
+<link rel="stylesheet" href="style.css?v=ee1a0e7">
 </head>
 <body>
 <canvas id="game"></canvas>
@@ -222,6 +222,10 @@
             <span id="lvGain" class="lv-gain"></span>
           </div>
           <p class="sp-line hidden" id="spLine"></p>
+          <!-- What the beasts left (獸身上的東西, book.js): a card per kind defeated, turning over once
+               the bar has filled: the charm in its frame and its stars, or the frame empty and the
+               dots towards the sure one; a page this run filled stamps its seal. Pictures only. -->
+          <div id="endCharms" class="end-charms hidden" role="group"></div>
           <!-- What the run dropped: a card per piece (face down, the sack as it fell; then turned over:
                its rarity, the piece, its name, what it adds, 穿上), or 這局沒掉裝備 where gear can drop. -->
           <div id="endLoot" class="end-loot hidden" role="group">
@@ -348,6 +352,23 @@
   </div>
 </section>
 
+<!-- The book in the library (抄書館, book.js), opened by walking in or tapping the house: this
+     mountain's page, a cell per beast as far as the book has it (見 its shadow, 名 drawn with its
+     name and the old book's line, 記 its charm in its frame), each with its charm's chance and the
+     dots towards the sure one; under the page what a full page gives. The odds' rules behind ⓘ. -->
+<section id="bookOv" class="overlay hidden">
+  <div class="panel book-panel" role="dialog" aria-modal="true" aria-labelledby="bookPlace">
+    <h2 id="bookPlace" class="book-place"></h2>
+    <div id="bookCells" class="book-cells"></div>
+    <div id="bookBonus" class="book-bonus"></div>
+    <details class="fold">
+      <summary data-i18n="book.odds"></summary>
+      <p class="note" data-i18n="info.book"></p>
+    </details>
+    <button type="button" id="btnBookClose" class="icon-btn panel-x" data-i18n="panel.close" data-i18n-label="panel.closeLabel"></button>
+  </div>
+</section>
+
 <!-- The keys, opened from ⚙️ (not on touch screens): every shortcut in one place; no other screen
      shows a key. -->
 <section id="keysOv" class="overlay hidden">
@@ -370,19 +391,20 @@
   </div>
 </section>
 
-<script src="fair.js?v=c0e5720"></script>
-<script src="i18n.js?v=c0e5720"></script>
-<script src="skills.js?v=c0e5720"></script>
-<script src="game-core.js?v=c0e5720"></script>
-<script src="items.js?v=c0e5720"></script>
-<script src="lobby.js?v=c0e5720"></script>
-<script src="save.js?v=c0e5720"></script>
-<script src="world-art.js?v=c0e5720"></script>
-<script src="stage-art.js?v=c0e5720"></script>
-<script src="job-art.js?v=c0e5720"></script>
-<script src="map.js?v=c0e5720"></script>
-<script src="sound/sounds.js?v=c0e5720"></script>
-<script src="sound/engine.js?v=c0e5720"></script>
-<script src="game.js?v=c0e5720"></script>
+<script src="fair.js?v=ee1a0e7"></script>
+<script src="i18n.js?v=ee1a0e7"></script>
+<script src="skills.js?v=ee1a0e7"></script>
+<script src="game-core.js?v=ee1a0e7"></script>
+<script src="items.js?v=ee1a0e7"></script>
+<script src="lobby.js?v=ee1a0e7"></script>
+<script src="book.js?v=ee1a0e7"></script>
+<script src="save.js?v=ee1a0e7"></script>
+<script src="world-art.js?v=ee1a0e7"></script>
+<script src="stage-art.js?v=ee1a0e7"></script>
+<script src="job-art.js?v=ee1a0e7"></script>
+<script src="map.js?v=ee1a0e7"></script>
+<script src="sound/sounds.js?v=ee1a0e7"></script>
+<script src="sound/engine.js?v=ee1a0e7"></script>
+<script src="game.js?v=ee1a0e7"></script>
 </body>
 </html>

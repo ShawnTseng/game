@@ -173,19 +173,28 @@
         { count: 3, dmg: 83, len: 340, stop: 0.7, cd: 1.8 },
       ],
     },
-    // War Cry: a roar pulls the monsters in reach up to the sword's reach (a boss and a rooted
-    // flower stay put), hurts each, and the shield takes `guard`% off every hit for `dur` seconds.
-    // Levels: wider, a stronger guard, wider and longer, all of it.
+    // War Drum (戰鼓, id cry; 12/7 it took War Cry's place: Shawn found pulling them onto yourself
+    // silly). With a monster in reach, every cd seconds a drum goes into the ground a little way off,
+    // toward the crowd. While it sounds (dur s) the monsters within radius of it stop coming after
+    // you and go to stand round it, where the sword reaches them from outside; each beat hurts the
+    // ones round it. An elite comes for half as long, a boss never; the ones it calls go round you,
+    // not through you. Levels: it calls from farther, then sounds longer and beats harder, then all
+    // of it. Tuned 12/8 with the test autopilot (60 runs a place) so the Swordsman wins about as
+    // often as with War Cry: going round you made it shield better, so it sounds a while less, and
+    // at the sword's tip it shields better again, so it comes a little less often.
     cry: {
-      stats: ['radius', 'dmg', 'guard', 'dur'],
-      pull: 420,       // the tug toward you (about 60 closer)
-      hold: 70,        // never closer than this (plus its size): in the sword's reach, not on you
+      stats: ['radius', 'dur', 'dmg'],
+      place: 120,      // how far from you it goes in, always: at the sword's tip, so the crowd round it
+                       // stands where you cut it but not on you (12/8: it once went in at your feet)
+      ring: 28,        // they stand this far from it (plus their size)
+      beat: 0.75,      // seconds between beats
+      hurt: 80,        // a beat hurts the ones this close to it (plus their size)
       levels: [
-        { radius: 170, dmg: 18, guard: 30, dur: 3, cd: 5 },
-        { radius: 200, dmg: 24, guard: 30, dur: 3, cd: 5 },
-        { radius: 200, dmg: 24, guard: 40, dur: 3.5, cd: 5 },
-        { radius: 230, dmg: 32, guard: 40, dur: 4, cd: 5 },
-        { radius: 260, dmg: 40, guard: 50, dur: 4.5, cd: 5 },
+        { radius: 300, dur: 2, dmg: 12, cd: 6.25 },
+        { radius: 340, dur: 2, dmg: 12, cd: 6.25 },
+        { radius: 340, dur: 2.5, dmg: 15, cd: 6.25 },
+        { radius: 380, dur: 3, dmg: 20, cd: 6.25 },
+        { radius: 420, dur: 3.5, dmg: 25, cd: 6.25 },
       ],
     },
   };
@@ -371,6 +380,21 @@
     };
   }
 
+  /**
+   * The run's charm tables (book.js charmRules): beast -> the Fair.CHARM_TABLES table its draw uses
+   * this run (its usual one, or its sure one after misses in a row). Only known beasts and tables;
+   * null without any: no charm is drawn.
+   */
+  function cleanCharms(C) {
+    if (!C || typeof C !== 'object') return null;
+    const out = {};
+    for (const k of Object.keys(C)) {
+      // a known beast, and one of its own tables ('<beast>.<edition>' or '<beast>.sure.<edition>')
+      if (Object.prototype.hasOwnProperty.call(ENEMY_TYPES, k) && typeof C[k] === 'string' && C[k].split('.')[0] === k && Object.prototype.hasOwnProperty.call(Fair.CHARM_TABLES, C[k])) out[k] = C[k];
+    }
+    return Object.keys(out).length ? out : null;
+  }
+
   /** What gear adds (items.js gearTotals): known stat ids with finite numbers only. */
   function cleanGear(gear) {
     const out = {};
@@ -466,7 +490,9 @@
    *         skills ({ slot: level }, optional), gear ({ statId: total }, optional: items.js
    *         gearTotals), attrs ({ str, agi, int, spi }: the points put into stats (素質), optional;
    *         the start adds nothing), loot (items.js lootRules: the place's sack tables and the
-   *         character's empty-sack count; optional: without it no sack falls), god (test only),
+   *         character's empty-sack count; optional: without it no sack falls), charms (book.js
+   *         charmRules: beast -> its charm table this run; optional: without it no charm is
+   *         drawn), god (test only),
    *         noSpawn (test only) }
    * The run keeps the commitment that was shown before it started, so the end-of-run
    * check compares the revealed seed with that, not with a value recomputed later.
@@ -532,11 +558,12 @@
       chests: [],
       arrows: [],
       waves: [],    // the Swordsman's crescents in flight: { x, y, a, vx, vy, life, half, dmg, hits }
+      drum: null,   // his War Drum while it sounds: { x, y, t, end, next (beat), r, dmg, seq }
       stars: [],
       pulses: [],
       shots: [],    // { kind: 'ink' | 'seed', x, y, vx, vy, r, dmg, life }
       bombs: [],    // marked spots that burst: { kind: 'fruit' | 'dive', x, y, r, dmg, t (left), max, fx, fy }
-      ws: { slashCd: 0.5, cuts: [], arrowCd: 0.4, starCd: 0.6, lampCd: 0.3, waveCd: 0.4, slamCd: 0.6, slamSeq: 0, cryCd: 0.5, guardT: 0, guard: 0 },
+      ws: { slashCd: 0.5, cuts: [], arrowCd: 0.4, starCd: 0.6, lampCd: 0.3, waveCd: 0.4, slamCd: 0.6, slamSeq: 0, cryCd: 0.5, drumSeq: 0 },
       grid: { head: new Int32Array(GRID * GRID), next: new Int32Array(1024), ox: 0, oy: 0 },
       qa: [], qb: [], qc: [],
       mixW: new Float64Array(place.mix.length),
@@ -547,6 +574,9 @@
       bossSpawnTime: null,
       kills: 0,
       tally: {},  // monsters defeated by type, elites and the boss included: for drops and the bestiary
+      met: {},    // every kind of monster that came this run (the book's 見): type -> 1
+      charms: cleanCharms(opts.charms), // the charm tables this run, or null: no charm is drawn
+      charmDraws: [], // { type, k, table, got }: each kind's charm, drawn as its first one fell (drawCharmFor)
       sacks: [],  // { kind: 'elite' | 'boss', type, t, k, table, id, rare }: drawn as it fell (dropSack); pieces at the end (items.js)
       loot: cleanLoot(opts.loot), // the sack tables and the empty-sack count as it goes, or null: no sack falls
       bonusAcc: 0,
@@ -568,6 +598,7 @@
         playerSeed: String(opts.playerSeed),
         nextDraw: 0,
         nextSack: 0, // the sacks' own line of draws (Fair.drawSack)
+        nextCharm: 0, // the charms' own line of draws (Fair.drawCharm)
         log: [],
       },
       stats: { spawned: 0, levelUps: 0, chests: 0, elites: 0, hits: 0, damageTaken: 0, maxAlive: 0, healed: 0, regrown: 0, cut: 0 },
@@ -700,6 +731,11 @@
                     // lunge 1 aim, 2 dash, 3 rest; roll 1 = stopped
       timer: 0, ax: 0, ay: 0, ph: 0, spin: 1,
       dive: !!(T.boss && BOSSES[type] && BOSSES[type].dive), dives: 0, under: false,
+      // set here, never added later: a field added after the monster is made sends the browser to a
+      // slow path for every monster (12/8: a run took 3.5 times as long). All read as "none" at 0.
+      slamMark: 0, frz: 0, daze: 0, // Ground Slam's crack it was last hit by (seqs start at 1), stopped and reeling until
+      lure: 0, lureEnd: 0,          // War Drum: the drum that called it (seqs start at 1), until when
+      slowT: 0, slow: 0,            // Freeze on a boss: slowed for slowT s, by slow
     };
     switch (e.mv) {
       case MV.wiggle: e.ph = hash01(id, 1) * Math.PI * 2; break;
@@ -711,6 +747,7 @@
     st.enemies.push(e);
     if (e.big) st.bigs.push(e);
     st.stats.spawned++;
+    st.met[type] = 1;
     return e;
   }
 
@@ -845,7 +882,7 @@
   }
 
   function moveEnemies(st) {
-    const p = st.player, es = st.enemies;
+    const p = st.player, es = st.enemies, dr = st.drum;
     const damp = Math.exp(-7 * DT);
     const farX = st.view.w * 1.1 + 200, farY = st.view.h * 1.1 + 200;
     for (let i = 0; i < es.length; i++) {
@@ -862,6 +899,28 @@
       }
       if (e.frz > 0) { // frozen (the Mage's Freeze): it stays where it is, even when hit
         e.frz -= DT; e.vx = 0; e.vy = 0;
+        if (e.flash > 0) e.flash -= DT;
+        continue;
+      }
+      if (dr && e.lure === dr.seq && st.time < e.lureEnd) { // War Drum: it goes to stand round the drum, not after you
+        const lx = dr.x - e.x, ly = dr.y - e.y, ld = Math.sqrt(lx * lx + ly * ly) || 1;
+        const sp = e.speed * (e.slowT > 0 ? 1 - e.slow : 1) * DT, go = Math.min(sp, Math.max(0, ld - WEAPONS.cry.ring - e.r));
+        if (e.slowT > 0) e.slowT -= DT;
+        let mx = (lx / ld) * go, my = (ly / ld) * go;
+        // It keeps off you: on its way it goes round you, not through you, and steps back when the
+        // crowd at the drum pushes it onto you (12/8: walking through you made the drum hurt you).
+        const pd = Math.sqrt(dx * dx + dy * dy) || 1, ux = dx / pd, uy = dy / pd, keep = p.r + e.r + 12;
+        if (pd < keep + 30) {
+          const at = mx * ux + my * uy;
+          if (at > 0) { // the step comes at you: the same step, round you, on the drum's side
+            const s = uy * lx - ux * ly > 0 || (uy * lx - ux * ly === 0 && (i & 1)) ? 1 : -1;
+            mx += -ux * at + uy * s * at; my += -uy * at - ux * s * at;
+          }
+          if (pd < keep) { const out = Math.min(sp, keep - pd); mx -= ux * out; my -= uy * out; }
+        }
+        e.x += mx + e.vx * DT;
+        e.y += my + e.vy * DT;
+        e.vx *= damp; e.vy *= damp;
         if (e.flash > 0) e.flash -= DT;
         continue;
       }
@@ -997,7 +1056,6 @@
   function hurtPlayer(st, amount, src) {
     const p = st.player;
     if (p.inv > 0 || st.phase !== 'play') return;
-    if (st.ws.guardT > 0) amount = Math.max(1, Math.round(amount * (1 - st.ws.guard))); // War Cry's shield
     p.inv = INVULN;
     st.stats.hits++;
     pushEvent(st, { t: 'hurt', v: amount });
@@ -1108,11 +1166,28 @@
     return sack;
   }
 
+  /**
+   * A beast's charm (獸身上的東西), drawn the moment the run's first one of its kind falls
+   * (Fair.drawCharm, on the charms' own line, so the run's other draws keep their numbers) from the
+   * table st.charms names for it. Nothing shows in the run: the end page turns it over.
+   */
+  function drawCharmFor(st, type) {
+    const table = st.charms && st.charms[type];
+    if (!table) return null;
+    const f = st.fair, entry = Fair.drawCharm(f.serverSeed, f.playerSeed, f.nextCharm, table);
+    f.nextCharm += 1;
+    f.log.push(entry);
+    const d = { type: type, k: entry.n, table: table, got: entry.pickedIds[0] !== 'none' };
+    st.charmDraws.push(d);
+    return d;
+  }
+
   function killEnemy(st, e) {
     e.dead = true;
     e.hp = 0;
     st.kills++;
     st.tally[e.type] = (st.tally[e.type] || 0) + 1;
+    if (st.tally[e.type] === 1) drawCharmFor(st, e.type);
     pushEvent(st, { t: 'kill', x: e.x, y: e.y, type: e.type });
     if (e.boss || e.elite) dropSack(st, e);
     if (e.boss) return;
@@ -1449,30 +1524,55 @@
     }
   }
 
-  /** War Cry: with a monster in reach, every cd seconds a roar pulls them in, and the shield guards for a while. */
+  /** A monster the War Drum calls: it stops what it was doing and goes to the drum (an elite for half as long). */
+  function lure(st, e, dr) {
+    if (e.dead || e.boss || e.lure === dr.seq) return;
+    e.lure = dr.seq;
+    e.lureEnd = e.elite ? Math.min(dr.end, dr.t + (dr.end - dr.t) / 2) : dr.end;
+    // its move starts over when it is let go: a rooted flower pulls its roots up, a lunge stops, an
+    // oxfin rests before it leaps, a ripegiant wobbles and aims at you (not on the way it was rolling)
+    if (e.mv === MV.roll) { e.mode = 1; e.timer = MOVE.roll.wobble; }
+    else if (e.mv === MV.hop) { e.mode = 0; e.timer = MOVE.hop.rest; }
+    else if (e.mv !== MV.zigzag) e.mode = 0;
+    e.dmg = ENEMY_TYPES[e.type].dmg;
+  }
+
+  /** War Drum: with a monster in reach, every cd seconds a drum goes in toward the crowd; while it sounds it calls them round it and each beat hurts the ones there. */
   function cryStep(st, mul) {
     const p = st.player, ws = st.ws, W = WEAPONS.cry, m = st.mods.cry;
     const L = W.levels[p.weapons.cry - 1];
-    if (ws.guardT > 0) ws.guardT = Math.max(0, ws.guardT - DT);
+    let dr = st.drum;
+    if (dr && st.time >= dr.end) dr = st.drum = null;
+    if (dr && st.time >= dr.next) {
+      dr.next += W.beat;
+      const n = queryCircle(st, dr.x, dr.y, dr.r, st.qa);
+      for (let k = 0; k < n; k++) {
+        const e = st.qa[k], dx = e.x - dr.x, dy = e.y - dr.y;
+        if (dx * dx + dy * dy <= (W.hurt + e.r) * (W.hurt + e.r)) damageEnemy(st, e, dr.dmg, dr.x, dr.y, 0, 'cry');
+        lure(st, e, dr); // one that has come near since is called too
+      }
+      pushEvent(st, { t: 'drum', x: dr.x, y: dr.y });
+    }
     ws.cryCd -= DT;
     if (ws.cryCd > 0) return;
     const r = L.radius * m.radius;
     const n = queryCircle(st, p.x, p.y, r, st.qa);
-    if (!n) { ws.cryCd = 0.1; return; }
-    ws.cryCd = L.cd * m.cd;
-    const dmg = L.dmg * mul * m.dmg;
+    // toward the crowd: the sum of the ways to each one in reach; when they are all round you, the nearest
+    let sx = 0, sy = 0, near = null, nd = Infinity;
     for (let k = 0; k < n; k++) {
       const e = st.qa[k];
-      damageEnemy(st, e, dmg, p.x, p.y, 0, 'cry');
-      if (e.dead || e.boss || !(e.push > 0) || (e.mv === MV.root && e.mode === 1)) continue; // a boss and a rooted flower stay put
-      const dx = p.x - e.x, dy = p.y - e.y, d = Math.sqrt(dx * dx + dy * dy) || 1;
-      const k2 = W.pull * e.push * Math.min(1, Math.max(0, d - W.hold - e.r) / 60); // up to the sword, not onto you
-      e.vx += (dx / d) * k2;
-      e.vy += (dy / d) * k2;
+      if (e.boss) continue;
+      const dx = e.x - p.x, dy = e.y - p.y, d = Math.sqrt(dx * dx + dy * dy) || 1;
+      sx += dx / d; sy += dy / d;
+      if (d < nd) { nd = d; near = e; }
     }
-    ws.guardT = L.dur;
-    ws.guard = L.guard / 100;
-    pushEvent(st, { t: 'cry', r: r });
+    if (!near) { ws.cryCd = 0.1; return; } // nothing it can call (a boss never comes)
+    ws.cryCd = L.cd * m.cd;
+    const a = Math.sqrt(sx * sx + sy * sy) > 0.5 ? Math.atan2(sy, sx) : Math.atan2(near.y - p.y, near.x - p.x);
+    dr = st.drum = { x: p.x + Math.cos(a) * W.place, y: p.y + Math.sin(a) * W.place, t: st.time, end: st.time + L.dur, next: st.time + W.beat, r: r, dmg: L.dmg * mul * m.dmg, seq: ++ws.drumSeq };
+    const c = queryCircle(st, dr.x, dr.y, r, st.qa);
+    for (let k = 0; k < c; k++) lure(st, st.qa[k], dr);
+    pushEvent(st, { t: 'cry', x: dr.x, y: dr.y, r: r, dur: L.dur });
   }
 
   // Each job's own skill ------------------------------------------------------
@@ -1498,7 +1598,7 @@
       a.t = V('cd');
       const n = queryCircle(st, p.x, p.y, r, st.qb);
       for (let k = 0; k < n; k++) damageEnemy(st, st.qb[k], dmg, p.x, p.y, V('push'), 'whirl');
-      pushEvent(st, { t: 'slash', a: Math.atan2(p.faceY, p.faceX), arc: Math.PI * 2, r: r });
+      pushEvent(st, { t: 'whirl', r: r }); // its own look, sound and spin, not a cut's (game.js)
     } else if (a.slot === 'freeze') {
       // the monsters near you stop and touch no one for a moment; an elite half as long, the boss only slows
       const r = V('r');
@@ -2049,12 +2149,14 @@
     for (let k = 0; k < PASSIVE_IDS.length; k++) p.passives[PASSIVE_IDS[k]] = 0;
     p.weapons[hero.weapon] = 1;
     const log = pr.log;
-    // Sacks (kind 'sack') fall during the run on a line of draws of their own and change nothing in the build.
+    // Sacks and charms (kinds 'sack' and 'charm') are drawn during the run on lines of draws of
+    // their own and change nothing in the build.
+    const aside = function (e) { return e.kind === 'sack' || e.kind === 'charm'; };
     let lastPlay = -1;
-    for (let i = 0; i < log.length; i++) if (log[i].kind !== 'sack') lastPlay = i;
+    for (let i = 0; i < log.length; i++) if (!aside(log[i])) lastPlay = i;
     for (let i = 0; i < log.length; i++) {
       const e = log[i];
-      if (e.kind === 'sack') continue;
+      if (aside(e)) continue;
       if (e.kind === 'chest') {
         if (e.pickedIds[0] === 'legend') {
           for (let k = 0; k < WEAPON_IDS.length; k++) {
@@ -2154,6 +2256,7 @@
     createGame: createGame,
     update: update,
     dropSack: dropSack,
+    drawCharmFor: drawCharmFor,
     chooseLevelUp: chooseLevelUp,
     rerollLevelUp: rerollLevelUp,
     banishCard: banishCard,

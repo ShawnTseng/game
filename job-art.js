@@ -8,8 +8,9 @@
  *
  *   the Swordsman's own                in WorldArt's pen (art style M), dry brush (飛白) in ink:
  *                                      wave: a crescent that flies and cuts seeds; slam: a crack
- *                                      running along the ground; cry: a jagged roar closing in,
- *                                      and the shield it raises
+ *                                      running along the ground; cry: the War Drum, standing
+ *                                      where it went in, its call and its beats; whirl: Whirlwind's
+ *                                      sweep going round him
  *   flying shots (the longbow's way)   bolt: Mage, an orb with a four-point spark; ray: Priest,
  *                                      an orb with eight rays
  *   cuts in front (the broadsword's)   dagger: Archer, three quick stabs; flame: Mage, a fan of
@@ -23,9 +24,9 @@
  * borrowed way takes the arguments of the WorldArt.fx effect it stands in for: a shot (x, y,
  * angle, trail), a cut (x, y, angle, radius, k, arc), a strike (x, y, k, size: falling until k is
  * 1), a ring (x, y, r, k). The Swordsman's: wave (x, y, angle, trail, half), slam (x, y, angle,
- * len, w, k, seed), cry (x, y, r, k); with them guard (x, y, a, t) around him while the shield
- * holds, daze (x, y, a, t) over a monster a crack stopped and cut (x, y, k) where a crescent cut a
- * shot. Plain script, no DOM text; sets globalThis.JobArt.
+ * len, w, k, seed), cry (x, y, k, beat, t): the drum while it sounds, with call (x, y, r, k) as it
+ * goes in and called (x, y, a, t) over each monster it called; whirl (x, y, r, k, dir); daze (x,
+ * y, a, t) over a monster a crack stopped and cut (x, y, k) where a crescent cut a shot. Plain script, no DOM text; sets globalThis.JobArt.
  */
 (function (root) {
   'use strict';
@@ -129,12 +130,6 @@
 
   const PEN = () => root.WorldArt.pen;
   function inPen(ctx, res, cls, fn) { const P = PEN(); return P.withPen(res || P.unitPx(ctx), cls, () => fn(P)); }
-  /** A jagged ring round (x, y): r, teeth in and out, n points, turned by rot. */
-  function jaggedPts(x, y, r, teeth, n, rot) {
-    const p = [];
-    for (let i = 0; i < n; i++) { const a = rot + (i / n) * TAU, rr = r + (i % 2 ? teeth / 2 : -teeth / 2); p.push([x + Math.cos(a) * rr, y + Math.sin(a) * rr]); }
-    return p;
-  }
   const PEN_ICON = {
     /** Sword Wave: a crescent of dry brush flying up and to the right, two speed lines behind it. */
     wave: function (g, P) {
@@ -153,16 +148,19 @@
       P.penLine(g, [[-42, 18], [-28, 12], [-16, 22], [-2, 12], [12, 21], [26, 12], [40, 18]], P.PALETTE.px.ui * 2.2, 511, P.IK.key, 0);
       for (const [x, y, s] of [[-24, -12, 9], [4, -30, 11], [28, -10, 8]]) P.shp(g, P.lump(x, y, s, s * 0.8, 512 + x, 0.25, 10), 'gray', { flat: true, line: P.PALETTE.px.ui, sd: 513 + x });
     },
-    /** War Cry: three jagged arcs going out to the right from a mouth on the left. */
+    /** War Drum: a drum on its legs, a blue pennant behind it, two rings of its beat going out to the right. */
     cry: function (g, P) {
-      for (let i = 0; i < 3; i++) {
-        const r = 22 + i * 15, pts = [];
-        for (let j = 0; j <= 7; j++) { const a = -0.95 + (j / 7) * 1.9, rr = r + (j % 2 ? 4 : -4); pts.push([-34 + Math.cos(a) * rr, Math.sin(a) * rr]); }
-        P.penLine(g, pts, P.PALETTE.px.ui * (i === 1 ? 1.6 : 1.1), 520 + i, i === 1 ? P.IK.ochre : P.IK.key, 0);
-        if (i === 1) P.penLine(g, pts, P.PALETTE.px.detail, 523, P.IK.key, 0);
+      for (let i = 0; i < 2; i++) {
+        const r = 30 + i * 13, pts = [];
+        for (let j = 0; j <= 8; j++) { const a = -0.8 + (j / 8) * 1.6; pts.push([-2 + Math.cos(a) * r, 4 + Math.sin(a) * r]); }
+        P.penLine(g, pts, P.PALETTE.px.ui * (i ? 1.1 : 1.6), 520 + i, P.IK.key, 0);
       }
-      P.shp(g, P.oval(-36, 0, 9, 12, 16), 'key', { flat: true, line: 0 });
-      P.shp(g, P.oval(-35, 3, 4.5, 6, 12), 'pink', { flat: true, line: 0 });
+      P.penLine(g, [[-30, 30], [-34, -44]], P.PALETTE.px.ui * 1.8, 522, P.IK.brown, 0);
+      P.shp(g, P.S2([[-34, -43], [-4, -38], [-14, -29], [0, -20], [-32, -22]]), 'blue', { flat: true, line: P.PALETTE.px.ui, sd: 523 });
+      for (const lx of [-16, 0, 16]) P.penLine(g, [[lx * 0.8, 26], [lx * 1.1, 40]], P.PALETTE.px.ui * 1.8, 524 + lx, P.IK.brown, 0);
+      P.shp(g, P.S2([[-24, -6], [24, -6], [27, 8], [22, 30], [-22, 30], [-27, 8]]), 'brown', { sd: 530 });
+      for (const by of [2, 22]) P.penLine(g, [[-26, by], [0, by + 2], [26, by]], P.PALETTE.px.ui * 1.4, 531 + by, P.IK.ochre, 0);
+      P.shp(g, P.oval(0, -6, 24, 9, 22), 'cream', { flat: true, line: P.PALETTE.px.ui, sd: 534 });
     },
   };
 
@@ -217,30 +215,94 @@
         ctx.restore();
       });
     },
-    /** War Cry: a jagged ring of dry ink closing in from as far as the roar reached (r), points on it aimed at him. */
-    cry: function (ctx, x, y, r, k) {
-      const a = 1 - k * k, R = r * (1 - 0.55 * (1 - (1 - k) * (1 - k)));
+    /**
+     * Whirlwind (旋風斬): his sword going round him once and a half (with his spin, Inkman's WHIRL),
+     * as the skill's sticker: a sweep of dry brush at the tip, trailing a blue spiral that turns in
+     * on itself, over a pale blue wash as wide as it cuts (r). Not a crescent: a whole turn and
+     * more, and it lasts twice as long as a cut. dir 1 goes round clockwise on the screen (he faces
+     * right), -1 the other way; k 0..1 over its life.
+     */
+    whirl: function (ctx, x, y, r, k, dir) {
+      const d = dir < 0 ? -1 : 1, fade = 1 - Math.max(0, (k - 0.7) / 0.3);
+      if (fade <= 0) return;
+      // the tip: out to his front at the second of nine frames, then a quarter turn a frame
+      const turn = Math.max(-0.5, 9 * Math.min(k, 0.95) - 1) * (Math.PI / 2);
+      const head = d > 0 ? turn : Math.PI - turn, span = Math.min(1.7 * Math.PI, 0.6 + turn * 0.55);
       inPen(ctx, 0, 'ui', (P) => {
-        ctx.save(); ctx.globalAlpha = a;
-        const ring = jaggedPts(x, y, R, 10, 20, k * 0.4);
-        P.penLine(ctx, ring.concat([ring[0], ring[1]]), P.PALETTE.px.ui * 1.6, 560, P.IK.key, 0.3);
-        P.penLine(ctx, ring.concat([ring[0], ring[1]]), P.PALETTE.px.detail, 561, P.IK.ochre, 0);
-        const n = 8, s = Math.min(12, R * 0.1 + 4);
-        for (let i = 0; i < n; i++) {
-          const q = ((i + 0.5) / n) * TAU, ux = -Math.cos(q), uy = -Math.sin(q), cx = x - ux * (R - 14), cy = y - uy * (R - 14);
-          P.penLine(ctx, [[cx - ux * s - uy * s * 0.7, cy - uy * s + ux * s * 0.7], [cx, cy], [cx - ux * s + uy * s * 0.7, cy - uy * s - ux * s * 0.7]], P.PALETTE.px.ui * 1.2, 562 + i, P.IK.key, 0);
+        ctx.save(); ctx.globalAlpha = fade;
+        ctx.fillStyle = P.inkA('blue', 0.16); ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill();
+        const sp = [];
+        for (let i = 0; i <= 36; i++) { const u = i / 36, a = head - d * u * span, rr = r * (0.9 - 0.5 * u); sp.push([x + Math.cos(a) * rr, y + Math.sin(a) * rr]); }
+        P.penLine(ctx, sp, P.PALETTE.px.ui * 3, 600, P.IK.blue, 0);
+        P.penLine(ctx, sp, P.PALETTE.px.ui * 1.2, 601, P.IK.key, 0);
+        P.dryBrush(ctx, x, y, r * 0.86, head - d * Math.min(span, Math.PI * 0.9), head, Math.max(6, r * 0.2), 1, 0.85, 602);
+        // three short curls of wind thrown off outside the ring, going round with it
+        for (let i = 0; i < 3; i++) {
+          const a = head - d * (0.5 + (i * TAU) / 3), c = [];
+          for (let j = 0; j <= 6; j++) { const b = a - d * j * 0.09, rr = r * (1.06 + 0.02 * j); c.push([x + Math.cos(b) * rr, y + Math.sin(b) * rr]); }
+          P.penLine(ctx, c, P.PALETTE.px.ui, 603 + i, P.IK.key, 0);
         }
         ctx.restore();
       });
     },
-    /** War Cry's shield: a cream rim round him, edged in ink, ochre rivets (a: how much shows; t turns the rivets). */
-    guard: function (ctx, x, y, a, t) {
-      const R = 34;
+    /**
+     * War Drum (戰鼓): a wooden drum on three short legs, its cream head studded with ochre, and his
+     * blue pennant on a pole behind it, standing at (x, y) (where its legs meet the ground). k 0..1
+     * over the time it sounds: it drops in at the start and fades out at the end; beat 0..1 since
+     * the last beat: the head gives and rings go out (lines in game px, as wide at every zoom).
+     */
+    cry: function (ctx, x, y, k, beat, t) {
+      const fade = Math.min(1, (1 - k) * 6), drop = Math.max(0, 1 - k * 14) * 18, give = Math.max(0, 1 - beat * 5);
       inPen(ctx, 0, 'ui', (P) => {
-        ctx.save(); ctx.globalAlpha = a;
-        const o = P.oval(x, y, R, R, 48).concat([[x + R, y]]);
-        P.penLine(ctx, o, P.PALETTE.px.ui * 2.6, 570, P.IK.key, 0); P.penLine(ctx, o, P.PALETTE.px.ui * 1.4, 571, P.IK.cream, 0);
-        for (let i = 0; i < 6; i++) { const q = (t || 0) * 0.8 + (i / 6) * TAU; P.shp(ctx, P.oval(x + Math.cos(q) * R, y + Math.sin(q) * R, 2.8, 2.8, 10), 'ochre', { flat: true, line: P.PALETTE.px.detail, sd: 572 + i }); }
+        ctx.save(); ctx.globalAlpha = fade;
+        // the rings of the beat on the ground, out to where a beat hurts (WEAPONS.cry.hurt)
+        if (beat < 1) {
+          for (let i = 0; i < 2; i++) {
+            const R = 18 + (80 - 18) * Math.min(1, beat * 1.6 - i * 0.25);
+            if (R <= 18) continue;
+            ctx.save(); ctx.globalAlpha = fade * (1 - beat) * (i ? 0.5 : 0.9);
+            P.penLine(ctx, P.oval(x, y, R, R * 0.42, 40).concat([[x + R, y]]), P.PALETTE.px.ui * (i ? 1 : 1.6), 610 + i, P.IK.key, 0);
+            ctx.restore();
+          }
+        }
+        P.footShadow(ctx, x, y, 17, 5);
+        ctx.translate(x, y - drop);
+        // the pole and his pennant (blue, his coat's), flying
+        const w = Math.sin((t || 0) * 5) * 2;
+        P.penLine(ctx, [[-13, -6], [-15, -58]], P.PALETTE.px.ui * 1.5, 612, P.IK.brown, 0);
+        P.shp(ctx, P.S2([[-15, -57], [3, -53 + w], [-3, -47 + w * 0.6], [7, -40 + w], [-14, -42]]), 'blue', { flat: true, line: P.PALETTE.px.ui, sd: 613 });
+        // three legs, the body, its two bands and the head on top
+        for (const lx of [-10, 0, 10]) P.penLine(ctx, [[lx * 0.8, -10], [lx * 1.1, 0]], P.PALETTE.px.ui * 1.4, 614 + lx, P.IK.brown, 0);
+        const top = -32 + give * 2, h = 6 - give * 1.4;
+        P.shp(ctx, P.S2([[-15, top], [15, top], [17, top + 10], [14, -9], [-14, -9], [-17, top + 10]]), 'brown', { sd: 620 });
+        for (const by of [top + 5, -14]) P.penLine(ctx, [[-16.4, by], [0, by + 1.2], [16.4, by]], P.PALETTE.px.ui * 1.2, 621 + by, P.IK.ochre, 0);
+        P.shp(ctx, P.oval(0, top, 15, h, 22), 'cream', { flat: true, line: P.PALETTE.px.ui, sd: 623 });
+        for (let i = 0; i < 6; i++) { const q = (i / 6) * TAU; P.inkDot(ctx, Math.cos(q) * 12.5, top + Math.sin(q) * h * 0.8, 1.3, P.IK.ochre); }
+        ctx.restore();
+      });
+    },
+    /** The drum's call going out as far as it reaches (r): a dashed ring of ink widening from it and fading (k 0..1). */
+    call: function (ctx, x, y, r, k) {
+      const R = r * (0.25 + 0.75 * (1 - (1 - k) * (1 - k)));
+      inPen(ctx, 0, 'ui', (P) => {
+        ctx.save(); ctx.globalAlpha = 1 - k * k;
+        // each dash its own stroke: the pen fills a shape, so a canvas line dash would do nothing
+        const n = Math.max(16, Math.min(64, Math.round((TAU * R) / 22)));
+        for (let i = 0; i < n; i++) {
+          const a0 = (i / n) * TAU, pts = [];
+          for (let j = 0; j <= 3; j++) { const q = a0 + ((TAU / n) * 0.55 * j) / 3; pts.push([x + Math.cos(q) * R, y + Math.sin(q) * R]); }
+          P.penLine(ctx, pts, P.PALETTE.px.ui * 1.6, 640 + i, P.IK.key, 0);
+        }
+        ctx.restore();
+      });
+    },
+    /** A monster the drum called: an ink note bobbing over its head (a: how much shows; t bobs it). */
+    called: function (ctx, x, y, a, t) {
+      const b = Math.sin((t || 0) * 6 + x * 0.05) * 2;
+      inPen(ctx, 0, 'ui', (P) => {
+        ctx.save(); ctx.globalAlpha = a; ctx.translate(x, y + b);
+        P.penLine(ctx, [[2.6, 2], [2.6, -9], [6.6, -6.4]], P.PALETTE.px.ui * 1.2, 630, P.IK.key, 0);
+        P.shp(ctx, P.oval(0, 2.6, 3.2, 2.4, 12), 'key', { flat: true, line: 0 });
         ctx.restore();
       });
     },

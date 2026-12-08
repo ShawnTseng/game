@@ -15,6 +15,7 @@
   const Skills = window.Skills;
   const Save = window.Save;
   const Items = window.Items;
+  const Book = window.Book; // the book in the library (book.js, which save.js needs too): who you met, named and recorded, and their charms
   // The skill tree's switch lives in skills.js. Off: no Skills button and runs ignore skills; the
   // characters, their levels and the save stay. The levels switch (Skills.LEVELS) is read by save.js.
   const SKILLS_ON = !!Skills.ON;
@@ -142,6 +143,7 @@
     if (visible('bagOv')) renderBag();
     if (visible('statsOv')) renderStats();
     if (visible('keysOv')) renderKeys();
+    if (visible('bookOv')) renderBook();
     if (visible('saveOv')) showRestoreMsg('', ''); // a message in the other language goes
     if (asking) $('askText').textContent = t(asking.key);
     if (menu === 'desk') renderDesk();
@@ -170,7 +172,7 @@
     stargazer: { emoji: '🔭', world: true }, lamplighter: { emoji: '🏮', world: true },
     slash: { emoji: '🗡️' }, arrow: { emoji: '🎯' }, star: { emoji: '🌠' }, lamp: { emoji: '🔆' },
     // each job's own attacks past its first: the Swordsman's, the Archer's, the Mage's, the Priest's
-    wave: { emoji: '🌙' }, slam: { emoji: '🪨' }, cry: { emoji: '📣' },
+    wave: { emoji: '🌙' }, slam: { emoji: '🪨' }, cry: { emoji: '🥁' },
     dagger: { emoji: '🔪' }, rain: { emoji: '🌧️' }, gale: { emoji: '🌪️' },
     flame: { emoji: '🔥' }, bolt: { emoji: '🔮' }, ward: { glyph: '⬡' },
     hammer: { emoji: '🔨' }, ray: { emoji: '💫' }, judge: { emoji: '⚖️' },
@@ -182,7 +184,7 @@
     wailfruit: { emoji: '🍑' }, wailet: { emoji: '🍒' }, spitbloom: { emoji: '🌼' },
     vinesnake: { emoji: '🐍' }, walnut: { emoji: '🪲' }, ripegiant: { emoji: '🍑' }, eldertree: { emoji: '🌳' },
     light: { glyph: '✦', world: true }, crate: { emoji: '📦', world: true }, page: { emoji: '📜', world: true },
-    gate: { emoji: '🚪', world: true },
+    gate: { emoji: '🚪', world: true }, library: { emoji: '📚', world: true },
     'slot.whirl': { emoji: '🌀' }, 'slot.multi': { glyph: '⇶' }, 'slot.freeze': { emoji: '❄️' }, 'slot.pillar': { emoji: '🔦' },
     'slot.power': { emoji: '⚔️' }, 'slot.area': { emoji: '⭕' }, 'slot.speed': { emoji: '⏩' },
     'slot.hp': { emoji: '🧥' }, 'slot.move': { emoji: '👟' }, 'slot.pickup': { emoji: '🕸️' },
@@ -192,9 +194,9 @@
     'stat.dmg': { emoji: '⚔️' }, 'stat.arc': { glyph: '⭕' }, 'stat.blast': { glyph: '⭕' }, 'stat.radius': { glyph: '⭕' },
     'stat.cd': { emoji: '⏱' }, 'stat.heal': { glyph: '♥' }, 'stat.pierce': { glyph: '↣' },
     // the Swordsman's own: how wide a crescent cuts, how far a crack runs and how long it stops
-    // them, how much the shield takes off and how long it holds
+    // them, how long the drum sounds
     'stat.width': { glyph: '↔' }, 'stat.len': { glyph: '→' }, 'stat.stop': { glyph: '⏸' },
-    'stat.guard': { emoji: '🛡️' }, 'stat.dur': { glyph: '⏱' },
+    'stat.dur': { glyph: '⏱' },
   };
   // The interface's own small pictures (art-bible 0.9): a dictionary line keeps the emoji as its
   // text form (copied text, the picture's alt) and the page shows world-art.js's hud.* drawing.
@@ -269,6 +271,9 @@
     foeRow: [26, 26, 24], // the end's table of what hurt you: a kind of monster
     bar: [17, 17, 14], kills: [17, 17, 14], hudBtn: [24, 24, 22], gearBtn: [24, 24, 22], lock: [20, 20, 18],
     tool: [28, 28, 26], endNum: [32, 32, 26], book: [30, 30, 24], page: [128, 128, 100],
+    // the library's book: a beast in its cell, a charm in its frame, the page's seal; the end's row
+    // of charms: the charm in its frame, the beast's head on a card's back
+    bookBeast: [64, 60, 46], charm: [52, 48, 40], seal: [40, 40, 34], endCharm: [64, 60, 52], endBeast: [52, 48, 44],
   };
   const NARROW = matchMedia('(max-width: 600px)'), MID = matchMedia('(max-width: 760px)');
   function picPx(where) {
@@ -488,31 +493,35 @@
   let loot = null;          // the pieces the run that just ended brought: { items }, or null
   let records = null;       // what the run that just ended beat in the record (戰績): { time, kills }, or null
   let lootSounds = [];      // the card sounds still to come while the cards turn
+  let bookRun = null;       // what the run that just ended wrote in the book (Book.applyRun), or null
+  let charmSounds = [];     // the end row's sounds still to come while its cards turn
   let sackFlies = [];       // the sacks on their way to the row under ⏸: { e (the event), tile, el, age, go, x, y }
   let bagFigs = [];         // the bag's picture of you in what you have on
   let bagPick = null;       // the id of the piece picked in the bag
 
   // UI-only effects. These use Math.random: looks only, never game results.
   let dmgNums = [], booms = [], slashes = [], trails = [], heals = [], puffs = [], frosts = [], pillars = [];
-  let cracks = [], roars = [], sparks = []; // the Swordsman's: Ground Slam's cracks, War Cry's roar, seeds cut in the air
+  let drumBeat = -9; // when the War Drum last beat (its head gives, rings go out)
+  let cracks = [], calls = [], sparks = [], whirls = []; // the Swordsman's: Ground Slam's cracks, War Drum's call going out, seeds cut in the air, Whirlwind
   let shakeT = 0, hurtT = 0, bombT = 0, healT = 0;
-  // seconds a cut, a monster's last ink flecks, Freeze's frost, a Light Pillar, a crack, a roar and a cut seed last
-  const LIFE = { slash: 0.22, puff: 0.4, frost: 0.45, pillar: 0.4, crack: 0.55, roar: 0.45, spark: 0.3 };
+  // seconds a cut, a monster's last ink flecks, Freeze's frost, a Light Pillar, a crack, the drum's call, a cut seed and a Whirlwind last
+  const LIFE = { slash: 0.22, puff: 0.4, frost: 0.45, pillar: 0.4, crack: 0.55, call: 0.6, spark: 0.3, whirl: 0.5 };
   let pose = null;                 // how your job moves in a run (jobPose)
   let avatarFace = 1;              // which way you face in the plaza: right 1, left -1
+  const avatarRun = { dist: 0, x: null, y: 0 }; // how far you ran there: the running frame (drawAvatar)
   let warmed = false;              // the run's pictures, drawn ahead while you stand in the plaza
   let warmedPics = false;          // and the page's small pictures, after them
   const lightSeen = new WeakMap(); // ink drop: { ph, born } for its own shimmer and how it pops in
-  const mobFace = new WeakMap();   // monster: the side it faces, kept until it clearly turns
+  const mobFace = new WeakMap();   // monster: the side it faces and how it walks (faceOf)
 
   // ------------------------------------------------------------ the plaza (lobby)
 
   const media = (q) => !!(window.matchMedia && window.matchMedia(q).matches);
   const reduceMotion = media('(prefers-reduced-motion: reduce)');
   const touchFirst = media('(hover: none) and (pointer: coarse)');
-  // One window at a time: the skill tree, the bag, and from ⚙️ the save file, the record and the
-  // keys. A question (askOv) sits over them.
-  const PANELS = ['skillsOv', 'bagOv', 'saveOv', 'statsOv', 'keysOv'];
+  // One window at a time: the skill tree, the bag, the book (the library's), and from ⚙️ the save
+  // file, the record and the keys. A question (askOv) sits over them.
+  const PANELS = ['skillsOv', 'bagOv', 'saveOv', 'statsOv', 'keysOv', 'bookOv'];
   let hintOn = !storageGet(SEEN_KEY); // on a touch screen, how to move shows under you until you first move
   let tapBoxes = [];                   // screen boxes that count as a tap on their spot (the gate's arch and its light)
   let drawnBoxes = [];                 // every label drawn on the plaza last frame (the test page checks overlaps)
@@ -563,6 +572,7 @@
     if (id === 'bagOv') openBag();
     if (id === 'statsOv') renderStats();
     if (id === 'keysOv') renderKeys();
+    if (id === 'bookOv') renderBook();
     show(id);
     if (id === 'bagOv') {
       requestAnimationFrame(() => drawFigs(0, bagFigs)); // once it is laid out
@@ -673,13 +683,14 @@
   }
 
   function actionable(s) {
-    return !!s && s.kind === 'gate';
+    return !!s && (s.kind === 'gate' || s.kind === 'library');
   }
 
-  /** Walking into a spot or tapping it: out through the gate, onto the map to pick a place. */
+  /** Walking into a spot or tapping it: out through the gate, onto the map to pick a place; into the library, the book open. */
   function actOn(s) {
     if (state || !actionable(s)) return;
-    openMap();
+    if (s.kind === 'library') openPanel('bookOv');
+    else openMap();
   }
 
   // ------------------------------------------------------------ the book's map (map.js)
@@ -689,8 +700,7 @@
    * card's ▶) starts a run there. A mountain drawn on the page that this character has never been
    * to is picked for you (it was just drawn); else the one it went to last; else the newest one
    * drawn. The next one is a faint outline with ？ and no name (plan.md 2.3). A beast on a card
-   * is drawn once anyone met it there (a kept run there lasted until it comes, or anyone beat the
-   * mountain), else it is a shadow.
+   * is drawn once the book has met it (見, book.js), else it is a shadow.
    */
   function openMap() {
     const c = curChar();
@@ -707,14 +717,8 @@
     closeGear();
     menu = 'map';
     ['lobbyUi', 'langBox'].forEach(hide);
-    const longest = {}, cleared = {};
-    for (const r of save.runs) {
-      const id = r.stage || 'beckon';
-      longest[id] = Math.max(longest[id] || 0, Number(r.time) || 0);
-    }
-    for (const ch of save.chars) for (const id of Core.STAGE_IDS) if (ch.wins && ch.wins[id] >= 1) cleared[id] = true;
     const places = Core.STAGE_IDS.map((id) => {
-      const S = Core.STAGES[id], met = (m) => !!cleared[id] || (id in longest && longest[id] >= m.at);
+      const S = Core.STAGES[id], met = (m) => Book.step(save, m.from || m.type) >= Book.STEP.met;
       return {
         id: id, state: Core.placeState(id, c.wins), name: S.ready ? t('place.' + id) : '？', boss: S.boss, lv: S.suggest, wins: (c.wins && c.wins[id]) || 0,
         foes: Core.placeMonsters(id).map((m) => ({ type: m.type, rank: m.rank, piece: !!m.from, met: met(m) })),
@@ -812,12 +816,18 @@
       drawArt('gate', sp.x, sp.y, 96, false, { t: tm });
       gateLight(sp, nowSec, 'halo'); // and a band of light round it
     }
+    // The library: in front of me when I stand behind it (my feet above its front edge), else behind me.
+    const lib = spots.find((sp) => sp.kind === 'library');
+    const behind = lib && lobby.me.y + Lobby.EDGE.feet < lib.foot;
+    if (lib && !behind) drawLibrary(lib, nowSec, tm);
     drawAvatar(lobby.me, tm);
+    if (lib && behind) drawLibrary(lib, nowSec, tm);
     setSprRes(dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     tapBoxes = [];
     drawnBoxes = [];
     for (const sp of spots) if (sp.kind === 'gate' && sp.tap) tapBoxes.push({ spot: sp, box: gateTapBox(v, sp) });
+    if (lib) tapBoxes.push({ spot: lib, box: libraryTapBox(v, lib) });
     drawAvatarLabels(v, lobby.me, ui);
     if (stick) drawStick();
   }
@@ -862,7 +872,9 @@
       at(['light', 'crate'], 'title'), at(prizes, 'prize'), at(['page'], 'page'), at(['hud.heart'], 'bar'),
       at(['hud.paw'], 'kills'), at(['hud.pause'], 'hudBtn'), at(['hud.book'], 'book'), at(['hud.die', 'hud.nope', 'hud.pin'], 'tool'),
       at(['hud.sun', 'hud.paw'], 'endNum'), at(['hud.home'], 'line'),
-      ODDS_ON ? at(items.concat(prizes), 'table') : [], at([Core.BOSS_TYPE], 'why'))
+      ODDS_ON ? at(items.concat(prizes), 'table') : [], at([Core.BOSS_TYPE], 'why'),
+      at(Book.BEASTS.map((b) => 'charm.' + b).concat(['frame.2', 'frame.3', 'frame.4', 'book.seal']), 'endCharm'),
+      at(Book.BEASTS, 'endBeast'), at(Book.BEASTS, 'foeRow'))
       .filter((q) => PICS.has(q[0]) && !JOB_PICS.has(q[0])); // job-art.js draws its own when asked
   }
 
@@ -885,11 +897,15 @@
     $('skillsBadge').classList.toggle('hidden', n <= 0);
   }
 
-  /** You in the plaza: walking or standing, facing left or right (up and down keep the last one). */
+  /** You in the plaza: running or standing, facing left or right (up and down keep the last one); the
+   *  running frame from the distance run, as in a run (jobPose), so the feet do not slide. */
   function drawAvatar(a, tm) {
     if (a.moving && Math.abs(a.faceX) > 0.3) avatarFace = a.faceX > 0 ? 1 : -1;
-    const c = curChar();
-    drawArt(a.heroId, a.x, a.y, 44, false, { anim: a.moving ? 'walk' : 'idle', t: tm, facing: avatarFace, me: true, look: c ? c.look : null, gear: c ? Items.gearLooks(save, c) : null, size: personSize(a.heroId) });
+    if (avatarRun.x != null) avatarRun.dist += Math.hypot(a.x - avatarRun.x, a.y - avatarRun.y);
+    avatarRun.x = a.x; avatarRun.y = a.y;
+    const c = curChar(), look = c ? c.look : null, stride = World && World.stride(a.heroId, personSize(a.heroId), look);
+    const frame = a.moving && stride && !reduceMotion ? Math.floor(avatarRun.dist / stride) % 8 : undefined;
+    drawArt(a.heroId, a.x, a.y, 44, false, { anim: a.moving ? 'walk' : 'idle', t: tm, frame: frame, facing: avatarFace, me: true, look: look, gear: c ? Items.gearLooks(save, c) : null, size: personSize(a.heroId) });
   }
 
   /** A rounded label in screen pixels, so it stays readable at any zoom. Returns its box. */
@@ -935,6 +951,20 @@
     if (!Stage || !Stage.map) return;
     const hot = hoverId === sp.id || (sp.r > 0 && nearMe(sp));
     Stage.map[part](ctx, sp.x, sp.y + GATE_LIGHT.y, GATE_LIGHT.s, hot ? 1 : 0.6 * (reduceMotion ? 0.5 : Stage.map.beat(nowSec)));
+  }
+  // The library glows the same way round its book (a thing that glows is a thing to go into):
+  // LIB_LIGHT, world units, the light's middle above the house's front edge and its size.
+  const LIB_LIGHT = { y: -58, s: 64 };
+  function drawLibrary(sp, nowSec, tm) {
+    drawArt('library', sp.x, sp.foot, 100, false, { t: tm });
+    if (!Stage || !Stage.map) return;
+    const hot = hoverId === sp.id || nearMe(sp);
+    Stage.map.halo(ctx, sp.x, sp.foot + LIB_LIGHT.y, LIB_LIGHT.s, hot ? 1 : 0.6 * (reduceMotion ? 0.5 : Stage.map.beat(nowSec)));
+  }
+  /** The whole house, in screen pixels: a tap on it opens the book. */
+  function libraryTapBox(v, sp) {
+    const a = toScreen(v, sp.x - sp.solid.half - 14, sp.foot - 150), b = toScreen(v, sp.x + sp.solid.half + 14, sp.foot + 6);
+    return { x0: a.x, y0: a.y, x1: b.x, y1: b.y };
   }
   /** The gate's arch and its light, in screen pixels: a tap anywhere on them counts, not only at its foot. */
   function gateTapBox(v, sp) {
@@ -1294,7 +1324,11 @@
       opts.skills = Object.assign({}, c.skills); // fixed for the whole run, and written into its record
       opts.attrs = Object.assign({}, c.attrs); // the points put into stats, the same way
     }
-    opts.gear = Items.gearTotals(save, c); // what it has on adds to the same sums, fixed for the run
+    // what it has on adds to the same sums, fixed for the run, and so does the book (a full page: book.js)
+    opts.gear = Book.addTotals(Items.gearTotals(save, c), Book.bonus(save));
+    // the charm each beast of the place leaves: drawn once per kind defeated, from the book's public
+    // tables (its sure one after enough misses); not while this tab cannot write the save
+    if (!saveLocked) opts.charms = Book.charmRules(save, opts.stage);
     if (GEAR_ON) opts.loot = Items.lootRules(opts.stage, c.pity); // the place's sack tables and this character's empty-sack count; without it nothing drops
     state = Core.createGame(opts);
     markSeen();
@@ -1304,7 +1338,7 @@
     toolArmed = null;
     endShown = false;
     dmgNums = []; booms = []; slashes = []; trails = []; heals = []; puffs = []; frosts = []; pillars = [];
-    cracks = []; roars = []; sparks = [];
+    cracks = []; calls = []; sparks = []; whirls = []; drumBeat = -9;
     gemsBefore = 0; arrowWait = waveWait = Infinity; // the counted moments start over (countMoments)
     inkFly = []; bookAt = null;
     pose = newPose();
@@ -1379,15 +1413,19 @@
       case 'chestDrop':
       case 'vacuum':
       case 'bomb':
+      case 'whirl': // Whirlwind's own: swishes going round, not a cut's one
         sfx(e.t);
+        break;
+      case 'drum': // the War Drum's beat
+        sfx('drum', { variant: 1 });
         break;
       default:
         // trail and heal: the arrows and the lamp's pulse already sound. The Swordsman's own borrow
         // the sounds of the ways they took over from (第 15 塊): a crack the stars' burst, a cut seed
-        // a hit, the roar the lantern's pulse (his crescents: countMoments)
+        // a hit (his crescents: countMoments); the War Drum has its own
         if (e.t === 'crack') sound.event('boom');
         else if (e.t === 'cut') sound.event('dmg');
-        else if (e.t === 'cry') sfx('pulse');
+        else if (e.t === 'cry') sfx('drum'); // the War Drum going in (its beats: 'drum')
         break;
     }
   }
@@ -1535,12 +1573,14 @@
           if (puffs.length < 60) puffs.push({ x: e.x, y: e.y, r: (Core.ENEMY_TYPES[e.type] || { r: 14 }).r * 1.7, age: 0 });
           break;
         case 'boom': booms.push({ x: e.x, y: e.y, r: e.r, age: 0 }); break;
-        case 'slash': slashes.push({ a: e.a, arc: e.arc, r: e.r, age: 0 }); break;
+        case 'slash': slashes.push({ a: e.a, arc: e.arc, r: e.r, age: 0, dir: cutStroke(e.a) }); break;
+        case 'whirl': whirls.push({ r: e.r, age: 0, dir: whirlStart() }); break;
         case 'frost': frosts.push({ x: e.x, y: e.y, r: e.r, age: 0 }); break;
         case 'pillar': pillars.push({ x: e.x, y: e.y, r: e.r, age: 0 }); break;
         case 'trail': if (trails.length < 80) trails.push({ x0: e.x0, y0: e.y0, x1: e.x1, y1: e.y1, age: 0 }); break;
         case 'crack': if (cracks.length < 12) cracks.push({ x: e.x, y: e.y, a: e.a, len: e.len, w: e.w, seed: Math.random() * 1000, age: 0 }); break;
-        case 'cry': roars.push({ r: e.r, age: 0 }); break;
+        case 'cry': calls.push({ x: e.x, y: e.y, r: e.r, age: 0 }); drumBeat = state.time; break;
+        case 'drum': drumBeat = state.time; break;
         case 'cut': if (sparks.length < 40) sparks.push({ x: e.x, y: e.y, age: 0 }); break;
         case 'heal':
           healT = 0.5;
@@ -1666,8 +1706,9 @@
     age(frosts, LIFE.frost);
     age(pillars, LIFE.pillar);
     age(cracks, LIFE.crack);
-    age(roars, LIFE.roar);
+    age(calls, LIFE.call);
     age(sparks, LIFE.spark);
+    age(whirls, LIFE.whirl);
     age(trails, 0.25);
     age(heals, 0.7);
     healT = Math.max(0, healT - dt);
@@ -1705,6 +1746,7 @@
     drawStarMarks();
     drawPulses();
     drawCracks(); // on the ground, under the monsters it stopped
+    drawDrum(tm); // the monsters it calls stand round it
     drawFrosts();
     drawDangerMarks(v, tm);
     drawGems(v, tm);
@@ -1715,9 +1757,9 @@
     drawTrails();
     drawArrows();
     drawWaves();
+    drawWhirls(); // under him: he spins on top of it
     drawPlayer(nowSec, tm); // after the monsters, so you are never lost under them
-    drawGuard(tm);
-    drawRoars();
+    drawCalls();
     drawSlashes();
     drawSparks();
     drawFallingStars();
@@ -1953,7 +1995,7 @@
    * it will whip along, under everyone; a flower about to spit swells and lights up.
    */
   function drawEnemies(v, tm) {
-    const es = state.enemies, px = state.player.x, list = shownMobs, MV = Core.MV, t = reduceMotion ? 0 : tm;
+    const es = state.enemies, px = state.player.x, list = shownMobs, MV = Core.MV, t = reduceMotion ? 0 : tm, drum = state.drum;
     list.length = 0;
     for (let i = 0; i < es.length; i++) {
       const e = es[i];
@@ -1971,7 +2013,11 @@
     for (let i = 0; i < list.length; i++) {
       const e = list[i];
       if (e.big) drawBigDecor(e);
-      const o = { t: tm, phase: (e.id * 0.618) % 1, facing: faceOf(e, px) };
+      // stopped where it stands (a crack, a freeze): it holds still instead of walking on the spot
+      // called by the drum it goes there in its own loop (an oxfin hops along), not frozen on the
+      // frame its move had when the drum called it
+      const called = drum && e.lure === drum.seq && e.lureEnd > state.time;
+      const o = { t: tm, phase: (e.id * 0.618) % 1, facing: faceOf(e, px, tm), still: e.frz > 0, frame: e.frz > 0 || reduceMotion || called ? undefined : mobFrame(e) };
       const k = e.mv === MV.root && e.mode === 1 && e.cdShot < SWELL.time ? 1 - e.cdShot / SWELL.time : 0;
       if (k > 0) {
         // a flower about to spit swells: the seed comes next
@@ -1987,6 +2033,8 @@
       if (e.frz > 0) {
         if (e.daze > state.time) drawDaze(e, t); // stopped by a crack: it reels
         else drawIce(e);
+      } else if (called && Job) {
+        Job.fx.called(ctx, e.x + e.r * 0.6, e.y - Math.max(24, e.r * 1.3) - 6, Math.min(1, (e.lureEnd - state.time) * 3), t); // the drum called it
       }
     }
     list.length = 0;
@@ -2013,15 +2061,38 @@
   }
   const shownMobs = [];
   const byY = (a, b) => a.y - b.y;
-  /** A monster faces you, and turns only once you are clearly on its other side. */
-  function faceOf(e, px) {
+  /**
+   * A monster faces the way it walks, so none walks backward: one circling you (猼訑) or going at you
+   * slantwise (旋龜) faces where it goes. Walking mostly up or down, or standing, it faces you, turning
+   * only once you are clearly on its other side and it is not walking away from you. The push of a
+   * hit does not turn it (it reels back facing you).
+   */
+  const SIDEWAYS = 0.45; // walking sideways this share of its speed or more
+  // a whiteear sways side to side (half its speed) on its way: only walking sideways clearly more
+  // than its sway turns it, or one coming straight down at you turns its face with every sway
+  const SWAY_SIDEWAYS = Core.MOVE.wiggle.side + 0.15;
+  function faceOf(e, px, tm) {
+    let m = mobFace.get(e);
+    if (!m) { m = { f: px >= e.x ? 1 : -1, x: e.x, t: tm, vx: 0 }; mobFace.set(e, m); }
+    const dt = tm - m.t;
+    if (dt > 0 && dt < 0.5) m.vx += ((e.x - m.x) / dt - e.vx - m.vx) * Math.min(1, dt * 10); // its own walking, smoothed
+    m.x = e.x; m.t = tm;
     const dx = px - e.x;
-    let f = mobFace.get(e);
-    if (f === undefined || (dx > 8 && f < 0) || (dx < -8 && f > 0)) {
-      f = dx >= 0 ? 1 : -1;
-      mobFace.set(e, f);
+    if (Math.abs(m.vx) > Math.max(12, (e.mv === Core.MV.wiggle ? SWAY_SIDEWAYS : SIDEWAYS) * e.speed)) m.f = m.vx > 0 ? 1 : -1;
+    else if (dx > 8 && m.f < 0 && m.vx > -12) m.f = 1;
+    else if (dx < -8 && m.f > 0 && m.vx < 12) m.f = -1;
+    return m.f;
+  }
+  /** The frame of a monster's loop when it must match what it does (else none: it loops on its own). */
+  function mobFrame(e) {
+    if (e.mv === Core.MV.hop) {
+      // 鯥: its picture's hop is the leap itself: frames 2 to 5 in the air while it leaps, then it lands
+      // (6, 7) and crouches for the next (0, 1) while it rests
+      const H = Core.MOVE.hop;
+      if (e.mode === 1) return 2 + Math.min(3, Math.floor(4 * (1 - Math.max(0, e.timer) / H.leap)));
+      return [6, 7, 0, 1][Math.min(3, Math.floor(4 * (1 - Math.max(0, e.timer) / H.rest)))];
     }
-    return f;
+    return undefined;
   }
 
   /** Monsters coming apart where they fell: the print breaks into ink flecks. */
@@ -2142,24 +2213,44 @@
     const blink = p.inv > 0 && Math.floor(nowSec * 14) % 2 === 0;
     ctx.globalAlpha = blink ? 0.35 : 1;
     const ps = jobPose(tm);
-    drawArt(state.hero.id, p.x, p.y, 44, false, { anim: ps.anim, at: ps.at, t: tm, facing: ps.facing, me: true, look: runChar ? runChar.look : null, gear: runChar ? runChar.gear : null, size: personSize(state.hero.id) });
+    drawArt(state.hero.id, p.x, p.y, 44, false, { anim: ps.anim, at: ps.at, frame: ps.frame, step: ps.step, t: tm, facing: ps.facing, me: true, look: runChar ? runChar.look : null, gear: runChar ? runChar.gear : null, size: personSize(state.hero.id) });
     ctx.globalAlpha = 1;
   }
 
-  // How your job moves in a run: walks or stands, faces where you go (left or right; up and down
-  // keep the last one), and swings with its own attack: the wind-up starts so that the swing
-  // lands when the attack does, and it turns to the monster it is about to hit.
+  // How your job moves in a run. The Swordsman (his art has a backhand, 'back') faces where you run,
+  // left or right (up and down keep the last one), and never turns round to cut while you run, so he
+  // never runs backward: a beast behind him gets the backhand. Standing, or running up or down, a
+  // second cut behind within TURN_AFTER seconds turns him round. Each cut is one stroke of the sword:
+  // the first comes down (the wind-up starts so that it lands when the cut does), the next of a
+  // volley goes back up, the third down again, and the brush stroke sweeps the same way round
+  // (cutStroke). His legs take their running frame from the distance run (World.stride), under a cut
+  // or a hit too, so a foot on the ground stays put. Other jobs (the old art) turn to the monster they
+  // are about to hit.
   const CD_OF = { slash: 'slashCd', arrow: 'arrowCd', star: 'starCd', lamp: 'lampCd' };
+  const VOLLEY = 0.25;    // a cut this soon after the last is the next stroke of the same swing (cuts are 0.15 s apart)
+  const TURN_AFTER = 2.5; // seconds
   function newPose() {
-    return { face: 1, aim: 1, fireAt: -9, hurtAt: -9, prevCd: 9, full: false, winding: false };
+    return { face: 1, aim: 1, fireAt: -9, hurtAt: -9, prevCd: 9, full: false, winding: false, wind: 'attack', cut: null, backAt: -9, still: true, dist: 0, px: null, py: 0, whirlAt: -9 };
   }
+  /** Whether a job's art has the Swordsman's strokes (a backhand). */
+  function strokes(id) {
+    const B = World && World.frames(id, 'back');
+    return !!(B && B.hit != null);
+  }
+  /** The stroke for a cut toward angle a while facing face: the forehand ahead (and straight up or down), the backhand behind. */
+  function sideOf(a, face) { return Math.cos(a) * face >= -0.25 ? 'attack' : 'back'; }
   function jobPose(tm) {
     const p = state.player, P = pose || (pose = newPose()), id = state.hero.id, w = state.hero.weapon;
-    if (p.moving && Math.abs(p.faceX) > 0.3) P.face = p.faceX > 0 ? 1 : -1;
+    const side = p.moving && Math.abs(p.faceX) > 0.3;
+    if (side) P.face = p.faceX > 0 ? 1 : -1;
+    P.still = !side;
+    if (P.px != null) P.dist += Math.hypot(p.x - P.px, p.y - P.py);
+    P.px = p.x; P.py = p.y;
     if (!World) return { anim: 'idle', at: 0, facing: P.face };
     const A = World.frames(id, 'attack'), H = World.frames(id, 'hurt');
     const hit = A.hit / A.fps, end = A.frames / A.fps;
     const cd = state.ws[CD_OF[w]];
+    const sword = strokes(id);
     if (cd > P.prevCd + 0.25) {
       // it went off: the timer starts a whole turn again (with nothing in reach it only waits a moment)
       if (!P.winding) P.aim = w === 'lamp' ? P.face : nearestSide(P.face);
@@ -2171,18 +2262,82 @@
       P.winding = false;
     }
     P.prevCd = cd;
-    if (tm - P.hurtAt < H.frames / H.fps) return { anim: 'hurt', at: tm - P.hurtAt, facing: P.face };
-    const since = tm - P.fireAt;
-    if (since >= 0 && since < end - hit) return { anim: 'attack', at: hit + since, facing: P.aim };
+    if (!sword) {
+      if (tm - P.hurtAt < H.frames / H.fps) return { anim: 'hurt', at: tm - P.hurtAt, facing: P.face };
+      const since = tm - P.fireAt;
+      if (since >= 0 && since < end - hit) return { anim: 'attack', at: hit + since, facing: P.aim };
+      if (P.full && cd > 0 && cd <= hit) {
+        if (!P.winding) {
+          P.winding = true;
+          P.aim = w === 'lamp' ? P.face : nearestSide(P.face);
+        }
+        return { anim: 'attack', at: hit - cd, facing: P.aim };
+      }
+      P.winding = false;
+      return { anim: p.moving ? 'walk' : 'idle', at: 0, facing: P.face };
+    }
+    const look = runChar ? runChar.look : null;
+    const run = p.moving && !reduceMotion ? Math.floor(P.dist / World.stride(id, personSize(id), look)) % 8 : null;
+    const Wh = World.frames(id, 'whirl');
+    if (Wh && tm - P.whirlAt < Wh.frames / Wh.fps) return { anim: 'whirl', at: tm - P.whirlAt, facing: P.face, step: run }; // he spins (it is why it was cast)
+    if (tm - P.hurtAt < H.frames / H.fps) return { anim: 'hurt', at: tm - P.hurtAt, facing: P.face, step: run };
+    const c = P.cut;
+    if (c) {
+      const since = tm - c.t, s = sideOf(c.a, P.face);
+      if (c.n % 2) {
+        // back up: the stroke's frames the other way, from the cut back to the start
+        const f = 3 - Math.floor(since * A.fps);
+        if (f >= 0) return { anim: s, at: hit, frame: reduceMotion ? undefined : f, facing: P.face, step: run };
+      } else if (since < end - hit) return { anim: s, at: hit + since, facing: P.face, step: run };
+    }
     if (P.full && cd > 0 && cd <= hit) {
       if (!P.winding) {
         P.winding = true;
-        P.aim = w === 'lamp' ? P.face : nearestSide(P.face);
+        let s = sideOf(nearestAngle(), P.face);
+        if (s === 'back' && P.still && tm - P.backAt < TURN_AFTER) { P.face = -P.face; P.backAt = -9; s = 'attack'; } // turned: what was behind is in front now
+        P.wind = s;
       }
-      return { anim: 'attack', at: hit - cd, facing: P.aim };
+      return { anim: P.wind, at: hit - cd, facing: P.face, step: run };
     }
     P.winding = false;
-    return { anim: p.moving ? 'walk' : 'idle', at: 0, facing: P.face };
+    return run != null ? { anim: 'walk', frame: run, facing: P.face } : { anim: p.moving ? 'walk' : 'idle', at: 0, facing: P.face };
+  }
+  /**
+   * A cut went off toward angle a (the sword's, or Whirlwind's all round): the Swordsman strokes it
+   * (jobPose). Returns which way round its brush sweeps on the screen, the way his sword goes: 1
+   * clockwise (a forehand coming down while he faces right), -1 the other way.
+   */
+  function cutStroke(a) {
+    const P = pose;
+    if (!P || !state || !strokes(state.hero.id)) return 1;
+    const t = state.time, prev = P.cut, n = prev && t - prev.t < VOLLEY ? prev.n + 1 : 0;
+    if (n === 0 && sideOf(a, P.face) === 'back' && P.still && t - P.backAt < TURN_AFTER) { P.face = -P.face; P.backAt = -9; } // no wind-up came first
+    const back = sideOf(a, P.face) === 'back';
+    if (back) P.backAt = t;
+    P.cut = { t: t, a: a, n: n };
+    P.winding = false;
+    return P.face * (back ? -1 : 1) * (n % 2 ? -1 : 1);
+  }
+  /** Whirlwind went off: the Swordsman spins (jobPose); returns which way round, the way he faces (1 clockwise). */
+  function whirlStart() {
+    const P = pose;
+    if (!P || !state) return 1;
+    P.whirlAt = state.time;
+    P.cut = null; // the spin takes over from a stroke going on
+    P.winding = false;
+    return P.face;
+  }
+  /** Which way the nearest monster is (an angle); ahead when there is none. */
+  function nearestAngle() {
+    const p = state.player, es = state.enemies;
+    let best = Infinity, a = pose && pose.face < 0 ? Math.PI : 0;
+    for (let i = 0; i < es.length; i++) {
+      const e = es[i];
+      if (e.dead) continue;
+      const dx = e.x - p.x, dy = e.y - p.y, d = dx * dx + dy * dy;
+      if (d < best) { best = d; a = Math.atan2(dy, dx); }
+    }
+    return a;
   }
   /** Which side the nearest monster is on (right 1, left -1); face when there is none. */
   function nearestSide(face) {
@@ -2201,22 +2356,28 @@
   function drawSlashes() {
     if (!World) return;
     const p = state.player, fx = fxOf('slash');
-    for (const sl of slashes) fx(ctx, p.x, p.y - 4, sl.a, sl.r * 0.9, sl.age / LIFE.slash, sl.arc);
+    for (const sl of slashes) fx(ctx, p.x, p.y - 4, sl.a, sl.r * 0.9, sl.age / LIFE.slash, sl.arc, sl.dir);
   }
 
-  /** War Cry's roar closing in from as far as it reached: the monsters in it come with it. */
-  function drawRoars() {
+  /** Whirlwind: the sword's sweep going round him as wide as it cuts, the way he spins. */
+  function drawWhirls() {
     if (!Job) return;
     const p = state.player;
-    for (const r of roars) Job.fx.cry(ctx, p.x, p.y, r.r, r.age / LIFE.roar);
+    for (const w of whirls) Job.fx.whirl(ctx, p.x, p.y - 4, w.r, w.age / LIFE.whirl, w.dir);
   }
 
-  /** War Cry's shield around you while it holds; in its last half second it blinks (fades, with reduced motion). */
-  function drawGuard(tm) {
-    const g = state.ws.guardT;
-    if (!Job || !(g > 0)) return;
-    const end = g < 0.5, a = !end ? 1 : reduceMotion ? 0.3 + g * 1.4 : Math.floor(tm * 10) % 2 ? 1 : 0.3;
-    Job.fx.guard(ctx, state.player.x, state.player.y - 4, a, reduceMotion ? 0 : tm);
+  /** War Drum while it sounds, where it went in: its head gives and rings go out on each beat. */
+  function drawDrum(tm) {
+    const d = state.drum;
+    if (!Job || !d) return;
+    const k = (state.time - d.t) / (d.end - d.t), beat = reduceMotion ? 1 : (state.time - drumBeat) / 0.6;
+    Job.fx.cry(ctx, d.x, d.y, Math.min(1, Math.max(0, k)), Math.min(1, beat), reduceMotion ? 0 : tm);
+  }
+
+  /** War Drum's call going out as far as it reaches, as it goes in. */
+  function drawCalls() {
+    if (!Job) return;
+    for (const c of calls) Job.fx.call(ctx, c.x, c.y, c.r, c.age / LIFE.call);
   }
 
   /** A seed or a drop of ink cut in the air by a crescent: a quick cross and a spark. */
@@ -2791,6 +2952,7 @@
     stopFly();
     gainLine();
     showLoot(st);
+    showCharms();
     $('proofMsg').textContent = '';
     tamper = null;
     $('verifyDetails').open = false; // each run's check starts folded
@@ -3389,6 +3551,7 @@
     loadSave();
     loot = null;
     records = null;
+    bookRun = null;
     if (saveLocked || !runChar) return null;
     const got = Save.award(save, runChar.id, { kills: st.kills, endReason: st.endReason, endTime: st.endTime });
     const was = save.stats;
@@ -3406,6 +3569,8 @@
       Items.receive(save, c.id, opened);
       if (opened.items.length) loot = { items: opened.items };
     }
+    // the book: who came, who fell, and each charm drawn as its kind first fell (sealed with the run)
+    bookRun = Book.applyRun(save, { stage: st.stage, met: st.met, tally: st.tally, draws: st.charmDraws });
     writeSave();
     return got;
   }
@@ -3455,6 +3620,8 @@
   function hushLoot() {
     lootSounds.forEach(clearTimeout);
     lootSounds = [];
+    charmSounds.forEach(clearTimeout); // the end row's too
+    charmSounds = [];
   }
 
   /** wait: ms before the first card turns (the experience bar first). */
@@ -3502,6 +3669,132 @@
     (btns[focusAt] || $('btnAgain')).focus();
   }
 
+  // ------------------------------------------------------------ the library's book (book.js, plan.md 2.11)
+
+  // Each beast's cell as far as the book has it (列子: 見, 名, 記), told apart by its line and what
+  // it holds, never by colour alone: none a dashed empty cell with ？; met (見) dashed with its
+  // shadow; named (名) a solid line, drawn, its name and the old book's line; recorded (記) a double
+  // line and its charm in its frame with its name.
+  const STEP_CLASS = ['s-none', 's-met', 's-named', 's-recorded'];
+  /** A chance as the page shows it: 25%, 16.7%. */
+  function pctText(got, total) {
+    return Math.round((1000 * got) / total) / 10 + '%';
+  }
+  /** The misses towards the sure one: a dot per draw up to it, filled per miss, the sure one a ◆. */
+  function pityDots(o) {
+    const box = el('span', 'pity');
+    for (let i = 0; i <= o.sureAfter; i++) box.append(el('i', i < o.miss ? 'on' : i === o.sureAfter ? 'sure' : null));
+    box.setAttribute('role', 'img');
+    box.setAttribute('aria-label', t('book.pity', { n: o.sureAfter + 1 - o.miss }));
+    return box;
+  }
+  /** A charm in its rarity's frame (empty until got): the frame, then the charm over it. */
+  function charmFrame(type, rare, got, where) {
+    const f = el('span', 'charm-frame r' + rare + (got ? ' got' : ''));
+    f.append(pic('frame.' + rare, where, ''));
+    if (got) f.append(pic('charm.' + type, where, t('charm.' + type)));
+    return f;
+  }
+
+  /**
+   * The book open at the mountain's page: a cell per beast in the map card's order. Every cell
+   * shows its charm's frame and stars, the chance a draw brings it (public, Fair.CHARM_ODDS) and
+   * the dots towards the sure one. Under the page, what a full page gives every character (the
+   * seal and ♥ +5): stamped once full, faint until then, with how many are recorded. The odds'
+   * rules and the table's name sit behind ⓘ.
+   */
+  function renderBook() {
+    loadSave();
+    const P = Book.PAGES[0]; // block 2: one page; the next mountain brings the next
+    const pg = Book.page(save, P.id), S = Book.STEP;
+    $('bookPlace').textContent = t('place.' + P.id);
+    const box = $('bookCells');
+    box.textContent = '';
+    for (const c of pg.cells) {
+      const name = c.step >= S.named ? t('enemy.' + c.type) : '？';
+      const cell = el('div', 'book-cell ' + STEP_CLASS[c.step] + ' rank-' + c.rank);
+      cell.setAttribute('role', 'group');
+      cell.setAttribute('aria-label', name + ' ' + t('book.step.' + c.step));
+      const art = el('span', 'bc-art');
+      art.append(c.step >= S.met ? pic(c.type, 'bookBeast', name) : el('span', 'bc-unknown', '？'));
+      const head = el('div', 'bc-head');
+      head.append(el('b', 'bc-name', name));
+      if (c.rank === 'boss') head.append(el('b', 'mc-bosstag', t('map.boss')));
+      const text = el('div', 'bc-text');
+      text.append(head);
+      if (c.step >= S.named) text.append(el('p', 'bc-say', t('say.' + c.type)));
+      const o = c.odds, charm = el('div', 'bc-charm');
+      const stars = el('span', 'stars', RARE_MARK[o.rare]);
+      stars.setAttribute('aria-hidden', 'true');
+      const odds = el('span', 'bc-odds');
+      odds.append(stars, el('span', 'bc-pct', pctText(o.got, o.total)), pityDots(o));
+      charm.append(charmFrame(c.type, o.rare, c.got > 0, 'charm'), odds);
+      if (c.got > 1) charm.append(el('span', 'bc-many', '×' + c.got));
+      if (c.got > 0) text.append(el('span', 'bc-cname', t('charm.' + c.type)));
+      cell.append(art, text, charm);
+      box.append(cell);
+    }
+    const bonus = $('bookBonus');
+    bonus.textContent = '';
+    bonus.classList.toggle('full', pg.full);
+    bonus.append(pic('book.seal', 'seal', ''), richEl('span', 'bb-hp', '♥ +' + pg.bonus['player.hp'], 'line'), el('span', 'bb-count', pg.recorded + '/' + pg.cells.length));
+    bonus.setAttribute('role', 'img');
+    bonus.setAttribute('aria-label', t('book.bonus', { n: pg.recorded, all: pg.cells.length, hp: pg.bonus['player.hp'] }));
+  }
+
+  /**
+   * The end page's row of charms: a card per kind of beast this run defeated (its one draw), face
+   * down first (the beast's head), turning over one by one with the loot's timing once the
+   * experience bar has filled: its charm in its frame and its stars, or the frame empty with the
+   * dots towards the sure one; the beast's head stays in the corner. Pictures and stars only; what
+   * each is, read aloud. One got for the first time carries the small book (written in now); a page
+   * this run filled stamps its seal and ♥ +5 after the last card.
+   */
+  function showCharms() {
+    const box = $('endCharms'), draws = bookRun ? bookRun.draws : [];
+    box.textContent = '';
+    box.classList.toggle('hidden', !draws.length);
+    if (!draws.length) return;
+    box.setAttribute('aria-label', t('book.endLabel'));
+    const turning = !reduceMotion, wait = turning ? lootWait() : 0;
+    box.classList.toggle('turning', turning);
+    box.style.setProperty('--wait', (wait / 1000).toFixed(2) + 's');
+    draws.forEach((d, i) => {
+      const o = Book.odds(save, d.type);
+      const card = el('div', 'charm-card r' + d.rare + (d.got ? ' got' : ' miss') + (d.first ? ' first' : ''));
+      card.style.setProperty('--i', String(i));
+      card.setAttribute('role', 'img');
+      card.setAttribute('aria-label', d.got ? t('charm.' + d.type) : t('enemy.' + d.type) + ' ' + t('book.pity', { n: o.sureAfter + 1 - o.miss }));
+      const back = el('div', 'cc-back');
+      back.append(pic(d.type, 'endBeast', ''));
+      const front = el('div', 'cc-front'), who = el('span', 'cc-who');
+      who.append(pic(d.type, 'foeRow', ''));
+      const stars = el('span', 'stars', RARE_MARK[d.rare]);
+      front.append(who, charmFrame(d.type, d.rare, d.got, 'endCharm'), stars);
+      if (!d.got) front.append(pityDots(o));
+      if (d.first) {
+        const mark = el('span', 'cc-new');
+        mark.append(pic('hud.book', 'tool', ''));
+        front.append(mark);
+      }
+      card.append(back, front);
+      box.append(card);
+    });
+    if (bookRun.full) {
+      const seal = el('div', 'charm-card seal');
+      seal.style.setProperty('--i', String(draws.length));
+      seal.setAttribute('role', 'img');
+      const hp = Book.PAGE_BONUS['player.hp'], pg = Book.page(save, bookRun.page);
+      seal.setAttribute('aria-label', t('book.bonus', { n: pg.recorded, all: pg.cells.length, hp: hp }));
+      seal.append(pic('book.seal', 'endCharm', ''), richEl('span', 'bb-hp', '♥ +' + hp, 'line'));
+      box.append(seal);
+    }
+    if (turning) {
+      charmSounds = draws.map((d, i) => setTimeout(() => sfx(d.got ? 'pick' : 'tick'), wait + 400 + 350 * i));
+      if (bookRun.full) charmSounds.push(setTimeout(() => sfx('learn'), wait + 400 + 350 * draws.length + 200));
+    }
+  }
+
   // ------------------------------------------------------------ the bag: you and every piece
 
   // Every piece shows by itself (WorldArt piece.<look>), so a hat reads as a hat; an empty slot,
@@ -3517,7 +3810,8 @@
   }
   /** ⚔ ♥ 💨: what a run would start with, from the run's own sums (GameCore.heroNumbers), gear included. */
   function bagNumbers(c) {
-    const n = Core.heroNumbers(c.job, SKILLS_ON ? c.skills : null, Items.gearTotals(save, c), SKILLS_ON ? c.attrs : null);
+    const gear = Book.addTotals(Items.gearTotals(save, c), Book.bonus(save));
+    const n = Core.heroNumbers(c.job, SKILLS_ON ? c.skills : null, gear, SKILLS_ON ? c.attrs : null);
     const pct = (v) => '+' + Math.round(v * 10) / 10 + '%';
     return [['slot.power', pct(n.dmg)], ['slot.hp', String(Math.round(n.hp))], ['slot.move', pct(n.speed)]];
   }
@@ -4000,7 +4294,7 @@
   document.addEventListener('click', (e) => {
     if ($('gearMenu').open && !$('gearMenu').contains(e.target)) closeGear();
   });
-  ['btnSaveClose', 'btnStatsClose', 'btnKeysClose', 'btnBagClose'].forEach((id) => $(id).addEventListener('click', closePanels));
+  ['btnSaveClose', 'btnStatsClose', 'btnKeysClose', 'btnBagClose', 'btnBookClose'].forEach((id) => $(id).addEventListener('click', closePanels));
   $('btnBackup').addEventListener('click', downloadBackup);
   $('btnRestore').addEventListener('click', () => {
     $('fileIn').value = '';

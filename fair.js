@@ -332,12 +332,68 @@
     return { n: k, kind: 'sack', table: table, pool: pool, pickedIds: [pool[res.index].id], drawNumbers: [k] };
   }
 
+  /**
+   * The charm tables (plan.md 2.9 to 2.11): what each beast carries (獸身上的東西). A run draws once
+   * for every kind of beast it defeated, the moment the first one falls (GameCore), on a line of
+   * draws of its own (drawCharm: 'charm.k'), so the run's other draws and its sacks keep their
+   * numbers. Each beast has two public tables: '<beast>.<edition>', its charm or none, and
+   * '<beast>.sure.<edition>', its charm only, drawn after SURE_AFTER misses in a row (the count is
+   * kept in the save, book.js), so the N-th draw at the latest brings it. Odds by rarity, the same
+   * for every beast of that rarity: ★★ (a small beast) 1 in 4, sure on the 6th draw; ★★★ (the
+   * elite) 1 in 5, on the 8th; ★★★★ (the boss) 1 in 6, on the 10th (12/7: a usual player fills
+   * 招搖山's page in about 8 runs, nearly all within 15; one who wins every run within 10). The
+   * book shows them, with the edition. A table is never changed in place: new odds are a new
+   * edition (the number at the end), announced at least 24 hours before (plan.md 2.10).
+   */
+  const CHARM_EDITION = 1;
+  const CHARM_ODDS = Object.freeze({
+    2: Object.freeze({ got: 1, none: 3, sureAfter: 5 }),
+    3: Object.freeze({ got: 1, none: 4, sureAfter: 7 }),
+    4: Object.freeze({ got: 1, none: 5, sureAfter: 9 }),
+  });
+  // Every beast with a charm and its rarity (the book's pages: book.js has its name and picture).
+  const CHARM_RARE = Object.freeze({ whiteear: 2, spurpig: 2, oxfin: 2, woodsplit: 2, backeye: 3, floodmoan: 4 });
+  function charmRows(rows) {
+    return Object.freeze(rows.map(function (r) {
+      return Object.freeze({ id: r[0], label: r[0], category: 'charm', w: r[1] });
+    }));
+  }
+  const CHARM_TABLES = Object.freeze(Object.keys(CHARM_RARE).reduce(function (m, beast) {
+    const o = CHARM_ODDS[CHARM_RARE[beast]];
+    m[beast + '.' + CHARM_EDITION] = charmRows([[beast, o.got], ['none', o.none]]);
+    m[beast + '.sure.' + CHARM_EDITION] = charmRows([[beast, 1]]);
+    return m;
+  }, {}));
+
+  /**
+   * A charm's draw: the run's k-th (0, 1, 2, ...) uses the draw number 'charm.k', so its HMAC
+   * message is `${P}|charm.${k}|${a}`. One pick from the CHARM_TABLES table it names. Returns the
+   * log entry: { n: k, kind: 'charm', table, pool, pickedIds, drawNumbers }.
+   */
+  const CHARM_LINE = 'charm';
+  function charmDraw(k) {
+    return CHARM_LINE + '.' + k;
+  }
+  function drawCharm(serverSeed, playerSeed, k, table) {
+    if (!Object.prototype.hasOwnProperty.call(CHARM_TABLES, table)) throw new Error('no charm table ' + table);
+    if (!Number.isSafeInteger(k) || k < 0) throw new RangeError('a charm number is a whole number from 0');
+    const pool = CHARM_TABLES[table].map(function (r) { return { id: r.id, label: r.label, category: r.category, w: r.w }; });
+    const res = pickIndex(serverSeed, playerSeed, charmDraw(k), pool.map(function (it) { return it.w; }));
+    return { n: k, kind: 'charm', table: table, pool: pool, pickedIds: [pool[res.index].id], drawNumbers: [k] };
+  }
+
+  // The draws on a line of their own, each with its tables and its draw numbers ('<line>.k').
+  const LINES = Object.freeze({
+    sack: Object.freeze({ tables: LOOT_TABLES, number: sackDraw, error: 'loot-table' }),
+    charm: Object.freeze({ tables: CHARM_TABLES, number: charmDraw, error: 'charm-table' }),
+  });
+
   // Reason codes for a failed check. 'hero', 'pool' and 'chosen' come from GameCore.verifyRun,
   // 'draw-total' from the draw count; i18n.js has a sentence for every one.
   const ERROR_CODES = Object.freeze([
     'seed-format', 'player-seed', 'commitment', 'log-format', 'entry-format', 'category',
     'weight', 'duplicate', 'chest-table', 'draw-number', 'count', 'pick',
-    'draw-total', 'hero', 'pool', 'chosen', 'loot-table', 'tool', 'tool-count',
+    'draw-total', 'hero', 'pool', 'chosen', 'loot-table', 'tool', 'tool-count', 'charm-table',
   ]);
 
   // ---------------------------------------------------------------- verify
@@ -350,7 +406,8 @@
    * It also checks that draw numbers run 0, 1, 2, ... with no gaps or reuse, that no
    * level-up pool is empty, that every chest used the public prize table exactly
    * (ids, labels and categories, in order), that every sack (kind 'sack') used the
-   * LOOT_TABLES table it names, exactly, numbered 0, 1, 2, ... on its own line (drawSack),
+   * LOOT_TABLES table it names, exactly, numbered 0, 1, 2, ... on its own line (drawSack), and
+   * every charm (kind 'charm') the CHARM_TABLES table it names, on a line of its own (drawCharm),
    * that the card tools are used on level-ups only, on cards of that offer and no more often
    * than CARD_TOOLS allows, that a banished card never comes back, that a card comes first
    * without a draw exactly while it is pinned and in the pool (and opts.lead, when given,
@@ -389,13 +446,14 @@
 
     if (!Array.isArray(log)) return fail('log-format');
 
-    let nextN = 0, nextSack = 0;
+    let nextN = 0;
+    const nextLine = { sack: 0, charm: 0 };
     const used = { reroll: 0, banish: 0, pin: 0 };
     const banned = [];
     let pins = [];
     for (let i = 0; i < log.length; i++) {
       const e = log[i];
-      if (!e || (e.kind !== 'levelup' && e.kind !== 'chest' && e.kind !== 'sack') || !Array.isArray(e.pool) ||
+      if (!e || (e.kind !== 'levelup' && e.kind !== 'chest' && !Object.prototype.hasOwnProperty.call(LINES, e.kind)) || !Array.isArray(e.pool) ||
           !Array.isArray(e.pickedIds) || !Array.isArray(e.drawNumbers) || !Number.isSafeInteger(e.n)) {
         return fail('entry-format', { entry: i });
       }
@@ -445,17 +503,17 @@
         if (e.chosenId != null) leading = false;
       }
 
-      // 3. Weights must match the public table, and ids must be unique. A sack names its table,
-      // and its pool must be that table exactly (ids, labels, categories, weights, in order).
-      const seen = new Set(), sack = e.kind === 'sack';
-      if (sack) {
-        const table = typeof e.table === 'string' && Object.prototype.hasOwnProperty.call(LOOT_TABLES, e.table)
-          ? LOOT_TABLES[e.table] : null;
+      // 3. Weights must match the public table, and ids must be unique. A sack or a charm names its
+      // table, and its pool must be that table exactly (ids, labels, categories, weights, in order).
+      const seen = new Set(), line = Object.prototype.hasOwnProperty.call(LINES, e.kind) ? LINES[e.kind] : null, sack = !!line;
+      if (line) {
+        const table = typeof e.table === 'string' && Object.prototype.hasOwnProperty.call(line.tables, e.table)
+          ? line.tables[e.table] : null;
         const same = !!table && e.pool.length === table.length && table.every(function (c, j) {
           const it = e.pool[j];
           return !!it && it.id === c.id && it.label === c.label && it.category === c.category && it.w === c.w;
         });
-        if (!same) return fail('loot-table', { entry: i, table: String(e.table) });
+        if (!same) return fail(line.error, { entry: i, table: String(e.table) });
       }
       for (let j = 0; !sack && j < e.pool.length; j++) {
         const it = e.pool[j];
@@ -481,7 +539,7 @@
 
       // Draw numbers must continue the sequence: no skipping, no reuse (the sacks on their own
       // line). Pinned cards come first and are not drawn: the rest are drawn from what is left of the pool.
-      const expectN = sack ? nextSack : nextN;
+      const expectN = sack ? nextLine[e.kind] : nextN;
       if (e.n !== expectN) return fail('draw-number', { entry: i, expected: expectN, actual: e.n });
       const expectedCount = e.kind === 'levelup' ? Math.min(LEVELUP_PICKS - pinned.length, e.pool.length - pinned.length) : 1;
       if (e.pickedIds.length !== pinned.length + expectedCount || e.drawNumbers.length !== expectedCount) {
@@ -493,7 +551,7 @@
       for (let j = 0; j < expectedCount; j++) {
         const n = e.drawNumbers[j];
         if (n !== e.n + j) return fail('draw-number', { entry: i, expected: e.n + j, actual: n });
-        const res = pickIndex(S, playerSeed, sack ? sackDraw(n) : n, remaining.map(function (it) { return it.w; }));
+        const res = pickIndex(S, playerSeed, sack ? line.number(n) : n, remaining.map(function (it) { return it.w; }));
         const want = remaining[res.index];
         const got = e.pickedIds[pinned.length + j];
         if (got !== want.id) {
@@ -506,7 +564,7 @@
         remaining.splice(res.index, 1);
         checked++;
       }
-      if (sack) nextSack = e.n + 1;
+      if (sack) nextLine[e.kind] = e.n + 1;
       else nextN = e.n + expectedCount;
     }
     if (wantDraws !== null && nextN !== wantDraws) return fail('draw-total', { expected: wantDraws, actual: nextN });
@@ -558,6 +616,12 @@
     drawDistinct: drawDistinct,
     drawSack: drawSack,
     sackDraw: sackDraw,
+    drawCharm: drawCharm,
+    charmDraw: charmDraw,
+    CHARM_TABLES: CHARM_TABLES,
+    CHARM_ODDS: CHARM_ODDS,
+    CHARM_RARE: CHARM_RARE,
+    CHARM_EDITION: CHARM_EDITION,
     verify: verify,
     describeDraws: describeDraws,
     PUBLIC_WEIGHTS: PUBLIC_WEIGHTS,

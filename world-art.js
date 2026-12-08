@@ -1941,49 +1941,126 @@
       f: { coat: IK.cream, collar: IK.cream, sash: IK.per, legs: IK.brown },
     };
 
-    // the swing, per frame: [bob, lean, sword hand x, y, sword angle (0 up, 90 forward), other hand x, y, face, step, sway]
-    const SWING = [
-      [0.3, -2, 15, -72, -20, -14, -54, 'focus', 0, -0.5],
-      [0.8, -5, 17, -90, -4, -12, -60, 'focus', 0, -1],
-      [0.2, 4, 26, -82, 55, -16, -52, 'focus', 3, 1.5],
-      [-0.6, 9, 30, -66, 105, -18, -50, 'focus', 5, 2.5],
-      [-0.3, 7, 26, -54, 140, -17, -50, 'normal', 5, 1.5],
-      [0, 3, 20, -55, 70, -15, -50, 'normal', 2, 0.5],
+    // How he moves (art-bible 5). Every frame is two halves drawn apart: the legs (legsOf) and the rest
+    // (upper), so a cut or a hit can go on over legs that keep running and no foot slides (World.draw
+    // lays the upper half on the legs' hips).
+    //
+    // The cuts. Sword angles: 0 up, 90 forward, 180 down, -90 back, clockwise while he faces right; the
+    // game sweeps the brush stroke of a cut the same way round and lands it on frame 3, where the blade
+    // points at the middle of the stroke. 'attack', the forehand for a beast in front: cocked back over
+    // the near shoulder, over the top, through the front and down. 'back', the backhand for a beast
+    // behind (he does not turn round while he runs): cocked high in front, over his head, across his
+    // chest to the back and down. The blade passes over the hair and under the chin, never across the
+    // face (art-bible 4). A cut back up (the second of a volley) plays the same frames from 3 to 0.
+    // Per frame: [bob, lean, sword hand x, y, sword angle, other hand x, y, face, near foot, far foot,
+    // sway, elbow: the side the sword arm's elbow bends to [x, y]].
+    const SWING = {
+      attack: [
+        [0.2, -2, 18, -71, -10, -12, -57, 'focus', 0, 0, -0.5, [1, 0]],
+        [0.6, -5, 19, -94, -45, -10, -60, 'focus', -1, 0.4, -1, [1, 0]],
+        [0.2, 3, 25, -88, 30, -14, -55, 'focus', 3, -1.2, 1, [1, 0]],
+        [-0.6, 9, 36, -68, 90, -19, -50, 'focus', 5, -2, 2.5, [1, 0.3]],
+        [-0.4, 8, 28, -52, 155, -18, -50, 'normal', 5, -2, 1.5, [1, 0.3]],
+        [0, 3, 21, -55, 75, -15, -51, 'normal', 2, -0.8, 0.5, [1, 0]],
+      ],
+      back: [
+        [0.2, 2, 22, -75, 40, -13, -55, 'focus', 0, 0, 0.5, [1, 0.5]],
+        [0.6, 4, 20, -95, 25, -11, -57, 'focus', 0, 1, 1, [1, 0]],
+        [0.2, -3, 17, -98, -40, -16, -54, 'focus', 0.6, -2, -1, [1, 0]],
+        [-0.6, -7, -9, -70, -92, -17, -50, 'focus', 1.4, -5, -2.5, [0.3, 1]],
+        [-0.4, -6, -5, -56, -150, -18, -48, 'normal', 1.4, -5, -1.5, [1, 0.4]],
+        [0, -2, 10, -56, 160, -15, -50, 'normal', 0.6, -2, -0.5, [1, 0]],
+      ],
+    };
+    // Whirlwind (旋風斬): he spins round once and a half on the spot, the sword held straight out, so
+    // its tip goes round him the way the brush does (clockwise on the screen while he faces right):
+    // wound up behind, then out to his front (R), toward you (F: the blade short and over his body),
+    // to his back (L: the picture turned round), away from you (B: the blade short and behind him)
+    // and on. The game plays it once for each Whirlwind, over legs that keep running.
+    // Per frame: as SWING, then [turned round, the blade behind the body, how long the blade looks].
+    const WHIRL = [
+      [1.5, -6, -6, -66, -100, 14, -56, 'focus', 2, -3, -2, [0, 1], 0, 1, 1],
+      [0.6, 6, 35, -67, 90, -16, -58, 'focus', 2, -3, 2, [0, -1], 0, 0, 1],
+      [0.8, 1, 12, -58, 140, -15, -56, 'focus', 2, -3, 3, [1, 0], 0, 0, 0.65],
+      [0.6, 6, 35, -67, 90, -16, -58, 'focus', 2, -3, 3, [0, -1], 1, 0, 1],
+      [0.8, 1, -4, -74, -25, -15, -56, 'focus', 2, -3, 3, [1, 0], 1, 1, 0.75],
+      [0.6, 6, 35, -67, 90, -16, -58, 'focus', 2, -3, 3, [0, -1], 0, 0, 1],
+      [0.8, 1, 12, -58, 140, -15, -56, 'focus', 2, -3, 3, [1, 0], 0, 0, 0.65],
+      [0.6, 6, 35, -67, 90, -16, -58, 'focus', 2, -3, 2, [0, -1], 1, 0, 1],
+      [0.8, 1, -4, -74, -25, -15, -56, 'normal', 2, -3, 1, [1, 0], 1, 1, 0.75],
     ];
+    // Hit: he flinches where he stands, whichever side it came from: ducks, pulls his hands in, then
+    // straightens. [bob, lean, tilt, sword hand x, y, sword angle, other hand x, y, flash]
+    const HURT = [
+      [2.4, 1, 3, 14, -60, 8, -12, -58, 0.55],
+      [1.6, 1, 2, 15, -58, 12, -13, -56, 0.25],
+      [0.8, 1.5, 1, 16, -55, 18, -14, -52, 0],
+      [0, 2, 0, 17, -53, 22, -15, -50, 0],
+    ];
+    // Running: 200 px a second is about two and a half heights, a run, not a walk. Each foot is down
+    // for three of the eight frames, going back STRIDE units a frame under the body, then kicks up
+    // behind and swings through; the other foot four frames later, so both are up between steps. The
+    // hips sit low (RUN_BOB) so the long step reaches the ground. The game picks the frame from the
+    // distance run (World.stride), so a foot on the ground stays put at any speed.
+    const STRIDE = 16;
+    const GAIT = [[1, 0], [0, 0], [-1, 0], [-1.15, 6.5], [-0.35, 9], [0.45, 7], [1.05, 3.6], [1.2, 1.2]]; // one foot: [x in strides, lift]
+    const RUN_BOB = [3, 4.2, 3, 1.8, 3, 4.2, 3, 1.8];
     const REST = 25;
-    function pose(anim, f, R) {
-      const P = { x: 0, bob: 0, lean: 2, tilt: 0, nf: [0, 0], ff: [0, 0], wh: R.wn.slice(), oh: R.wf.slice(), wa: REST, face: 'normal', sway: 0, flash: 0 };
-      const n = JOB_ANIMS[anim].frames, p = (f / n) * TAU, s = Math.sin(p), c = Math.cos(p);
+    /** The upper half's pose: everything but the legs. */
+    function upper(anim, f, R) {
+      const P = { x: 0, bob: 0, lean: 2, tilt: 0, wh: R.wn.slice(), oh: R.wf.slice(), wa: REST, face: 'normal', sway: 0, flash: 0, eln: [1, 0], mir: 0, behind: 0, blade: 1 };
       if (anim === 'idle') {
+        const s = Math.sin((f / 8) * TAU);
         P.bob = 0.7 * s; P.wh[1] += 0.6 * s; P.oh[1] += 0.5 * s; P.tilt = 1.2 * s; P.wa += 1.5 * s; P.sway = s;
         if (f === 6) P.face = 'blink';
       } else if (anim === 'walk') {
-        P.lean = 5; P.nf = [7 * s, 5 * Math.max(0, c)]; P.ff = [-7 * s, 5 * Math.max(0, -c)]; P.bob = 1.2 - 2.6 * Math.abs(c);
-        P.oh[0] += 6 * s; P.oh[1] += 0.8 * Math.abs(s); P.wh[0] -= 2.5 * s; P.wa += 5 * s; P.sway = -2 - Math.cos(2 * p); P.tilt = -1;
-      } else if (anim === 'attack') {
-        const K = SWING[f];
-        P.bob = K[0]; P.lean = K[1]; P.wh = [K[2] * R.k, K[3] * R.k]; P.wa = K[4]; P.oh = [K[5] * R.k, K[6] * R.k]; P.face = K[7]; P.nf = [K[8], 0]; P.ff = [-K[8] * 0.4, 0]; P.sway = K[9];
+        // the arms swing against the legs: the sword arm forward while its own foot is back
+        const sN = -GAIT[f][0] / 1.2, sF = -GAIT[(f + 4) % 8][0] / 1.2;
+        P.bob = RUN_BOB[f]; P.lean = 8; P.tilt = -1; P.sway = -2 - Math.cos((f / 8) * TAU * 2);
+        P.wh = [R.wn[0] - 1 + 4 * sN, R.wn[1] - 4 - 2 * Math.max(0, sN)]; P.wa = REST + 6 * sN;
+        P.oh = [R.wf[0] + 2 + 8 * sF, R.wf[1] - 4 - 3 * Math.max(0, sF)];
+      } else if (SWING[anim] || anim === 'whirl') {
+        const K = (SWING[anim] || WHIRL)[f];
+        P.bob = K[0]; P.lean = K[1]; P.wh = [K[2], K[3]]; P.wa = K[4]; P.oh = [K[5], K[6]]; P.face = K[7]; P.sway = K[10]; P.eln = K[11];
+        if (anim === 'whirl') { P.mir = K[12]; P.behind = K[13]; P.blade = K[14]; }
       } else if (anim === 'hurt') {
-        const K = [[-3, -10, 0.55], [-2, -7, 0.25], [-1, -3.5, 0], [0, -0.5, 0]][f];
-        P.x = K[0]; P.lean = K[1]; P.flash = K[2]; P.face = f < 3 ? 'hurt' : 'normal';
-        P.wh = [R.wn[0] - 2, R.wn[1] - 4]; P.wa = REST - 14; P.oh = [R.wf[0] - 2, R.wf[1] - 5]; P.sway = [3, 2, 1, 0][f];
+        const K = HURT[f];
+        P.bob = K[0]; P.lean = K[1]; P.tilt = K[2]; P.wh = [K[3], K[4]]; P.wa = K[5]; P.oh = [K[6], K[7]]; P.flash = K[8];
+        P.face = f < 3 ? 'hurt' : 'normal'; P.sway = [2, 1.4, 0.8, 0][f];
       }
       return P;
     }
-    /** A joint between a and b that bends toward `out` (+1 the right, -1 the left). */
+    /** The legs' pose: the hips' drop and where each ankle goes. */
+    function legsOf(anim, f, R) {
+      const P = { x: 0, bob: 0, an: R.an.slice(), af: R.af.slice(), flash: 0, mir: 0 };
+      if (anim === 'walk') {
+        const n = GAIT[f], fr = GAIT[(f + 4) % 8];
+        P.bob = RUN_BOB[f];
+        P.an = [R.hn[0] + 1.5 + n[0] * STRIDE, R.an[1] - n[1]];
+        P.af = [R.hf[0] - 1.5 + fr[0] * STRIDE, R.af[1] - fr[1]];
+      } else if (SWING[anim] || anim === 'whirl') {
+        const K = (SWING[anim] || WHIRL)[f];
+        P.bob = K[0]; P.an[0] += K[8]; P.af[0] += K[9];
+        if (anim === 'whirl') P.mir = K[12]; // standing, the feet turn with him
+      } else if (anim === 'hurt') {
+        P.bob = HURT[f][0]; P.flash = HURT[f][8];
+      }
+      return P;
+    }
+    /** A joint between a and b that bends toward `out` (a number: +1 the right, -1 the left; or [x, y]). */
     function bend(a, b, l1, l2, out) {
       const A = { x: a[0], y: a[1] }, B = { x: b[0], y: b[1] }, p = reach(A, B, l1, l2, 1), q = reach(A, B, l1, l2, -1);
-      const j = (p.j.x - q.j.x) * out >= 0 ? p : q;
+      const v = typeof out === 'number' ? [out, 0] : out;
+      const j = (p.j.x - q.j.x) * v[0] + (p.j.y - q.j.y) * v[1] >= 0 ? p : q;
       return [[j.j.x, j.j.y], [j.b.x, j.b.y]];
     }
-    function joints(R, P) {
+    function joints(R, P, G) {
       const L = P.lean * D, c = Math.cos(L), s = Math.sin(L);
       const T = (q) => { const x = q[0] - HIP[0], y = q[1] - HIP[1]; return [HIP[0] + P.x + x * c - y * s, HIP[1] + P.bob + x * s + y * c]; };
       const Sn = T(R.sh), Sf = T(R.sf);
-      const an = bend(Sn, [P.wh[0] + P.x, P.wh[1] + P.bob], R.ua, R.fa, 1), af = bend(Sf, [P.oh[0] + P.x, P.oh[1] + P.bob], R.ua, R.fa, -1);
-      const Hn = [R.hn[0] + P.x, R.hn[1] + P.bob], Hf = [R.hf[0] + P.x, R.hf[1] + P.bob];
-      const ln = bend(Hn, [R.an[0] + P.x * 0.4 + P.nf[0], R.an[1] - P.nf[1]], R.th, R.sn, 1);
-      const lf = bend(Hf, [R.af[0] + P.x * 0.4 + P.ff[0], R.af[1] - P.ff[1]], R.th, R.sn, 1);
+      const an = bend(Sn, [P.wh[0] + P.x, P.wh[1] + P.bob], R.ua, R.fa, P.eln), af = bend(Sf, [P.oh[0] + P.x, P.oh[1] + P.bob], R.ua, R.fa, -1);
+      const Hn = [R.hn[0] + G.x, R.hn[1] + G.bob], Hf = [R.hf[0] + G.x, R.hf[1] + G.bob];
+      const ln = bend(Hn, G.an, R.th, R.sn, 1), lf = bend(Hf, G.af, R.th, R.sn, 1);
       return { L: L, T: T, Sn: Sn, Sf: Sf, En: an[0], Wn: an[1], Ef: af[0], Wf: af[1], Hn: Hn, Kn: ln[0], An: ln[1], Hf: Hf, Kf: lf[0], Af: lf[1] };
     }
     function inTorso(g, P, J, fn) { g.save(); g.translate(HIP[0] + P.x, HIP[1] + P.bob); g.rotate(J.L); g.translate(-HIP[0], -HIP[1]); fn(); g.restore(); }
@@ -1994,8 +2071,8 @@
       const dx = W[0] - E[0], dy = W[1] - E[1], l = Math.hypot(dx, dy) || 1;
       shp(g, oval(W[0] + (dx / l) * 1.4, W[1] + (dy / l) * 1.4, r, r * 0.96, 12), skin, { flat: true, sd: sd });
     }
-    function sword(g, W, a, sd) {
-      g.save(); g.translate(W[0], W[1]); g.rotate(a * D);
+    function sword(g, W, a, sd, len) {
+      g.save(); g.translate(W[0], W[1]); g.rotate(a * D); if (len && len !== 1) g.scale(1, len); // len < 1: pointing at you or away
       // wide enough that the cream shows between its two edge lines at game size
       shp(g, [[-2.7, -4], [2.7, -4], [2.5, -30], [0, -36], [-2.5, -30]], 'cream', { sd: sd, hk: 0.45, line: DT * 1.7 });
       shp(g, S2([[-1.3, 4.6], [1.3, 4.6], [1.3, -3.2], [-1.3, -3.2]]), 'brown', { flat: true, line: DT * 1.4, sd: sd + 2 });
@@ -2124,7 +2201,8 @@
     // a figure's soles 34 units below the point it stands on at size 100, its hair's top near -51 (the
     // character maker lays its boxes out by these); KM: units a figure unit
     const FEET = 34, KM = 0.85;
-    function paint(g, S, anim, fr, o) {
+    // layer: 'legs' or 'body' paints only that half (World.draw puts them together); none, both
+    function paint(g, S, anim, fr, o, layer) {
       const look = Object.assign({ sex: 'm', face: 'round', hair: 'short', hairColor: 'chestnut', skin: 'tan' }, o.look || {});
       const m = look.sex !== 'f', R = RIG[m ? 'm' : 'f'], sd = m ? 11 : 31;
       const style = STYLE[m ? 'm' : 'f'][look.hair] || (m ? 'short' : 'tail'), hair = HAIR[look.hairColor] || IK.hair, skin = SKIN[look.skin] || IK.skin, wear = WEAR[m ? 'm' : 'f'];
@@ -2133,29 +2211,49 @@
         g.save(); g.translate(-1, -25.5); g.scale(2.05, 2.05); bareHead(g, look, sd); g.restore();
         return 0;
       }
-      const P = pose(anim || 'idle', fr, R), J = joints(R, P);
+      const a = anim || 'idle', P = upper(a, fr, R), G = legsOf(a, fr, R), J = joints(R, P, G);
       const prev = penW; penW = PALETTE.px.char;
       g.save();
       try {
         g.translate(0, FEET); g.scale(KM * R.k, KM * R.k);
-        footShadow(g, P.x * 0.4, 0, 16, 4.4);
-        if (m) inTorso(g, P, J, () => basket(g, sd));
-        inHead(g, P, J, () => hairBack(g, style, hair, m, P, sd));
-        // far arm, far leg, near leg
-        shp(g, bone([J.Sf, J.Ef, J.Wf], R.arm[0], R.arm[1]), wear.coat, { sd: sd + 15 });
-        hand(g, J.Wf, J.Ef, m ? 3 : 2.7, skin, sd + 16);
-        leg(g, J.Hf, J.Kf, J.Af, R, wear, 0, sd + 17);
-        leg(g, J.Hn, J.Kn, J.An, R, wear, 1, sd + 27);
-        inTorso(g, P, J, () => torso(g, m, wear, skin, sd));
-        inHead(g, P, J, () => { face(g, look, m, P.face, skin, sd); hairFront(g, style, hair, m, sd); });
-        // the near arm and the sword in its hand
-        if (!o.unarmed) sword(g, J.Wn, P.wa + J.L / D * 0.5, sd + 70);
-        shp(g, bone([J.Sn, J.En, J.Wn], R.arm[0], R.arm[1]), wear.coat, { sd: sd + 58 });
-        hand(g, J.Wn, J.En, m ? 3.2 : 2.8, skin, sd + 59);
+        if (layer !== 'body') {
+          // the legs first: far, near (the far arm, drawn with the upper half, hangs over the far thigh)
+          g.save(); if (G.mir) g.scale(-1, 1);
+          footShadow(g, G.x * 0.4, 0, 16, 4.4);
+          leg(g, J.Hf, J.Kf, J.Af, R, wear, 0, sd + 17);
+          leg(g, J.Hn, J.Kn, J.An, R, wear, 1, sd + 27);
+          g.restore();
+        }
+        if (layer !== 'legs') {
+          if (P.mir) g.scale(-1, 1); // Whirlwind: turned round
+          // the near arm and the sword in its hand (behind him while the blade points away)
+          const swordArm = () => {
+            if (!o.unarmed) sword(g, J.Wn, P.wa + J.L / D * 0.5, sd + 70, P.blade);
+            shp(g, bone([J.Sn, J.En, J.Wn], R.arm[0], R.arm[1]), wear.coat, { sd: sd + 58 });
+            hand(g, J.Wn, J.En, m ? 3.2 : 2.8, skin, sd + 59);
+          };
+          if (m) inTorso(g, P, J, () => basket(g, sd));
+          inHead(g, P, J, () => hairBack(g, style, hair, m, P, sd));
+          if (P.behind) swordArm();
+          shp(g, bone([J.Sf, J.Ef, J.Wf], R.arm[0], R.arm[1]), wear.coat, { sd: sd + 15 });
+          hand(g, J.Wf, J.Ef, m ? 3 : 2.7, skin, sd + 16);
+          inTorso(g, P, J, () => torso(g, m, wear, skin, sd));
+          inHead(g, P, J, () => { face(g, look, m, P.face, skin, sd); hairFront(g, style, hair, m, sd); });
+          if (!P.behind) swordArm();
+        }
       } finally { g.restore(); penW = prev; }
-      return P.flash;
+      // the legs flash with a hit too, also when they run under it (o.glow)
+      return layer === 'legs' ? Math.max(G.flash, o.glow || 0) : P.flash;
     }
-    return { paint: paint, bareHead: bareHead, RIG: RIG };
+    /** How far a half's hips drop in a frame, in units at size 100 (World.draw lays the upper half on the legs). */
+    function hips(anim, f, layer, sex) {
+      const R = RIG[sex === 'f' ? 'f' : 'm'];
+      return (layer === 'legs' ? legsOf(anim, f, R) : upper(anim, f, R)).bob * KM * R.k;
+    }
+    /** A hit's flash in a frame (for the legs running under it). */
+    function flashOf(anim, f) { return anim === 'hurt' ? HURT[f][8] : 0; }
+    // STRIDE: units at size 100 a running frame moves him (a woman's times her k)
+    return { paint: paint, bareHead: bareHead, RIG: RIG, hips: hips, flashOf: flashOf, STRIDE: STRIDE * KM };
   })();
 
   // ---------------------------------------------------------------- the beasts of 招搖山 in the pen
@@ -2446,9 +2544,10 @@
 
   // ---------------------------------------------------------------- effects in a run (world units)
 
-  /** The swordsman's cut: one sweep of dry brush (飛白) round him, thick in the swing, white threads at its tail. */
-  function penSlash(ctx, x, y, angle, radius, k, arc) {
-    const span = arc || Math.PI, a0 = angle - span / 2, a1 = angle + span / 2;
+  /** The swordsman's cut: one sweep of dry brush (飛白) round him, thick in the swing, white threads at its
+   *  tail; dir 1 sweeps clockwise on the screen, -1 the other way (the way his sword goes, see Inkman). */
+  function penSlash(ctx, x, y, angle, radius, k, arc, dir) {
+    const span = arc || Math.PI, a0 = angle - (dir < 0 ? -span : span) / 2, a1 = angle + (dir < 0 ? -span : span) / 2;
     const sweep = Math.min(1, k * 2.2), fade = 1 - Math.max(0, (k - 0.45) / 0.55);
     if (fade <= 0) return;
     withPen(curRes, 'ui', () => {
@@ -3456,13 +3555,6 @@
       penLine(g, p, PALETTE.px.ui * 1.2, 541, null, 0);
       shp(g, oval(0, 0, 7, 7, 12), 'cream', { flat: true, line: W2(), sd: 542 });
     },
-    /** 🛡️ how much a guard takes off: a round-topped shield, a cream glint. */
-    guard: (g) => {
-      const sh = [[-32, -34], [0, -42], [32, -34], [30, 4], [16, 28], [0, 40], [-16, 28], [-30, 4]];
-      shp(g, S2(sh), 'blue', { flat: true, line: W1(), sd: 550 });
-      penLine(g, [[0, -38], [0, 34]], PALETTE.px.detail, 551, null, 0);
-      penLine(g, [[-20, -24], [-20, -4]], PALETTE.px.detail * 1.8, 552, IK.cream, 0);
-    },
   };
   function arrowPen(g, x0, y0, x1, y1, sd) {
     const a = Math.atan2(y1 - y0, x1 - x0), c = Math.cos(a), s = Math.sin(a);
@@ -3492,11 +3584,10 @@
   Object.assign(ICON, PIECE_ICONS);
   for (const k in HUD) ICON['hud.' + k] = penIcon(HUD[k]);
   // the Swordsman's own skill and what its cards change, in the same pen: 旋風斬, how long a crack
-  // stops them (the pause) and how long a guard holds (the sun: time), how much it takes off
+  // stops them (the pause) and how long the War Drum sounds (the sun: time)
   ICON['slot.whirl'] = penIcon(HUD.whirl);
   ICON['stat.stop'] = ICON['hud.pause'];
   ICON['stat.dur'] = ICON['hud.sun'];
-  ICON['stat.guard'] = penIcon(HUD.guard);
   ICON.dancer = iconDancer; // the fifth job (jobs.md 14, 12/6 evening)
   // World pictures as small pictures: the part that says who it is, fitted to the square.
   const FIT = {
@@ -3727,6 +3818,162 @@
     for (const [x, y] of [[-46, -8], [-14, -2], [22, -10], [40, -3]]) MK.water(g, x, y, 14, 750 + x);
     g.save(); g.translate(0, -10); g.scale(1.55, 1.55); withPen(penRes, 'boss', () => Beast.draw(g, 'floodmoan', 0, 'boss')); g.restore();
   }
+  // ================================================================ the library and its book (block 2, plan.md 2.11)
+
+  /**
+   * 抄書館, the library, in the middle of the town: a house open in front on a stone plinth, the
+   * big book open on a lectern inside, scrolls and bound books on shelves along its back wall, a
+   * thatched roof like the gate's. Drawn at its front edge's middle (lobby.js: the spot's foot), one
+   * unit a world unit: 148 wide and 44 deep on the ground (its solid), 150 high.
+   */
+  function paintLibrary(g) {
+    const H = 74, BK = -50, EAVE = -96, RIDGE = -146;
+    footShadow(g, 6, 2, H + 14, 9, 0.22);
+    // the floor, raised on stones: its front face, then the boards seen from above
+    shp(g, [[-H - 2, 0], [H + 2, 0], [H + 2, -9], [-H - 2, -9]], 'gray', { line: PALETTE.px.ground, sd: 760, hk: 0.5 });
+    for (let x = -H + 16; x < H; x += 22) penLine(g, [[x, -9], [x + 1, 0]], PALETTE.px.detail, 761 + x, null, 0);
+    shp(g, [[-H, -9], [H, -9], [H - 2, BK], [-H + 2, BK]], mixInk('brown', 'cream', 0.45), { flat: true, line: PALETTE.px.ground, sd: 762 });
+    for (const y of [-19, -30, -41]) penLine(g, [[-H + 4, y], [H - 4, y + 0.6]], PALETTE.px.detail, 763 + y, inkA('key', 0.45), 0);
+    // a step up to it in the middle
+    shp(g, [[-22, 5], [22, 5], [22, -1], [-22, -1]], 'gray', { flat: true, line: PALETTE.px.ground, sd: 765 });
+    // the back wall with its shelves
+    shp(g, [[-H + 2, BK], [H - 2, BK], [H - 2, EAVE + 4], [-H + 2, EAVE + 4]], 'brown', { sd: 766, hk: 0.3 });
+    const rows = [-60, -78];
+    for (const y of rows) shp(g, [[-H + 6, y], [H - 6, y], [H - 6, y + 3], [-H + 6, y + 3]], mixInk('key', 'brown', 0.25), { flat: true, line: 0 });
+    const BOOKS = ['blue', 'ochre', 'green', 'cream', 'per', 'lilac', 'blue', 'green'];
+    for (let r = 0; r < rows.length; r++) {
+      let x = -H + 9;
+      for (let i = 0; x < H - 12; i++) {
+        const sd = 770 + r * 20 + i, k = hash(i, 771 + r);
+        if (k < 0.3) { // a scroll lying down: its round end
+          shp(g, oval(x + 5, rows[r] - 5, 5, 5, 12), 'cream', { flat: true, line: PALETTE.px.detail * 1.2, sd });
+          inkDot(g, x + 5, rows[r] - 5, 1.2, IK.ochre);
+          x += 12;
+        } else { // a bound book standing up
+          const w = 4 + k * 3, h = 11 + hash(i, 772 + r) * 5;
+          shp(g, [[x, rows[r]], [x + w, rows[r]], [x + w, rows[r] - h], [x, rows[r] - h]], BOOKS[(i + r * 3) % BOOKS.length], { flat: true, line: PALETTE.px.detail * 1.2, sd });
+          x += w + 1.4;
+        }
+      }
+    }
+    // the corner posts (its sides are open: you see the shelves past them)
+    for (const s of [-1, 1]) shp(g, [[s * H - 5, -7], [s * H + 5, -7], [s * H + 5, EAVE], [s * H - 5, EAVE]], 'brown', { sd: 780 + s, hk: 0.45 });
+    // the lectern and the big book on it, open, a glint over its pages
+    shp(g, [[-6, -16], [6, -16], [4, -40], [-4, -40]], 'brown', { sd: 784, hk: 0.4 });
+    shp(g, [[-14, -14], [14, -14], [12, -18], [-12, -18]], mixInk('key', 'brown', 0.3), { flat: true, line: PALETTE.px.ground, sd: 785 });
+    shp(g, [[-26, -38], [26, -38], [22, -46], [-22, -46]], 'brown', { sd: 786 });
+    bookPts(g, 0, -55, 30, 787);
+    spark4(g, 15, -70, 5, 'cream', 795);
+    // the beam under the eaves, the roof, and a blank plaque on the beam
+    shp(g, [[-H - 8, EAVE - 2], [H + 8, EAVE - 2], [H + 8, EAVE + 7], [-H - 8, EAVE + 7]], 'brown', { sd: 796, hk: 0.5 });
+    const roof = [[-H - 24, EAVE], [H + 24, EAVE], [H + 6, RIDGE], [-H - 6, RIDGE]];
+    shp(g, roof, 'ochre', { sd: 798, hk: 0.35 });
+    for (const y of [EAVE - 14, EAVE - 32]) for (let x = -H - 12; x < H + 14; x += 12) MK.fur(g, x + (y % 2) * 3, y, Math.PI / 2 + 0.15, 10, 2, 800 + x + y);
+    shp(g, [[-H - 4, RIDGE + 3], [H + 4, RIDGE + 3], [H + 6, RIDGE - 4], [-H - 6, RIDGE - 4]], 'hair', { flat: true, line: PALETTE.px.ground, sd: 799 });
+    shp(g, [[-17, EAVE - 6], [17, EAVE - 6], [17, EAVE + 9], [-17, EAVE + 9]], 'cream', { flat: true, line: PALETTE.px.ground, sd: 797 });
+  }
+
+  // What a beast leaves on you (獸身上的東西, plan.md 2.9): six small pictures, box -50..50, each a
+  // thing of the beast's own (its fur, its spur, a feather, a plate of its shell) on a cord to wear.
+  // Where the old book says to eat it, here you wear its fur or its feather.
+  /** A cord: a loop at the top of a charm and its two ends hanging. */
+  function charmCord(g, x, y, sd) {
+    penLine(g, spline([[x - 7, y + 4], [x - 9, y - 6], [x, y - 14], [x + 9, y - 6], [x + 7, y + 4]], false, 5), PALETTE.px.ui * 1.1, sd, IK.brown, 0);
+    penLine(g, spline([[x - 7, y + 4], [x - 9, y - 6], [x, y - 14], [x + 9, y - 6], [x + 7, y + 4]], false, 5), PALETTE.px.detail, sd + 1, null, 0);
+    shp(g, oval(x, y + 4, 4.4, 3, 10), 'brown', { flat: true, line: PALETTE.px.detail * 1.2, sd: sd + 2 });
+  }
+  const CHARM = {
+    /** 狌狌 Whiteear: a tuft of its white fur, bound with a brown cord. */
+    whiteear: (g) => {
+      const tuft = [];
+      for (let i = 0; i <= 14; i++) { const t = i / 14, a = Math.PI * (0.15 + 0.7 * t), r = 30 + (i % 2 ? -8 : 4); tuft.push([Math.cos(a) * r * 0.9, 8 + Math.sin(a) * r * 1.15]); }
+      shp(g, [[-12, -18], [12, -18], ...tuft.reverse()], 'cream', { flat: true, line: PALETTE.px.ui, sd: 810 });
+      for (const [x, y, a] of [[-12, 14, 1.9], [0, 22, 1.57], [12, 14, 1.25]]) MK.fur(g, x, y, a, 9, 2, 811 + x);
+      shp(g, [[-14, -20], [14, -20], [13, -10], [-13, -10]], 'brown', { flat: true, line: PALETTE.px.ui * 0.9, sd: 815 });
+      penLine(g, [[-12, -15], [12, -14]], PALETTE.px.detail, 816, null, 0);
+      charmCord(g, 0, -26, 817);
+    },
+    /** 狸力 Spurpig: its spur (有距), a curved claw at the back of its leg, in a pink cuff. */
+    spurpig: (g) => {
+      shp(g, spline([[-10, -12], [12, -12], [16, 6], [8, 26], [-8, 40], [-4, 20], [-10, 4]], true, 5), 'cream', { flat: true, line: PALETTE.px.ui, sd: 820 });
+      penLine(g, spline([[4, -6], [6, 10], [-2, 28]], false, 5), PALETTE.px.detail * 1.4, 821, IK.ochre, 0);
+      shp(g, rr(-15, -22, 30, 13, 4), 'pink', { flat: true, line: PALETTE.px.ui * 0.9, sd: 822 });
+      for (const x of [-7, 0, 7]) inkDot(g, x, -15.5, 1.3);
+      charmCord(g, 0, -28, 823);
+    },
+    /** 鯥 Oxfin: one feather of its wings (有翼), blue, a cream quill. */
+    oxfin: (g) => {
+      const vane = spline([[2, -26], [16, -12], [18, 12], [6, 34], [-2, 40], [-12, 24], [-14, 0], [-8, -18]], true, 5);
+      shp(g, vane, 'blue', { flat: true, line: PALETTE.px.ui, sd: 830 });
+      penLine(g, spline([[0, -30], [1, 0], [-3, 38], [-6, 46]], false, 5), PALETTE.px.detail * 1.8, 831, IK.cream, 0);
+      for (let i = 0; i < 4; i++) { MK.feather(g, 0.5 - i * 0.6, -14 + i * 12, -Math.PI / 2, 9, 832 + i); }
+      charmCord(g, 0, -32, 836);
+    },
+    /** 旋龜 Woodsplit: a plate of its shell (佩之不聾), green with its scales, a hole for the cord. */
+    woodsplit: (g) => {
+      const hex = []; for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU + Math.PI / 6; hex.push([Math.cos(a) * 32, 8 + Math.sin(a) * 30]); }
+      shp(g, hex, 'green', { flat: true, line: PALETTE.px.ui, sd: 840 });
+      const inner = hex.map(([x, y]) => [x * 0.6, 8 + (y - 8) * 0.6]);
+      penLoop(g, inner, PALETTE.px.detail * 1.3, 841);
+      for (let i = 0; i < 6; i++) penLine(g, [inner[i], hex[i]], PALETTE.px.detail, 842 + i, null, 0);
+      for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU; MK.scale(g, Math.cos(a) * 22, 6 + Math.sin(a) * 20, 3.4, 848 + i); }
+      shp(g, oval(0, -14, 4, 4, 10), 'paper', { flat: true, line: PALETTE.px.detail * 1.3, sd: 849 });
+      charmCord(g, 0, -26, 850);
+    },
+    /** 猼訑 Backeye: a curl of its fleece with one of the eyes on its back (佩之不畏). */
+    backeye: (g) => {
+      shp(g, lump(0, 8, 32, 30, 860, 0.16, 28), 'cream', { flat: true, line: PALETTE.px.ui, sd: 861 });
+      for (const [x, y, a] of [[-20, 16, 2.4], [20, 18, 0.7], [-16, -8, -2.4], [18, -6, -0.7]]) MK.fur(g, x, y, a, 7, 2, 862 + x);
+      shp(g, oval(0, 8, 14, 11, 18), 'ochre', { flat: true, line: PALETTE.px.ui * 0.9, sd: 866 });
+      shp(g, oval(0, 8, 7, 5.6, 14), 'hair', { flat: true, line: 0 });
+      inkDot(g, -2.4, 6, 2, IK.cream);
+      charmCord(g, 0, -26, 867);
+    },
+    /** 長右 Floodmoan: a tassel of its lilac fur over four small ears (其狀如禺而四耳), water curling under it. */
+    floodmoan: (g) => {
+      for (const [x, y] of [[-14, -12], [14, -12], [-19, 2], [19, 2]]) {
+        shp(g, oval(x, y, 7, 7.4, 14), 'lilac', { flat: true, line: PALETTE.px.ui * 0.9, sd: 870 + x + y });
+        shp(g, oval(x, y, 3.6, 4, 10), 'pink', { flat: true, line: 0 });
+      }
+      const tuft = [];
+      for (let i = 0; i <= 12; i++) { const t = i / 12, a = Math.PI * (0.18 + 0.64 * t), r = 30 + (i % 2 ? -7 : 3); tuft.push([Math.cos(a) * r * 0.8, 2 + Math.sin(a) * r * 1.1]); }
+      shp(g, [[-11, -16], [11, -16], ...tuft.reverse()], 'lilac', { flat: true, line: PALETTE.px.ui, sd: 875 });
+      for (const [x, y, a] of [[-8, 12, 1.8], [8, 12, 1.35]]) MK.fur(g, x, y, a, 9, 2, 876 + x);
+      shp(g, oval(0, -14, 8, 6, 14), 'ochre', { flat: true, line: PALETTE.px.ui * 0.9, sd: 878 });
+      MK.water(g, -26, 44, 22, 879, IK.blue, PALETTE.px.ui);
+      MK.water(g, 4, 46, 20, 880, IK.blue, PALETTE.px.ui);
+      charmCord(g, 0, -22, 881);
+    },
+  };
+
+  // The rarity frames (plan.md 2.10), box -50..50: told apart by their shape before their colour.
+  //   1 ★     a rounded square, gray, one line
+  //   2 ★★    an octagon, blue, one line
+  //   3 ★★★   an octagon, lilac, two lines
+  //   4 ★★★★  an octagon, ochre, two lines and a ray out of each corner (and it glows: the page's CSS)
+  function octo(r, cut) { return [[-r + cut, -r], [r - cut, -r], [r, -r + cut], [r, r - cut], [r - cut, r], [-r + cut, r], [-r, r - cut], [-r, -r + cut]]; }
+  function paintFrame(g, rare) {
+    const ink = ['gray', 'gray', 'blue', 'lilac', 'ochre'][rare] || 'gray';
+    if (rare <= 1) {
+      shp(g, rr(-44, -44, 88, 88, 14), ink, { flat: true, line: PALETTE.px.ui, sd: 890 });
+      shp(g, rr(-37, -37, 74, 74, 10), 'paper', { flat: true, line: PALETTE.px.detail, sd: 891 });
+      return;
+    }
+    const R = rare >= 4 ? 39 : 44;
+    shp(g, octo(R, R * 0.32), ink, { flat: true, line: PALETTE.px.ui, sd: 893 });
+    shp(g, octo(R - 7, (R - 7) * 0.32), 'paper', { flat: true, line: PALETTE.px.detail * 1.2, sd: 894 });
+    if (rare >= 3) penLoop(g, octo(R - 11, (R - 11) * 0.32), PALETTE.px.detail * 1.4, 895);
+    if (rare >= 4) for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) spark4(g, x * 37, y * 37, 11, 'ochre', 896 + x * 2 + y);
+  }
+
+  /** 記滿 the page-full seal: a square persimmon seal stamped on the page, three cream peaks cut in it. */
+  function paintSeal(g) {
+    const edge = [[-38, -40], [0, -42], [39, -38], [41, 0], [38, 39], [0, 41], [-39, 38], [-41, 0]];
+    shp(g, edge, 'per', { flat: true, line: PALETTE.px.ui, sd: 900 });
+    penLoop(g, [[-30, -30], [30, -30], [30, 30], [-30, 30]], PALETTE.px.ui, 901, IK.cream);
+    shp(g, [[-24, 20], [-14, -2], [-8, 6], [0, -18], [9, 4], [14, -4], [24, 20]], 'cream', { flat: true, line: 0 });
+    penLine(g, [[-22, 24], [22, 24]], PALETTE.px.ui, 902, IK.cream, 0);
+  }
   // </palette-checked>
 
   // ================================================================ the codes
@@ -3741,8 +3988,22 @@
   // the Swordsman in the pen (餘山): 82 game px a man at size 96, the soles 34 units below the point;
   // handed: drawn again facing left, so the light and the hatching stay where they are on the screen;
   // the box a unit wider each side than the body needs, so the head's small picture keeps its scarf's tail
-  SPEC.swordsman = { size: 96, box: { x0: -39, y0: -84, x1: 65, y1: 42 }, anims: JOB_ANIMS, handed: true, pen: 'char',
-    paint: (g, S, anim, f, o) => Inkman.paint(g, S, anim, f, o), key: (o) => lookKey('swordsman', o.look) + (o.head ? '.head' : '') + (o.unarmed ? '.bare' : '') };
+  // his actions: the forehand cut and the backhand (back), running (walk) by the distance run (stride);
+  // his legs are a picture of their own (legs), drawn first, so a cut or a hit can go on over running legs
+  const SWORD_ANIMS = {
+    idle: { frames: 8, fps: 5, loop: true, still: 0 },
+    walk: { frames: 8, fps: 15, loop: true, still: 2 },
+    attack: { frames: 6, fps: 14, loop: false, still: 3, hit: 3 },
+    back: { frames: 6, fps: 14, loop: false, still: 3, hit: 3 },
+    hurt: { frames: 4, fps: 10, loop: false, still: 1 },
+    whirl: { frames: 9, fps: 18, loop: false, still: 1, box: { x0: -68, y0: -84, x1: 68, y1: 42 } }, // turned round, the sword reaches out on the left too
+  };
+  const sexKey = (o) => (o.look && o.look.sex === 'f' ? 'f' : 'm');
+  SPEC.swordsman = { size: 96, box: { x0: -44, y0: -84, x1: 65, y1: 42 }, anims: SWORD_ANIMS, handed: true, pen: 'char',
+    paint: (g, S, anim, f, o, layer) => Inkman.paint(g, S, anim, f, o, layer), key: (o) => lookKey('swordsman', o.look) + (o.head ? '.head' : '') + (o.unarmed ? '.bare' : ''),
+    legs: { box: { x0: -28, y0: -14, x1: 32, y1: 42 }, anims: Object.assign({}, SWORD_ANIMS, { idle: { frames: 1, fps: 1, loop: true, still: 0 }, whirl: Object.assign({}, SWORD_ANIMS.whirl, { box: { x0: -32, y0: -14, x1: 32, y1: 42 } }) }), handed: true,
+      paint: (g, S, anim, f, o) => Inkman.paint(g, S, anim, f, o, 'legs'), key: (o) => sexKey(o) + (o.glow ? '|g' + o.glow : ''),
+      hips: (anim, f, layer, o) => Inkman.hips(anim, f, layer, sexKey(o)), glow: (anim, f) => Inkman.flashOf(anim, f) } };
   /**
    * A beast drawn by Beast (the codes and sizes stay the game's): which beast, how far its feet are below
    * the point it stands on (game px; the point is the middle of its body), game px a beast unit, its box
@@ -3764,6 +4025,12 @@
   SPEC.light = { size: 28, box: { x0: -50, y0: -50, x1: 50, y1: 50 }, loop: { frames: 8, fps: 6, loop: true, still: 0 }, pen: 'ui', paint: (g, S, anim, f, o) => paintLight(g, f / 8, clamp(o.tier | 0, 0, 2)), key: (o) => 't' + clamp(o.tier | 0, 0, 2) };
   SPEC.crate = { size: 62, box: { x0: -34, y0: -30, x1: 40, y1: 34 }, loop: { frames: 8, fps: 4, loop: true, still: 6 }, pen: 'mob', paint: (g, S, anim, f) => paintCrate(g, f / 8) };
   SPEC.gate = { size: 92, box: { x0: -86, y0: -120, x1: 88, y1: 16 }, loop: { frames: 1, fps: 1, loop: true, still: 0 }, pen: 'char', paint: (g, S, anim, f) => paintGate(g, f) };
+  /** The library in the middle of the town (block 2), at its front edge's middle; one unit a world unit. */
+  SPEC.library = { size: 100, box: { x0: -102, y0: -152, x1: 102, y1: 12 }, loop: { frames: 1, fps: 1, loop: true, still: 0 }, pen: 'char', paint: (g) => paintLibrary(g) };
+  // the book (block 2): what each beast leaves (charm.<beast>), the rarity frames, the page-full seal
+  for (const k in CHARM) ICON['charm.' + k] = penIcon(CHARM[k]);
+  for (const r of [1, 2, 3, 4]) ICON['frame.' + r] = penIcon((g) => paintFrame(g, r));
+  ICON['book.seal'] = penIcon(paintSeal);
   /** The top of the results: this mountain's page with its boss drawn on it (block 1: 招搖山 and 長右). */
   SPEC.page = { size: 160, box: { x0: -82, y0: -120, x1: 82, y1: 24 }, loop: { frames: 1, fps: 1, loop: true, still: 0 }, pen: 'ui', paint: (g) => paintPage(g) };
 
@@ -3799,8 +4066,10 @@
         const sp = SPEC[code]; if (!sp) continue;
         // a picture drawn with the pen faces left as a picture of its own (see prepare)
         for (const facing of sp.handed ? [1, -1] : [1]) {
-          if (sp.anims) { for (const anim in sp.anims) for (let f = 0; f < sp.anims[anim].frames; f++) warmQueue.push([code, { anim: anim, frame: f, look: o && o.look, facing: facing }]); }
-          else if (code === 'light') { for (let tier = 0; tier < 3; tier++) for (let f = 0; f < sp.loop.frames; f++) warmQueue.push([code, { tier: tier, frame: f, facing: facing }]); }
+          if (sp.anims) {
+            for (const anim in sp.anims) for (let f = 0; f < sp.anims[anim].frames; f++) warmQueue.push([code, { anim: anim, frame: f, look: o && o.look, facing: facing }]);
+            if (sp.legs) for (const anim in sp.legs.anims) for (let f = 0; f < sp.legs.anims[anim].frames; f++) warmQueue.push([code, { anim: anim, frame: f, look: o && o.look, facing: facing }, 'legs']);
+          } else if (code === 'light') { for (let tier = 0; tier < 3; tier++) for (let f = 0; f < sp.loop.frames; f++) warmQueue.push([code, { tier: tier, frame: f, facing: facing }]); }
           else for (let f = 0; f < sp.loop.frames; f++) warmQueue.push([code, { frame: f, facing: facing }]);
         }
       }
@@ -3808,7 +4077,7 @@
     // paint each one for real: the frame budget would hand back a resting frame instead
     const end = now() + (ms == null ? 1e9 : ms), keep = budgetMs;
     budgetMs = 0;
-    while (warmQueue.length && now() < end) { const job = warmQueue.shift(); prepare(job[0], job[1]); }
+    while (warmQueue.length && now() < end) { const job = warmQueue.shift(); prepare(job[0], job[1], job[2]); }
     budgetMs = keep;
     return warmQueue.length === 0;
   }
@@ -3816,27 +4085,29 @@
   function keyFor(code, sp, anim, f, size, res, o) {
     return code + '|' + (anim || '') + '|' + f + '|' + size + '|' + res.toFixed(3) + '|' + (sp.key ? sp.key(o) : '') + (o.flash ? '|f' : '') + (sp.handed && (o.facing || 1) < 0 ? '|L' : '');
   }
-  function prepare(code, o) {
-    const sp = SPEC[code]; if (!sp) return null;
-    const size = o.size || sp.size, u = size / 100, res = o.res || curRes;
+  // part: 'legs' for a figure whose legs are drawn apart (sp.legs); the rest of it is then the upper half
+  function prepare(code, o, part) {
+    const sp0 = SPEC[code]; if (!sp0) return null;
+    const sp = part ? sp0[part] : sp0, name = part ? code + '~' + part : code;
+    const size = o.size || sp0.size, u = size / 100, res = o.res || curRes;
     let anim = null, A = sp.loop;
     if (sp.anims) { anim = sp.anims[o.anim] ? o.anim : 'idle'; A = sp.anims[anim]; }
     const f = frameOf(A, o);
-    const key = keyFor(code, sp, anim, f, size, res, o);
+    const key = keyFor(name, sp, anim, f, size, res, o);
     let pic = cache.get(key);
     if (pic) { cache.delete(key); cache.set(key, pic); return pic; }
     if (budgetMs && spentMs > budgetMs) {
       // over budget: show the resting frame if it is ready, and paint this one in a later frame
-      const fallback = cache.get(keyFor(code, sp, anim, A.still || 0, size, res, o));
+      const fallback = cache.get(keyFor(name, sp, anim, A.still || 0, size, res, o));
       if (fallback) return fallback;
     }
     const t0 = now();
-    const left = sp.handed && (o.facing || 1) < 0, box = left ? { x0: -sp.box.x1, y0: sp.box.y0, x1: -sp.box.x0, y1: sp.box.y1 } : sp.box;
+    const B0 = (A && A.box) || sp.box, left = sp.handed && (o.facing || 1) < 0, box = left ? { x0: -B0.x1, y0: B0.y0, x1: -B0.x0, y1: B0.y1 } : B0; // an anim may need more room (Whirlwind's turned frames)
     pic = picture(key, box, u, res, function (g) {
       const S = styleFor(u);
       if (left) g.scale(-1, 1);
-      const own = withPen(res, sp.pen || 'mob', () => sp.paint(g, S, anim, f, o));
-      finish(g, sp.texture, sp.alpha || 0, Math.max(o.flash ? 0.8 : 0, own || 0), sp.pen ? IK.cream : null); // the pen's hit flash is its cream
+      const own = withPen(res, sp0.pen || 'mob', () => sp.paint(g, S, anim, f, o, part || (sp0.legs ? 'body' : undefined)));
+      finish(g, sp0.texture, sp0.alpha || 0, Math.max(o.flash ? 0.8 : 0, own || 0), sp0.pen ? IK.cream : null); // the pen's hit flash is its cream
     });
     pic.handed = !!sp.handed;
     spentMs += now() - t0;
@@ -3850,7 +4121,21 @@
     o = o || NONE;
     const size = o.size || sp.size, u = size / 100;
     if (o.me && sp.anims) meRing(ctx, x, y + (sp.handed ? 34 : 29) * u, 21 * u, o.t || 0);
-    const pic = prepare(code, o);
+    let dy = 0;
+    if (sp.legs && !o.head) {
+      // the legs first; under a cut or a hit they keep running (o.step: the running frame) and the
+      // upper half rides on their hips
+      const anim = sp.anims[o.anim] ? o.anim : 'idle', f = frameOf(sp.anims[anim], o);
+      const run = o.step != null && !o.still && anim !== 'idle' && anim !== 'walk';
+      const lo = run ? { anim: 'walk', frame: o.step, glow: sp.legs.glow(anim, f) } : { anim: anim, frame: f };
+      lo.facing = o.facing; lo.look = o.look; lo.size = o.size; lo.res = o.res; lo.flash = o.flash;
+      blit(ctx, prepare(code, lo, 'legs'), x, y, o);
+      if (run) dy = (sp.legs.hips('walk', o.step, 'legs', o) - sp.legs.hips(anim, f, 'body', o)) * u;
+    }
+    blit(ctx, prepare(code, o), x, y + dy, o);
+    return true;
+  }
+  function blit(ctx, pic, x, y, o) {
     if ((o.facing || 1) < 0 && !pic.handed) {
       ctx.save(); ctx.translate(x, y); ctx.scale(-1, 1);
       ctx.drawImage(pic.c, pic.x0, pic.y0, pic.w, pic.h);
@@ -3858,7 +4143,6 @@
     } else {
       ctx.drawImage(pic.c, x + pic.x0, y + pic.y0, pic.w, pic.h);
     }
-    return true;
   }
 
   const api = {
@@ -3874,6 +4158,11 @@
       const sp = SPEC[code]; if (!sp) return null;
       const u = (size || sp.size) / 100;
       return { x0: sp.box.x0 * u, y0: sp.box.y0 * u, x1: sp.box.x1 * u, y1: sp.box.y1 * u };
+    },
+    /** Game px a running frame of a code moves it at a size (look: its sex), so the feet stay put: the swordsman only. */
+    stride: function (code, size, look) {
+      const sp = SPEC[code]; if (!sp || !sp.legs) return null;
+      return Inkman.STRIDE * ((size || sp.size) / 100) * Inkman.RIG[look && look.sex === 'f' ? 'f' : 'm'].k;
     },
     /** How many frames a code (and a job's anim) has, and its speed. */
     frames: function (code, anim) {

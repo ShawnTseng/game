@@ -30,6 +30,8 @@
     arrow: { gap: 0.1, voices: 2, prio: 3, jitter: 0.03 },
     boom: { gap: 0.08, voices: 3, prio: 3, jitter: 0.03 },
     pulse: { gap: 0.5, voices: 1, prio: 3 },
+    whirl: { gap: 0.5, voices: 1, prio: 4 },  // the Swordsman's Whirlwind, every few seconds: over the cuts
+    drum: { gap: 0.3, voices: 2, prio: 4, jitter: 0.02 }, // his War Drum going in, then its beats
     bossShot: { gap: 1, voices: 1, prio: 3 },
     tick: { gap: 0.03, voices: 2, prio: 3 },
     button: { gap: 0.04, voices: 2, prio: 3 },

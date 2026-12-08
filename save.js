@@ -5,8 +5,12 @@
  * Fields: v, chars (the characters on the desk, at most MAX_CHARS, each with its job, name, look,
  * experience, skill tree, stats, the gear it has on, its sack count and the places it won), charSeq,
  * items (every piece of gear, worn or not: items.js), found (which rarities of each piece were
- * ever got, for the book later), runs and stats (the record, 戰績). A save from a newer version is
+ * ever got, for the book later), book (every beast met, defeated and its charms: book.js; the
+ * save's, not one character's), runs and stats (the record, 戰績). A save from a newer version is
  * refused, never overwritten.
+ *
+ * Versions: 1 block 1 (招搖山); 2 block 2, the book (MIGRATIONS[1] fills it from what a version 1
+ * save shows: book.js fromV1). The key stays midnight.save.v1: the version is the save's own v.
  *
  * The new world (12/6, plan.md 2.17) started over under a new name: the old world's saves are
  * neither read nor converted. Each later block that adds data raises VERSION by one, with its step
@@ -16,20 +20,20 @@
  *   "MN1." + base64url(the save's JSON as UTF-8) + "." + first 8 hex of SHA-256(that JSON)
  * so a cut-off or edited file fails the check before it reaches the save.
  *
- * Browser: plain <script> after fair.js and skills.js; sets globalThis.Save.
- * Node: require or import it; it requires ./fair.js and ./skills.js itself.
+ * Browser: plain <script> after fair.js, skills.js and book.js; sets globalThis.Save.
+ * Node: require or import it; it requires ./fair.js, ./skills.js and ./book.js itself.
  */
 (function (root, factory) {
   'use strict';
   const node = typeof module === 'object' && module && module.exports;
-  const api = node ? factory(require('./fair.js'), require('./skills.js')) : factory(root.Fair, root.Skills);
+  const api = node ? factory(require('./fair.js'), require('./skills.js'), require('./book.js')) : factory(root.Fair, root.Skills, root.Book);
   if (node) module.exports = api;
   if (root) root.Save = api;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function (Fair, Skills) {
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (Fair, Skills, Book) {
   'use strict';
 
   const KEY = 'midnight.save.v1';
-  const VERSION = 1;
+  const VERSION = 2;
   const MAX_CHARS = 8;
   const MAX_NAME = 12; // a character's name: 1 to 12 characters (Chinese, English letters, digits)
   const RUNS_KEPT = 50;
@@ -53,8 +57,11 @@
     skin: Object.freeze(['fair', 'tan', 'deep']),
   });
 
-  // One step per old version: MIGRATIONS[n] turns a version n save into version n + 1 (none yet).
-  const MIGRATIONS = Object.freeze({});
+  // One step per old version: MIGRATIONS[n] turns a version n save into version n + 1.
+  const MIGRATIONS = Object.freeze({
+    // 1 -> 2 (block 2, the book): the book from what the save shows; everything else as it was.
+    1: function (s) { return Object.assign({}, s, { v: 2, book: Book.fromV1(s) }); },
+  });
 
   /** A look with only the names world-art.js knows. */
   function cleanLook(look) {
@@ -139,6 +146,7 @@
       charSeq: 1,
       items: [],
       found: {},
+      book: {},
       runs: [],
       stats: freshStats(),
     };
@@ -264,6 +272,7 @@
         else on.add(id);
       }
     }
+    out.book = Book.clean(src.book);
     if (Array.isArray(src.runs)) out.runs = clone(src.runs.filter(isObj).slice(-RUNS_KEPT));
     out.stats = normStats(src.stats);
     return out;
