@@ -352,7 +352,11 @@
     4: Object.freeze({ got: 1, none: 5, sureAfter: 9 }),
   });
   // Every beast with a charm and its rarity (the book's pages: book.js has its name and picture).
-  const CHARM_RARE = Object.freeze({ whiteear: 2, spurpig: 2, oxfin: 2, woodsplit: 2, backeye: 3, floodmoan: 4 });
+  // Adding a page's beasts adds their own tables and changes no table there was (the edition stays).
+  const CHARM_RARE = Object.freeze({
+    whiteear: 2, spurpig: 2, oxfin: 2, woodsplit: 2, backeye: 3, floodmoan: 4, // 招搖山
+    threehead: 2, gibbon: 2, clearmind: 2, onehorn: 2, songstripe: 3, oldglow: 4, // 迷穀林
+  });
   function charmRows(rows) {
     return Object.freeze(rows.map(function (r) {
       return Object.freeze({ id: r[0], label: r[0], category: 'charm', w: r[1] });

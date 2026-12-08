@@ -37,13 +37,15 @@
  *     passes them now, and they go when those jobs are redrawn in the pen)
  *     still  reduced motion: the clearest frame, no movement
  *     frame  a fixed frame number (sheets and tests)
- *   WorldArt.ground(ctx, x0, y0, w, h)  招搖山's ground under a world rectangle (the view)
+ *   WorldArt.ground(ctx, x0, y0, w, h, o)  a run's ground under a world rectangle (the view): 招搖山's,
+ *                                       or 迷穀林's forest floor with o.place 'wayglow'
  *   o.me = true                         two rings and four points under your own character
  *   WorldArt.reset()                    drop cached pictures
  *   WorldArt.warm(codes, ms)            paint every frame ahead (in the lobby); call again until true
  *   WorldArt.tick(ms)                   start of each screen frame: paint at most ms of new pictures,
  *                                       the rest show their resting frame until there is time
  *   WorldArt.fx.shot(ctx, x, y, a, r)   the boss's shot at (x, y) going at angle a, r its radius
+ *   WorldArt.fx.fruit(ctx, x, y, a, r)  白猿's thrown fruit, the same way
  *   WorldArt.fx.flood(ctx, x, y, rx, t) the water 長右 calls up round its feet (a look; under it)
  *   WorldArt.fx.slash puff heal boom    the Swordsman's cut and the chest's outcomes (see each)
  *   WorldArt.townFloor(ctx, x0, y0, w, h) the plaza's trodden earth under a world rectangle
@@ -2260,6 +2262,29 @@
   // Cute and close to real animals (art-bible 0.7): round bodies, bean eyes, no teeth, no blood; each
   // only the one thing the book says of it. Beast units, the feet at (0, 0), facing right; ph 0..1 is
   // the frame in an eight-frame loop. At most two marks a beast.
+  /*
+   * 迷穀 Old Wayglow's seven flowers: where they sit round its crown, in game px from the point it
+   * stands on (the middle of its body). The same numbers as Core.BOSSES.oldglow.rays and Core.glowSpot
+   * (r its radius, ring and wide the ring's size, up how far above the point), so the light comes out
+   * of the flowers drawn; k game px a beast unit and feet how far the ground is below the point, as the
+   * picture is registered (beast('oldglow', ...)). test-palette checks they agree with the core.
+   */
+  const WAYGLOW = { r: 78, ring: 0.62, wide: 1.3, up: 0.55, n: 7, k: 3.2, feet: 64 };
+  function wayglowSpot(i) {
+    const W = WAYGLOW, a = -Math.PI / 2 + (i * TAU) / W.n;
+    return [Math.cos(a) * W.r * W.ring * W.wide, -W.r * W.up + Math.sin(a) * W.r * W.ring];
+  }
+  /** A wayglow flower (其華四照): four cream petals round an ochre heart and short ochre rays four ways between them. br 0..1 the rays' breath. */
+  function wayFlower(g, x, y, s, sd, br) {
+    for (let k = 0; k < 4; k++) {
+      const a = (k * Math.PI) / 2 + Math.PI / 4, c = Math.cos(a), sn = Math.sin(a), p = [];
+      for (let i = 0; i < 10; i++) { const t = (i / 10) * TAU, u = Math.cos(t) * s * 0.6 + s * 0.7, v = Math.sin(t) * s * 0.4; p.push([x + u * c - v * sn, y + u * sn + v * c]); }
+      shp(g, p, 'cream', { flat: true, line: PALETTE.px.detail * 1.1, sd: sd + k });
+    }
+    shp(g, oval(x, y, s * 0.42, s * 0.42, 10), 'ochre', { flat: true, line: PALETTE.px.detail, sd: sd + 4 });
+    const L = s * (1.6 + 0.25 * Math.max(0, br || 0));
+    for (let k = 0; k < 4; k++) { const a = (k * Math.PI) / 2; penLine(g, [[x + Math.cos(a) * s * 1.1, y + Math.sin(a) * s * 1.1], [x + Math.cos(a) * L, y + Math.sin(a) * L]], PALETTE.px.detail * 1.2, sd + 5 + k, IK.ochre, 0); }
+  }
   const Beast = (function () {
     const DT = () => PALETTE.px.detail;
     function legs(g, xs, top, len, w, col, sd, ph, lift) {
@@ -2419,7 +2444,231 @@
         penLine(g, w, DT() * 1.2, 2050 + kk, null, 0);
       }
     }
-    const DRAW = { whiteear: whiteear, spurpig: spurpig, oxfin: oxfin, turtle: turtle, backeye: backeye, floodmoan: floodmoan };
+    // ------------------------------------------------ 迷穀林 Wayglow Wood (block 3)
+
+    /** 三首雞 Threehead (其狀如雞而三首六目、六足三翼): a round white hen with three heads, six eyes, six feet and
+     *  three wings. The heads peck in turn, each with its comb, its beak and two eyes. */
+    function threehead(g, ph) {
+      const b = Math.abs(Math.sin(ph * TAU)) * 0.7;
+      footShadow(g, 0, 0, 12, 2.8);
+      g.save(); g.translate(0, -b);
+      [-6.5, -3.6, -0.7, 2.2, 5.1, 8].forEach((x, i) => {
+        const up = Math.max(0, Math.sin((ph + i * 0.5) * TAU)) * 1.6;
+        shp(g, bone([[x, -6.5], [x + 0.3, -up - 0.2]], 2.4, 2.2), 'ochre', { flat: true, line: DT() * 1.2, sd: 2200 + i });
+      });
+      shp(g, S2([[-8, -13], [-16, -23], [-13.6, -15.6], [-18, -18.4], [-14.6, -10.6], [-9, -8]]), 'brown', { flat: true, sd: 2207 });
+      shp(g, lump(0, -12, 10.4, 7.6, 2208, 0.1, 26), 'cream', { sd: 2209 });
+      // three wings, one over the other along its side
+      for (let i = 0; i < 3; i++) {
+        const fl = Math.sin(ph * TAU * 2 + i * 1.3) * 1.2, x0 = 2.6 - i * 3.2, y0 = -15.4 + i * 2.4;
+        shp(g, S2([[x0, y0], [x0 - 8.4, y0 - 2.2 - fl], [x0 - 11, y0 + 1.6 - fl * 0.5], [x0 - 4, y0 + 3.4]]), i === 1 ? 'ochre' : 'cream', { flat: true, line: DT() * 1.3, sd: 2210 + i });
+        MK.feather(g, x0 - 6.4, y0 + 0.6 - fl * 0.6, Math.PI, 1.6, 2214 + i);
+      }
+      // three heads on three necks, pecking in turn (the one behind first)
+      for (const [hx0, hy0, i] of [[7, -28.4, 0], [12, -24.4, 1], [15, -18.6, 2]]) {
+        const p = Math.max(0, Math.sin((ph + i / 3) * TAU)), hx = hx0 + p * 1.6, hy = hy0 + p * 2.4;
+        shp(g, bone([[4 + i * 1.6, -15.6 + i * 1.8], [hx - 1.6, hy + 2.2]], 3.4, 2.6), 'cream', { flat: true, sd: 2220 + i });
+        shp(g, S2([[hx - 2.6, hy - 2.2], [hx - 2.2, hy - 5.4], [hx - 0.8, hy - 3.6], [hx + 0.4, hy - 6], [hx + 1.4, hy - 3.6], [hx + 2.6, hy - 4.8], [hx + 2.4, hy - 2]]), 'per', { flat: true, line: DT() * 1.1, sd: 2223 + i });
+        shp(g, lump(hx, hy, 3.7, 3.4, 2226 + i, 0.06, 16), 'cream', { flat: true, sd: 2229 + i });
+        shp(g, [[hx + 3, hy - 1], [hx + 6.4, hy + 0.2], [hx + 3, hy + 1.2]], 'ochre', { flat: true, line: DT(), sd: 2232 + i });
+        shp(g, oval(hx + 2.4, hy + 2.6, 0.9, 1.3, 8), 'per', { flat: true, line: 0 });
+        eyes(g, [[hx - 0.2, hy - 0.8], [hx + 1.8, hy - 0.8]], 0.7);
+      }
+      g.restore();
+    }
+    /** 小雞 a chick out of a fallen Threehead: round and ochre, one head; it hops after you. */
+    function chick(g, ph) {
+      const up = Math.abs(Math.sin(ph * TAU)) * 1.6;
+      footShadow(g, 0, 0, 7, 1.8);
+      g.save(); g.translate(0, -up);
+      for (const [x, i] of [[-2, 0], [2, 1]]) shp(g, bone([[x, -4], [x + 0.3, -Math.max(0, Math.sin((ph + i * 0.5) * TAU)) * 0.8 - 0.2]], 2, 1.8), 'brown', { flat: true, line: DT(), sd: 2240 + i });
+      shp(g, lump(0, -8, 6.6, 5.8, 2242, 0.08, 20), 'ochre', { sd: 2243 });
+      shp(g, S2([[-1, -8.6], [-6.4, -10.4 - up * 0.6], [-5.4, -6.6], [-1.6, -5.6]]), 'ochre', { flat: true, line: DT() * 1.2, sd: 2244 });
+      shp(g, [[5.6, -10], [9, -8.8], [5.6, -7.6]], 'per', { flat: true, line: DT(), sd: 2245 });
+      eyes(g, [[3.6, -10.2]], 0.9);
+      MK.fur(g, 0.6, -13.6, -1.57, 1.8, 3, 2246);
+      blush(g, 4.4, -7.8, 1.1);
+      g.restore();
+    }
+    /** 白猿 White Gibbon (多白猿): a white ape with long arms and a gray face; it swings its arms as it walks. */
+    function gibbon(g, ph) {
+      const s = Math.sin(ph * TAU), b = Math.abs(Math.cos(ph * TAU)) * 0.8;
+      footShadow(g, 0, 0, 11, 2.6);
+      g.save(); g.translate(0, -b);
+      shp(g, bone([[-1, -22], [-5 - s * 4, -13], [-4 - s * 7, -3]], 3, 2.4), mixInk('cream', 'gray', 0.35), { flat: true, sd: 2250 }); // the arm behind
+      legs(g, [-3.6, 3], -9, 9, 3.4, 'cream', 2251, ph, 1.6);
+      shp(g, lump(0, -16, 7.6, 9.4, 2253, 0.1, 24), 'cream', { sd: 2254 });
+      for (const [x, y, a] of [[-6, -20, -2.4], [-6.6, -13, 2.7], [5, -10, 0.6]]) MK.fur(g, x, y, a, 2.4, 2, 2255 + x + y);
+      // the head: white fur round a gray face
+      shp(g, lump(3.4, -30, 7, 6.6, 2258, 0.1, 20), 'cream', { sd: 2259 });
+      shp(g, S2([[3, -32.6], [8.6, -32.4], [9.6, -27.6], [6.6, -24.6], [2.4, -26.6]]), 'gray', { flat: true, line: DT() * 1.2, sd: 2260 });
+      eyes(g, [[5, -30.2], [8, -30.2]], 0.95);
+      penLine(g, [[5.6, -26.8], [6.6, -26.2], [7.6, -26.8]], DT(), 2261, null, 0);
+      MK.fur(g, 1.4, -36.2, -1.8, 2.2, 3, 2262);
+      // the arm in front: long, its hand near the ground
+      shp(g, bone([[3, -22], [6 + s * 4, -13], [6 + s * 7, -3.4]], 3.2, 2.6), 'cream', { flat: true, sd: 2263 });
+      shp(g, oval(6 + s * 7, -2.6, 2, 1.6, 10), 'gray', { flat: true, line: DT(), sd: 2264 });
+      g.restore();
+    }
+    /** 白猿 up its tree (棪木, whose fruit is like an apple): it sits in the fork and throws fruit. Frames 0 to 5
+     *  it sits and sways with a fruit in hand; 6 the arm back with a bigger fruit (the throw comes next);
+     *  7 the arm out and the hand empty. */
+    function gibbonUp(g, ph) {
+      const f = Math.round(ph * 8), sw = f < 6 ? Math.sin((f / 6) * TAU) : 0, wind = f === 6, thrown = f === 7;
+      footShadow(g, 0, 0, 15, 3.4);
+      shp(g, S2([[-3.4, 0], [-2.6, -10], [-3.4, -18], [3, -18], [2.2, -10], [3.6, 0]]), 'brown', { sd: 2270 });
+      penLine(g, [[0.4, -2], [-0.6, -9], [0.6, -15]], DT(), 2271, null, 0);
+      for (const s of [-1, 1]) shp(g, bone([[0, -15], [s * 7, -20], [s * 10, -24]], 2.6, 1.6), 'brown', { flat: true, sd: 2272 + s });
+      // the crown behind it, with fruit
+      g.save(); g.translate(sw * 0.5, 0);
+      shp(g, lump(0, -28, 15, 10.4, 2275, 0.22, 26), 'green', { sd: 2276 });
+      for (const [x, y] of [[-10, -28], [9, -32], [-4, -35.4], [11.4, -24]]) shp(g, oval(x, y, 2, 2.1, 10), 'per', { flat: true, line: DT(), sd: 2277 + x });
+      g.restore();
+      // the gibbon in the fork
+      g.save(); g.translate(0, -19 + Math.abs(sw) * 0.4); g.rotate(sw * 0.05);
+      shp(g, bone([[-3, -6], [-8, -2], [-7, 2]], 2.4, 2), mixInk('cream', 'gray', 0.35), { flat: true, sd: 2290 });
+      shp(g, lump(0, -4, 5.6, 6.4, 2280, 0.1, 20), 'cream', { sd: 2281 });
+      shp(g, lump(1.6, -13, 5.2, 4.8, 2282, 0.1, 18), 'cream', { sd: 2283 });
+      shp(g, S2([[1.4, -14.6], [5.6, -14.4], [6.4, -11], [4.4, -9], [1.2, -10.4]]), 'gray', { flat: true, line: DT() * 1.1, sd: 2284 });
+      eyes(g, [[2.6, -12.8], [4.8, -12.8]], 0.75);
+      // the throwing arm: back with a fruit, out and empty, or holding the next one
+      const hand = wind ? [-6, -15] : thrown ? [10, -8] : [7, -3];
+      shp(g, bone([[2, -6], [wind ? -3 : 6, wind ? -12 : -6], hand], 2.6, 2.1), 'cream', { flat: true, sd: 2285 });
+      if (!thrown) shp(g, oval(hand[0] + (wind ? -1 : 0.6), hand[1] - 0.6, wind ? 2.8 : 2, wind ? 2.9 : 2.1, 10), 'per', { flat: true, line: DT() * 1.2, sd: 2286 });
+      else for (let k = 0; k < 3; k++) penLine(g, [[12 + k * 0.8, -11 + k * 2.4], [15 + k * 0.8, -12 + k * 2.4]], DT(), 2287 + k, null, 0);
+      g.restore();
+    }
+    /** 灌灌 Clearmind Dove (其狀如鳩，其音若呵): a gray dove with a lilac sheen on its neck, flying low. Frames 0 to 5
+     *  it flaps; 6 it stops and shouts, its beak wide, the shout going out in rings; 7 it swoops, wings back. */
+    function clearmind(g, ph) {
+      const f = Math.round(ph * 8), shout = f === 6, dive = f === 7, fl = f < 6 ? Math.sin((f / 6) * TAU) : shout ? 1 : -0.6;
+      footShadow(g, 0, 0, 9, 2.2, 0.16);
+      g.save(); g.translate(0, dive ? -10 : -15 - Math.max(0, fl) * 1.4);
+      if (dive) g.rotate(0.32);
+      shp(g, S2([[-6, -1], [-14, -3.6], [-14.6, 1.4], [-6, 2.4]]), 'gray', { flat: true, line: DT() * 1.3, sd: 2300 });
+      penLine(g, [[-13.4, -2.6], [-13.8, 0.8]], DT() * 1.2, 2301, null, 0);
+      if (!dive) shp(g, S2([[-1, -3], [-7, -10 - fl * 6], [-1.6, -9 - fl * 4], [3, -4]]), mixInk('gray', 'key', 0.82), { flat: true, line: DT() * 1.2, sd: 2302 }); // the wing behind
+      shp(g, lump(0, 0, 8.4, 5.6, 2303, 0.08, 22), 'gray', { sd: 2304 });
+      shp(g, S2([[3.6, -4.4], [7.4, -3.4], [7.6, 1.6], [4, 1.8]]), 'lilac', { flat: true, line: 0 });
+      shp(g, oval(8.6, -5.2, 4, 3.6, 16), 'gray', { sd: 2305 });
+      if (shout) {
+        shp(g, [[11.6, -6.6], [16.4, -8.6], [12.2, -5.2]], 'ochre', { flat: true, line: DT(), sd: 2306 });
+        shp(g, [[11.6, -4.6], [16, -2.2], [12.2, -3.8]], 'ochre', { flat: true, line: DT(), sd: 2307 });
+        for (let k = 0; k < 3; k++) penLine(g, oval(14, -5.4, 4 + k * 3, 3.4 + k * 3, 8, -0.7, 0.7), DT() * 1.3, 2308 + k, null, 0);
+      } else shp(g, [[12, -5.8], [15, -4.8], [12, -4]], 'ochre', { flat: true, line: DT(), sd: 2306 });
+      eyes(g, [[9.8, -6.2]], 0.95);
+      // the wing in front, with a dove's two bars; swept back in the swoop, speed lines behind
+      if (dive) {
+        shp(g, S2([[2, -2], [-10, -5], [-12, -2], [-2, 2]]), 'gray', { flat: true, line: DT() * 1.3, sd: 2312 });
+        for (let k = 0; k < 3; k++) penLine(g, [[-16 - k * 2, -6 + k * 3], [-22 - k * 2, -7 + k * 3]], DT(), 2316 + k, null, 0);
+      } else {
+        shp(g, S2([[1.4, -1.6], [-4.4, -11 - fl * 7], [1.6, -9.6 - fl * 5], [5, -2.4]]), 'gray', { flat: true, line: DT() * 1.3, sd: 2312 });
+        for (const k of [0.45, 0.7]) penLine(g, [[1 - k * 4, -3 - k * (8 + fl * 6)], [2.6 - k * 1.4, -3 - k * (6.6 + fl * 4.4)]], DT() * 1.4, 2313 + k * 10, null, 0);
+      }
+      g.restore();
+    }
+    /** 兕 Onehorn (其狀如牛，蒼黑，一角): a heavy dark ox with one horn on its nose; it plods, and nothing pushes it. */
+    function onehorn(g, ph) {
+      const b = Math.abs(Math.sin(ph * TAU)) * 0.5, hide = mixInk('hair', 'gray', 0.55);
+      footShadow(g, 0, 0, 18, 3.6, 0.26);
+      g.save(); g.translate(0, -b);
+      legs(g, [-11, -5.4, 5.6, 11], -9, 9, 5, hide, 2320, ph, 1);
+      penLine(g, [[-15.6, -17], [-19.4, -12.4], [-18.6, -8.4]], 1.8, 2324);
+      shp(g, S2([[-16, -18], [-9, -25.4], [5, -25.6], [13, -21], [14.4, -11], [6, -7.6], [-8, -7.4], [-16, -10.4]]), hide, { sd: 2325 });
+      for (const x of [-6.6, 1.6]) penLine(g, [[x, -24], [x - 1.2, -16], [x + 0.2, -9]], DT() * 1.3, 2326 + x, null, 0); // folds of its hide
+      // the head, low and broad, its one horn on the nose
+      shp(g, S2([[10, -21], [17, -21.6], [22.6, -16], [23, -10.6], [18, -8.6], [11.6, -11]]), hide, { sd: 2330 });
+      shp(g, S2([[19.2, -15], [21.6, -22], [21, -28.4], [23.4, -22.6], [23.6, -15.4]]), 'cream', { flat: true, line: DT() * 1.4, sd: 2331 });
+      for (const y of [-18, -21]) penLine(g, [[20.4, y], [23.4, y + 0.4]], DT(), 2332 + y, null, 0);
+      shp(g, S2([[12, -21], [10.4, -25.4], [13.8, -23.2]]), hide, { flat: true, line: DT() * 1.3, sd: 2335 });
+      eyes(g, [[16.2, -16.6]], 1.05);
+      penLine(g, [[14.6, -18.8], [17.6, -18.4]], DT() * 1.6, 2336, null, 0);
+      inkDot(g, 22, -11.6, 0.5);
+      g.restore();
+    }
+    /** A note of a song (ink): a filled head, a stem and a flag. */
+    function songNote(g, x, y, s, sd) {
+      g.fillStyle = IK.key; g.beginPath(); g.ellipse(x, y, s * 1.1, s * 0.8, -0.4, 0, TAU); g.fill();
+      penLine(g, [[x + s * 0.95, y - s * 0.2], [x + s, y - s * 3.4]], DT() * 1.2, sd, null, 0);
+      penLine(g, [[x + s, y - s * 3.4], [x + s * 2.2, y - s * 2.6], [x + s * 2.4, y - s * 1.8]], DT() * 1.2, sd + 1, null, 0);
+    }
+    /** 鹿蜀 Songstripe (the elite; 其狀如馬而白首，其文如虎而赤尾，其音如謠): a horse with a white head, a tiger's
+     *  stripes and a persimmon tail. Frames 0 to 5 it gallops, singing as it goes (notes off its mouth);
+     *  6 and 7 it stands, its head up, and sings. */
+    function songstripe(g, ph) {
+      const f = Math.round(ph * 8), sing = f >= 6, q = sing ? 0 : (f / 6) * TAU;
+      const b = sing ? 0 : Math.abs(Math.sin(q)) * 1.4;
+      footShadow(g, 0, 0, 19, 4);
+      g.save(); g.translate(0, -b);
+      // legs: the back pair and the front pair reach and gather, or stand
+      [[-11, 0], [-7, 0.6], [8, 0], [12, 0.6]].forEach(([x, o], i) => {
+        const front = i >= 2, s = sing ? 0 : Math.cos(q + o) * (front ? 4.4 : -4), up = sing ? 0 : Math.max(0, Math.sin(q + o) * (front ? -1 : 1)) * 3;
+        shp(g, bone([[x * 0.8, -13], [x + s * 0.5, -6 - up * 0.6], [x + s, b - up - 0.4]], 3.2, 2.4), i % 2 ? 'ochre' : mixInk('ochre', 'brown', 0.5), { flat: true, sd: 2340 + i });
+        shp(g, oval(x + s, b - up - 0.2, 1.8, 1, 8), 'key', { flat: true, line: 0 });
+      });
+      const tw = sing ? 0 : Math.sin(q) * 2;
+      shp(g, S2([[-14, -19], [-21, -21 + tw], [-27, -16 + tw * 1.4], [-22, -15 + tw], [-25, -10 + tw * 1.6], [-17, -13]]), 'per', { flat: true, sd: 2345 });
+      shp(g, S2([[-15, -19], [-8, -23], [6, -23.6], [13, -21], [14, -13], [6, -10.4], [-8, -10.4], [-15, -13]]), 'ochre', { sd: 2346 });
+      for (const x of [-10, -5, 0, 5]) penLine(g, [[x, -23], [x + 1.4, -18.4], [x - 0.4, -12]], DT() * 2.2, 2347 + x, IK.hair, 0); // a tiger's stripes
+      // neck and the white head, up when it sings
+      g.save(); g.translate(11, -20); g.rotate(sing ? -0.38 : 0.04 * Math.sin(q));
+      shp(g, bone([[0, 0], [5, -8], [7, -13]], 7, 5), 'ochre', { flat: true, sd: 2352 });
+      for (let i = 0; i < 4; i++) MK.fur(g, 1.4 + i * 1.6, -3 - i * 2.8, -2.4, 2.4, 2, 2353 + i); // the mane
+      shp(g, S2([[3.6, -14.6], [9, -16], [15, -10.6], [15.6, -7], [12, -6], [6.6, -9]]), 'cream', { sd: 2358 });
+      shp(g, S2([[5, -15], [5.4, -19.6], [7.6, -16]]), 'cream', { flat: true, line: DT() * 1.2, sd: 2359 });
+      eyes(g, [[8.6, -12.4]], 1.05);
+      if (sing) { g.fillStyle = IK.key; g.beginPath(); g.ellipse(14.4, -7.4, 1.2, 1.5, 0, 0, TAU); g.fill(); }
+      else inkDot(g, 14.2, -8.4, 0.5);
+      g.restore();
+      // its song
+      if (sing) { songNote(g, 30 + (f - 6) * 1.6, -36 - (f - 6) * 3, 1.8, 2360); songNote(g, 23, -42 - (f - 6) * 2, 1.4, 2362); }
+      else songNote(g, 26 + f * 0.8, -32 - f * 1.4, 1.4, 2364);
+      g.restore();
+    }
+    /** 小馬 a foal out of a fallen Songstripe: small, ochre with two stripes, a white head; it trots after you. */
+    function foal(g, ph) {
+      const b = Math.abs(Math.sin(ph * TAU)) * 0.8;
+      footShadow(g, 0, 0, 9, 2.2);
+      g.save(); g.translate(0, -b);
+      legs(g, [-4.6, -2, 3.4, 6], -6, 6, 1.8, 'ochre', 2370, ph, 1.4);
+      shp(g, S2([[-6.6, -9], [-11, -10.6], [-10.4, -7], [-7, -6.4]]), 'per', { flat: true, line: DT() * 1.2, sd: 2375 });
+      shp(g, lump(0, -9.4, 7.4, 4.2, 2376, 0.06, 20), 'ochre', { sd: 2377 });
+      for (const x of [-3.4, 0.6]) penLine(g, [[x, -13.2], [x + 0.8, -9.6], [x - 0.2, -6.4]], DT() * 1.8, 2378 + x, IK.hair, 0);
+      shp(g, bone([[4.6, -11], [7.4, -16]], 3.6, 2.8), 'ochre', { flat: true, sd: 2380 });
+      shp(g, S2([[6, -18.4], [9.6, -19], [12.6, -15.6], [12, -13.6], [8.4, -14.4]]), 'cream', { sd: 2381 });
+      shp(g, S2([[7, -18.4], [7.2, -21.4], [8.6, -18.8]]), 'cream', { flat: true, line: DT(), sd: 2382 });
+      eyes(g, [[9.2, -16.8]], 0.8);
+      g.restore();
+    }
+    /** 迷穀老樹 Old Wayglow (the boss; 其狀如榖而黑理，其華四照): an old paper mulberry with black grain in its
+     *  bark, roots gripping the ground, a sleepy face in its trunk and seven flowers round its crown. It never
+     *  walks; its crown sways. The flowers sit where Core.glowSpot lights them (WAYGLOW). */
+    function oldglow(g, ph) {
+      const sw = Math.sin(ph * TAU) * 0.5, br = Math.sin(ph * TAU), W = WAYGLOW;
+      footShadow(g, 0, 0, 30, 6, 0.24);
+      for (const [x1, y1, s] of [[-30, 2, 0], [-20, 3.6, 1], [20, 3.6, 2], [30, 1.6, 3], [-6, 4.6, 4], [9, 4.4, 5]]) shp(g, bone([[x1 * 0.2, -4], [x1 * 0.6, -1 + y1 * 0.3], [x1, y1]], 5, 1.6), 'brown', { flat: true, sd: 2400 + s });
+      shp(g, S2([[-11, 0], [-9, -10], [-8, -20], [-7, -28], [7, -28], [8, -20], [9, -10], [11, 0]]), 'brown', { sd: 2410 });
+      // its black grain (黑理), round the face
+      for (const [x, y0, y1, s] of [[-7.4, -1, -26, 0], [-5.2, -2, -6, 1], [7.4, -1, -26, 2], [5.2, -2, -6, 3], [-2.4, -18.6, -27, 4], [2.6, -18.6, -27, 5], [0.2, -1, -5.6, 6]]) {
+        const w = []; for (let t = 0; t <= 1; t += 0.125) w.push([x + Math.sin(t * 6 + s * 2) * 0.6, y0 + (y1 - y0) * t]);
+        penLine(g, w, DT() * 1.6, 2412 + s, null, 0);
+      }
+      // the face: heavy brows over sleepy eyes, a small round mouth
+      for (const s of [-1, 1]) {
+        beanEye(g, s * 3, -12.4, 1.3, 1.5);
+        penLine(g, [[s * 1.2, -15.4], [s * 3.2, -15.8], [s * 5.2, -14.8]], DT() * 1.8, 2420 + s, null, 0);
+        blush(g, s * 4.6, -9.4, 1.5);
+      }
+      g.fillStyle = IK.key; g.beginPath(); g.ellipse(0, -8.4, 1.1, 1.2 + 0.2 * Math.max(0, br), 0, 0, TAU); g.fill();
+      // the crown: the lumps behind first, then the big one in front, leaves, the seven flowers
+      g.save(); g.translate(sw, 0);
+      for (const [x, y, rx, ry, s] of [[-10, -50, 14, 9, 0], [11, -50, 13, 9, 1], [-18, -30, 13, 10, 2], [18, -30, 13, 10, 3], [0, -37, 26, 18, 4]]) shp(g, lump(x, y, rx, ry, 2425 + s, 0.2, 30), 'green', { sd: 2430 + s });
+      for (let i = 0; i < 16; i++) { const a = hash(i, 2436) * TAU, d = 0.35 + hash(i, 2437) * 0.55; MK.feather(g, Math.cos(a) * 25 * d, -37 + Math.sin(a) * 17 * d, -Math.PI / 2 + (hash(i, 2438) - 0.5), 1.5, 2440 + i); }
+      for (let i = 0; i < W.n; i++) { const p = wayglowSpot(i); wayFlower(g, p[0] / W.k, (p[1] - W.feet) / W.k, 3.2, 2460 + i * 10, br); }
+      g.restore();
+    }
+    const DRAW = { whiteear: whiteear, spurpig: spurpig, oxfin: oxfin, turtle: turtle, backeye: backeye, floodmoan: floodmoan,
+      threehead: threehead, chick: chick, gibbon: gibbon, gibbonUp: gibbonUp, clearmind: clearmind, onehorn: onehorn, songstripe: songstripe, foal: foal, oldglow: oldglow };
     /** Paint one at (0, 0) in beast units, frame ph 0..1, with the line of its class. */
     function draw(g, kind, ph, cls) {
       const w0 = penW; penW = PALETTE.px[cls || 'mob'];
@@ -2675,11 +2924,37 @@
   }
   const landKind = (v) => (v < LAND.sea ? 'sea' : v < LAND.sand ? 'sand' : 'grass');
 
+  /*
+   * 迷穀林 Wayglow Wood (block 3): the same way of painting, a forest floor instead of the shore. Two
+   * kinds, no sea: moss (green at 70% on paper) and bare earth under fallen leaves (brown at 32%), one
+   * ink line between them; on it grass and leaves on the moss, leaves, twigs and pebbles on the earth.
+   * landPlace says which ground the floor is painting (ground's o.place).
+   */
+  const FOREST = { litter: 0.42 };
+  const FOREST_INK = { litter: ['brown', 0.32], moss: ['green', 0.7] };
+  for (const k in FOREST_INK) {
+    const A = parseInt(IK[FOREST_INK[k][0]].slice(1), 16), B = parseInt(IK.paper.slice(1), 16), t = FOREST_INK[k][1];
+    LAND_RGB[k] = [16, 8, 0].map((s) => Math.round(((B >> s) & 255) + (((A >> s) & 255) - ((B >> s) & 255)) * t));
+  }
+  let landPlace = 'beckon';
+  const inWood = () => landPlace === 'wayglow';
+  function woodAt(x, y) {
+    const a = noise2(x / 1300, y / 1300, 51), b = noise2(x / 480 + 3.1, y / 480 - 5.2, 52), c = noise2(x / 190, y / 190, 53);
+    return a * 0.6 + b * 0.3 + c * 0.1 + 0.1 * Math.max(0, 1 - Math.hypot(x, y) / 900);
+  }
+  const groundAt = (x, y) => (inWood() ? woodAt(x, y) : landAt(x, y));
+  /** A fallen leaf: a small pointed oval with its vein, turned by a. */
+  function leaf(g, x, y, s, a, ink, sd) {
+    const c = Math.cos(a), sn = Math.sin(a), at = (u, v) => [x + u * c - v * sn, y + u * sn + v * c];
+    shp(g, S2([at(-s, 0), at(-s * 0.2, -s * 0.5), at(s, 0), at(-s * 0.2, s * 0.5)]), ink, { flat: true, line: PALETTE.px.detail, sd });
+    penLine(g, [at(-s * 1.2, 0), at(s * 0.7, 0)], PALETTE.px.detail * 0.8, sd + 1, null, 0);
+  }
+
   /** The values of landAt on the grid of LAND.cell covering world [x0, x1] x [y0, y1], one cell over. */
   function landGrid(x0, y0, x1, y1) {
     const C = LAND.cell, i0 = Math.floor(x0 / C) - 1, j0 = Math.floor(y0 / C) - 1, ni = Math.ceil(x1 / C) + 2 - i0, nj = Math.ceil(y1 / C) + 2 - j0;
     const v = new Float32Array(ni * nj);
-    for (let j = 0; j < nj; j++) for (let i = 0; i < ni; i++) v[j * ni + i] = landAt((i0 + i) * C, (j0 + j) * C);
+    for (let j = 0; j < nj; j++) for (let i = 0; i < ni; i++) v[j * ni + i] = groundAt((i0 + i) * C, (j0 + j) * C);
     return { i0, j0, ni, nj, v, at: (i, j) => v[(j - j0) * ni + (i - i0)] };
   }
 
@@ -2689,7 +2964,7 @@
     const X0 = Math.floor(x0 * r), Y0 = Math.floor(y0 * r), PW = Math.ceil((x0 + w) * r) - X0, PH = Math.ceil((y0 + h) * r) - Y0;
     if (PW < 1 || PH < 1) return;
     const cv = makeCanvas(PW, PH), cg = cv.getContext('2d'), img = cg.createImageData(PW, PH), d = img.data, C = LAND.cell;
-    const S = LAND.sea, D = LAND.sand, cols = [LAND_RGB.sea, LAND_RGB.sand, LAND_RGB.grass];
+    const wood = inWood(), S = wood ? -Infinity : LAND.sea, D = wood ? FOREST.litter : LAND.sand, cols = wood ? [LAND_RGB.litter, LAND_RGB.litter, LAND_RGB.moss] : [LAND_RGB.sea, LAND_RGB.sand, LAND_RGB.grass];
     for (let py = 0; py < PH; py++) {
       const wy = (Y0 + py + 0.5) / r, gj = Math.floor(wy / C), fy = wy / C - gj, row = (gj - G.j0) * G.ni;
       for (let px = 0; px < PW; px++) {
@@ -2708,7 +2983,8 @@
   /** The edges where the ground changes: an ink line broken into thick, thin and none; foam in the sea. */
   function paintLandEdges(q, G, x0, y0, w, h) {
     const C = LAND.cell, i1 = Math.floor((x0 + w) / C), j1 = Math.floor((y0 + h) / C);
-    const lines = [[LAND.sand, 'key', PALETTE.px.ground, PALETTE.px.detail * 0.8, 0], [LAND.sea, 'key', PALETTE.px.ground * 1.1, PALETTE.px.detail, 1], [LAND.sea - 0.014, 'cream', PALETTE.px.ground * 1.7, PALETTE.px.ground, 2]];
+    const lines = inWood() ? [[FOREST.litter, 'key', PALETTE.px.ground, PALETTE.px.detail * 0.8, 0]]
+      : [[LAND.sand, 'key', PALETTE.px.ground, PALETTE.px.detail * 0.8, 0], [LAND.sea, 'key', PALETTE.px.ground * 1.1, PALETTE.px.detail, 1], [LAND.sea - 0.014, 'cream', PALETTE.px.ground * 1.7, PALETTE.px.ground, 2]];
     for (const [th, ink, thick, thin, sd] of lines) {
       const P = [new Path2D(), new Path2D()];
       for (let j = Math.floor(y0 / C) - 1; j <= j1; j++) for (let i = Math.floor(x0 / C) - 1; i <= i1; i++) {
@@ -2758,11 +3034,24 @@
     shp(g, lump(x - r * 0.12, y - r * 0.66, r * 0.78, r * 0.3, sd + 1, 0.15, 16), 'gray', { flat: true, line: PALETTE.px.detail, sd: sd + 2 });
   }
   function landCell(i, j, res) {
-    const key = i + ',' + j + '|' + res.toFixed(3);
+    const key = landPlace + '|' + i + ',' + j + '|' + res.toFixed(3);
     let c = landCells.get(key);
     if (c) return c;
     const g = recorder(res), N = LAND.item, h = (k) => hash(i * 92821 + j * 68917 + k, 77);
     withPen(res, 'ground', () => {
+      if (inWood()) {
+        for (let k = 0; k < 7; k++) {
+          const x = (i + h(k * 5)) * N, y = (j + h(k * 5 + 1)) * N, moss = woodAt(x, y) >= FOREST.litter, roll = h(k * 5 + 2), s = h(k * 5 + 3), sd = (i * 31 + j * 17 + k * 7) & 0xffff;
+          if (moss) {
+            if (k < 2 || (k < 4 && roll < 0.35)) MK.grass(g, x, y, 7 + s * 5, sd);
+            else if (roll < 0.4) leaf(g, x, y, 3 + s * 1.6, s * TAU, s < 0.5 ? 'green' : 'ochre', sd);
+            else if (k === 6 && roll > 0.93) stone(g, x, y, 10 + s * 8, sd);
+          } else if (roll < 0.55) leaf(g, x, y, 3 + s * 2, roll * 40, ['ochre', 'brown', 'per'][k % 3], sd);
+          else if (k < 2) penLine(g, [[x - 6 - s * 4, y], [x, y - 1.6], [x + 6 + s * 4, y + 0.6]], PALETTE.px.detail * 1.3, sd, IK.brown, 0);
+          else if (roll < 0.75) pebble(g, x, y, 0.7 + s * 0.6, sd);
+        }
+        return;
+      }
       for (let k = 0; k < 7; k++) {
         const x = (i + h(k * 5)) * N, y = (j + h(k * 5 + 1)) * N, kind = landKind(landAt(x, y)), roll = h(k * 5 + 2), sd = (i * 31 + j * 17 + k * 7) & 0xffff;
         if (kind === 'grass') {
@@ -2835,12 +3124,13 @@
    */
   function ground(ctx, x0, y0, w, h, o) {
     const res = (o && o.res) || curRes;
+    landPlace = o && o.place === 'wayglow' ? 'wayglow' : 'beckon';
     const m = ctx.getTransform ? ctx.getTransform() : null;
     if (!m || m.b || m.c || Math.abs(m.a - res) > 1e-9 || Math.abs(m.d - res) > 1e-9 || m.e !== Math.round(m.e) || m.f !== Math.round(m.f)) {
       paintGround(ctx, x0, y0, w, h, res);
       return;
     }
-    const BW = Math.ceil(w * res - 1e-6), BH = Math.ceil(h * res - 1e-6), key = res.toFixed(3) + ' ' + BW + 'x' + BH;
+    const BW = Math.ceil(w * res - 1e-6), BH = Math.ceil(h * res - 1e-6), key = landPlace + ' ' + res.toFixed(3) + ' ' + BW + 'x' + BH;
     if (key !== floorKey) {
       if (!floorBuf) { floorBuf = makeCanvas(BW, BH); floorBuf.getContext('2d', { alpha: false }); }
       else { floorBuf.width = BW; floorBuf.height = BH; }
@@ -3710,6 +4000,22 @@
 
   // ---------------------------------------------------------------- the boss's shots
 
+  /** 白猿's fruit (棪, like an apple): a round persimmon fruit with a stem and a leaf, tumbling; it hurts, so ink lines trail behind. */
+  function paintFruit(g, R) {
+    for (let k = 0; k < 3; k++) penLine(g, [[-R * 1.4, (k - 1) * R * 0.55], [-R * 2.4, (k - 1) * R * 0.7]], PALETTE.px.detail * 1.2, 1010 + k, null, 0);
+    shp(g, lump(0, 0, R, R * 0.95, 1013, 0.08, 18), 'per', { flat: true, line: PALETTE.px.mob, sd: 1014 });
+    penLine(g, oval(-R * 0.2, -R * 0.2, R * 0.5, R * 0.45, 8, -Math.PI * 0.9, -Math.PI * 0.4), PALETTE.px.detail * 1.4, 1015, IK.cream, 0);
+    penLine(g, [[R * 0.1, -R * 0.85], [R * 0.3, -R * 1.35]], PALETTE.px.detail * 1.6, 1016, IK.brown, 0);
+    shp(g, S2([[R * 0.3, -R * 1.2], [R * 1.1, -R * 1.6], [R * 1.3, -R * 1.05], [R * 0.6, -R * 0.95]]), 'green', { flat: true, line: PALETTE.px.detail, sd: 1017 });
+  }
+  /** 白猿's fruit at (x, y), flying at angle a (the trail behind it), r its radius. */
+  fx.fruit = function (ctx, x, y, angle, r) {
+    const R = r || 7, box = { x0: -R * 2.8, y0: -R * 2, x1: R * 1.6, y1: R * 1.6 };
+    const p = picture('fruit|' + R + '|' + curRes.toFixed(3), box, 1, curRes, (g) => withPen(curRes, 'mob', () => paintFruit(g, R)));
+    ctx.save(); ctx.translate(x, y); ctx.rotate(angle || 0);
+    ctx.drawImage(p.c, p.x0, p.y0, p.w, p.h);
+    ctx.restore();
+  };
   fx.shot = function (ctx, x, y, angle, r) {
     const R = r || 9, box = { x0: -R * 2.6, y0: -R * 2.3, x1: R * 2.3, y1: R * 2.3 };
     const p = picture('shot|' + R + '|' + curRes.toFixed(3), box, 1, curRes, (g) => withPen(curRes, 'mob', () => paintShot(g, R)));
@@ -3944,6 +4250,62 @@
       MK.water(g, 4, 46, 20, 880, IK.blue, PALETTE.px.ui);
       charmCord(g, 0, -22, 881);
     },
+    // 迷穀林 Wayglow Wood (block 3)
+    /** 三首雞 Threehead: three of its feathers fanned from one band (三翼), cream, ochre and cream, the band its comb's persimmon. */
+    threehead: (g) => {
+      for (const [a, ink, s] of [[0.62, 'ochre', 0], [-0.62, 'ochre', 1], [0, 'cream', 2]]) {
+        g.save(); g.translate(0, -14); g.rotate(a);
+        shp(g, spline([[0, 0], [7, 12], [7, 32], [0, 50], [-7, 32], [-7, 12]], true, 5), ink, { flat: true, line: PALETTE.px.ui, sd: 910 + s });
+        penLine(g, [[0, -2], [0.6, 46]], PALETTE.px.detail * 1.6, 913 + s, IK.brown, 0);
+        for (let i = 0; i < 4; i++) for (const d of [-1, 1]) penLine(g, [[0.3, 12 + i * 8], [d * 5.6, 16 + i * 8]], PALETTE.px.detail, 916 + s * 8 + i * 2 + d, null, 0);
+        g.restore();
+      }
+      shp(g, rr(-11, -21, 22, 11, 4), 'per', { flat: true, line: PALETTE.px.ui * 0.9, sd: 925 });
+      charmCord(g, 0, -27, 926);
+    },
+    /** 白猿 White Gibbon: a long lock of its white fur, waving, tied with a gray band. */
+    gibbon: (g) => {
+      const lock = [];
+      for (let i = 0; i <= 8; i++) { const t = i / 8; lock.push([Math.sin(t * 5.2) * 12 * (1 - t * 0.3), -14 + t * 58]); }
+      shp(g, bone(lock, 18, 5), 'cream', { flat: true, line: PALETTE.px.ui, sd: 930 });
+      for (const [x, y, a] of [[-6, 4, 1.9], [9, 18, 1.2], [-6, 32, 1.9]]) MK.fur(g, x, y, a, 7, 2, 931 + y);
+      shp(g, rr(-12, -22, 24, 11, 4), 'gray', { flat: true, line: PALETTE.px.ui * 0.9, sd: 935 });
+      charmCord(g, 0, -28, 936);
+    },
+    /** 灌灌 Clearmind: one gray feather of the dove, broad and round, a lilac sheen at its root and two dark bars (佩之不惑). */
+    clearmind: (g) => {
+      shp(g, spline([[0, -18], [16, -6], [19, 16], [10, 36], [0, 42], [-12, 34], [-18, 12], [-12, -8]], true, 5), 'gray', { flat: true, line: PALETTE.px.ui, sd: 940 });
+      shp(g, spline([[0, -14], [11, -5], [10, 2], [0, 4], [-10, 2], [-9, -6]], true, 5), 'lilac', { flat: true, line: 0 });
+      for (const y of [14, 25]) penLine(g, [[-14, y], [0, y + 3], [14, y]], PALETTE.px.ui * 1.6, 941 + y, IK.key, 0);
+      penLine(g, spline([[0, -22], [0.6, 10], [-2, 40], [-4, 48]], false, 5), PALETTE.px.detail * 1.8, 945, IK.cream, 0);
+      charmCord(g, 0, -28, 946);
+    },
+    /** 兕 Onehorn: its one horn, broad at the root and curling out at the tip, cream with dark rings, in a band of its dark hide. */
+    onehorn: (g) => {
+      shp(g, spline([[-18, -14], [18, -14], [16, 6], [15, 24], [22, 42], [4, 28], [-9, 8]], true, 5), 'cream', { flat: true, line: PALETTE.px.ui, sd: 950 });
+      for (const [y, w] of [[-4, 14], [9, 11], [21, 7]]) penLine(g, [[-w, y], [w * 0.9 + (y > 10 ? 4 : 0), y + 2]], PALETTE.px.detail * 2, 951 + y, IK.hair, 0);
+      shp(g, rr(-20, -23, 40, 11, 3), mixInk('hair', 'gray', 0.55), { flat: true, line: PALETTE.px.ui * 0.9, sd: 955 });
+      charmCord(g, 0, -29, 956);
+    },
+    /** 鹿蜀 Songstripe: a lock of its mane, striped like a tiger's, in a persimmon band (its tail's colour), a note of its song on it. */
+    songstripe: (g) => {
+      const tuft = [];
+      for (let i = 0; i <= 12; i++) { const t = i / 12, a = Math.PI * (0.18 + 0.64 * t), r = 32 + (i % 2 ? -8 : 3); tuft.push([Math.cos(a) * r * 0.85, 2 + Math.sin(a) * r * 1.2]); }
+      shp(g, [[-12, -16], [12, -16], ...tuft.reverse()], 'ochre', { flat: true, line: PALETTE.px.ui, sd: 960 });
+      for (const x of [-11, -3.5, 4, 11.5]) penLine(g, [[x, -12], [x + 2, 8], [x - 1, 26]], PALETTE.px.detail * 2.6, 961 + x, IK.hair, 0);
+      shp(g, rr(-14, -23, 28, 11, 3), 'per', { flat: true, line: PALETTE.px.ui * 0.9, sd: 966 });
+      g.fillStyle = IK.key; g.beginPath(); g.ellipse(-3, -16.6, 2.6, 2, -0.4, 0, TAU); g.fill();
+      penLine(g, [[-0.6, -17], [-0.4, -24], [3, -22]], PALETTE.px.detail * 1.4, 967, null, 0);
+      charmCord(g, 0, -29, 968);
+    },
+    /** 迷穀 Old Wayglow: one of its flowers that light the way (其華四照，佩之不迷), on a leaf with black grain. */
+    oldglow: (g) => {
+      shp(g, spline([[0, -18], [22, -2], [20, 28], [0, 46], [-20, 28], [-22, -2]], true, 5), 'green', { flat: true, line: PALETTE.px.ui, sd: 980 });
+      penLine(g, [[0, -14], [0, 42]], PALETTE.px.detail * 1.6, 981, null, 0);
+      for (const y of [4, 18, 30]) for (const s of [-1, 1]) penLine(g, [[0, y], [s * 9, y - 5], [s * 15, y - 7]], PALETTE.px.detail * 1.2, 982 + y + s, null, 0);
+      wayFlower(g, 0, 12, 13, 990, 1);
+      charmCord(g, 0, -24, 1000);
+    },
   };
 
   // The rarity frames (plan.md 2.10), box -50..50: told apart by their shape before their colour.
@@ -4022,6 +4384,16 @@
   beast('woodsplit', 68, 'turtle', 12, 1.3, [-23, -20, 31, 4], 8, 'mob', [11, -22, 29, -4]);               // 旋龜 Woodsplit Turtle
   beast('backeye', 110, 'backeye', 34, 2.3, [-32, -34, 31, 5], 7, 'mob', [5, -30, 27, -8]);          // 猼訑 Backeye, the elite
   beast('floodmoan', 240, 'floodmoan', 60, 3.3, [-31, -59, 33, 8], 6, 'boss', [-16, -62, 16, -30]); // 長右 Floodmoan, the boss
+  // 迷穀林 Wayglow Wood (block 3)
+  beast('threehead', 62, 'threehead', 16, 1.3, [-19, -38, 25, 4], 9, 'mob', [4, -38, 24, -14]);          // 三首雞 Threehead
+  beast('chick', 40, 'chick', 10, 1.15, [-8, -16, 10, 3], 10, 'mob', [-7, -16, 10, -2]);                // 小雞 a chick of Threehead's
+  beast('gibbon', 62, 'gibbon', 20, 1.3, [-12, -38, 16, 4], 8, 'mob', [-4, -38, 11, -23]);             // 白猿 White Gibbon, walking
+  beast('gibbonup', 70, 'gibbonUp', 26, 1.35, [-17, -40, 18, 5], 6, 'mob', [-6, -38, 9, -24]);         // 白猿 up its tree, throwing
+  beast('clearmind', 60, 'clearmind', 16, 1.35, [-25, -36, 26, 3], 10, 'mob', [4, -26, 18, -12]);       // 灌灌 Clearmind Dove
+  beast('onehorn', 80, 'onehorn', 22, 1.7, [-21, -30, 25, 4], 6, 'mob', [9, -30, 25, -8]);               // 兕 Onehorn
+  beast('songstripe', 118, 'songstripe', 38, 2.25, [-29, -50, 36, 5], 9, 'mob', [11, -40, 30, -14]);     // 鹿蜀 Songstripe, the elite
+  beast('foal', 50, 'foal', 12, 1.25, [-12, -23, 14, 3], 10, 'mob', [4, -23, 14, -12]);                  // 小馬 a foal of Songstripe's
+  beast('oldglow', 250, 'oldglow', WAYGLOW.feet, WAYGLOW.k, [-34, -63, 34, 8], 6, 'boss', [-33, -62, 33, 2]); // 迷穀老樹 Old Wayglow, the boss
   SPEC.light = { size: 28, box: { x0: -50, y0: -50, x1: 50, y1: 50 }, loop: { frames: 8, fps: 6, loop: true, still: 0 }, pen: 'ui', paint: (g, S, anim, f, o) => paintLight(g, f / 8, clamp(o.tier | 0, 0, 2)), key: (o) => 't' + clamp(o.tier | 0, 0, 2) };
   SPEC.crate = { size: 62, box: { x0: -34, y0: -30, x1: 40, y1: 34 }, loop: { frames: 8, fps: 4, loop: true, still: 6 }, pen: 'mob', paint: (g, S, anim, f) => paintCrate(g, f / 8) };
   SPEC.gate = { size: 92, box: { x0: -86, y0: -120, x1: 88, y1: 16 }, loop: { frames: 1, fps: 1, loop: true, still: 0 }, pen: 'char', paint: (g, S, anim, f) => paintGate(g, f) };
@@ -4148,7 +4520,9 @@
   const api = {
     CODES: Object.keys(SPEC),
     JOBS: Object.keys(JOBS),
-    MONSTERS: ['whiteear', 'spurpig', 'oxfin', 'woodsplit', 'backeye', 'floodmoan'],
+    MONSTERS: ['whiteear', 'spurpig', 'oxfin', 'woodsplit', 'backeye', 'floodmoan', 'threehead', 'chick', 'gibbon', 'gibbonup', 'clearmind', 'onehorn', 'songstripe', 'foal', 'oldglow'],
+    /** 迷穀 Old Wayglow's flowers as drawn, in game px from its point: test-palette checks them against Core.glowSpot. */
+    wayglowSpot: wayglowSpot,
     SIZE: Object.keys(SPEC).reduce(function (m, k) { m[k] = SPEC[k].size; return m; }, {}),
     ANIMS: JOB_ANIMS,
     LOOKS: { sex: ['m', 'f'], face: ['round', 'smile', 'sharp'], hair: ['short', 'ponytail', 'bob'], hairColor: Object.keys(HAIRS), skin: Object.keys(SKINS) },

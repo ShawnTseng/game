@@ -4,8 +4,8 @@
  *
  * One run is one mountain of the book (plan.md 2.1): the job's own attack fires by itself, beasts
  * come from every side, the mountain's elite every 60 s drops a chest, and its boss comes at 4:30.
- * Defeat it and the page is written: a win. STAGES lists the mountains (Beckon Mountain first;
- * the next one is not written yet); each beast moves its own way (plan.md 2.2).
+ * Defeat it and the page is written: a win. STAGES lists the mountains (Beckon Mountain, then
+ * Wayglow Wood); each beast moves its own way (plan.md 2.2).
  *
  * Browser: plain <script> after fair.js and skills.js; sets globalThis.GameCore.
  * Node: require or import it; it requires ./fair.js and ./skills.js itself.
@@ -139,7 +139,7 @@
     // The Swordsman's own (jobs.md 第 15 塊), tuned 12/6 with the test autopilot so that he wins
     // about as often as with the borrowed ways before them (both places then on the map).
     // Sword Wave: a crescent from the sword flies out and cuts what it passes, monsters and the
-    // seeds and ink flying at you (his answer to what shoots from afar). It aims at the nearest
+    // fruit and ink flying at you (his answer to what shoots from afar). It aims at the nearest
     // shot coming within `watch`, else the nearest monster. Levels: harder, two, wider and
     // quicker, three.
     wave: {
@@ -159,7 +159,7 @@
     },
     // Ground Slam: the sword driven into the ground; a crack runs from your feet toward the nearest
     // monster, and whatever it crosses is hurt and stops a moment (an elite half as long, a boss
-    // not at all; a stopped flower does not spit). Levels: harder, two cracks, longer with a
+    // not at all; a stopped gibbon does not throw). Levels: harder, two cracks, longer with a
     // longer stop, three.
     slam: {
       stats: ['count', 'dmg', 'len', 'stop'],
@@ -223,15 +223,16 @@
     woodsplit: { hp: 80, speed: 70, dmg: 12, r: 18, xp: 3, move: 'zigzag', push: 0.7, luck: [0.15, 10] }, // Woodsplit Turtle: sideways, heavy
     backeye: { hp: 450, speed: 64, dmg: 14, r: 32, xp: 10, move: 'coil', elite: true },   // Backeye: circles in, drops a chest
     floodmoan: { hp: 5600, speed: 40, dmg: 22, r: 72, xp: 0, boss: true },              // Floodmoan: at 4:30, dives when hurt
-    // The next mountain's beasts (not on the map yet: plan.md block 3 gives them their new
-    // names and looks; their moves and numbers are the measured ones kept here).
-    wailfruit: { hp: 12, speed: 72, dmg: 5, r: 13, xp: 1, split: ['wailet', 2] },         // wailing fruit: crowds, break in two
-    wailet: { hp: 4, speed: 105, dmg: 3, r: 9, xp: 1 },                                  // a half: fast, breaks no more
-    spitbloom: { hp: 18, speed: 55, dmg: 5, r: 14, xp: 1, move: 'root', luck: [0.15, 3] }, // spitting flowers: root and spit seeds
-    vinesnake: { hp: 15, speed: 80, dmg: 7, r: 13, xp: 1, move: 'lunge' },                // vine snakes: aim, then whip along a line
-    walnut: { hp: 60, speed: 42, dmg: 10, r: 18, xp: 3, push: 0, luck: [0.15, 10] },      // walnut beetles: slow, cannot be pushed
-    ripegiant: { hp: 480, speed: 105, dmg: 15, r: 34, xp: 10, move: 'roll', elite: true, split: ['wailfruit', 4] }, // rolls straight
-    eldertree: { hp: 6000, speed: 0, dmg: 22, r: 78, xp: 0, move: 'still', boss: true, push: 0 }, // the orchard's boss: never walks
+    // Wayglow Wood, the second mountain (plan.md block 3): the old fruit grove's moves and numbers,
+    // measured there, each given to the beast of the book whose one line fits it.
+    threehead: { hp: 12, speed: 72, dmg: 5, r: 13, xp: 1, split: ['chick', 2] },          // Threehead: crowds, falls into two chicks
+    chick: { hp: 4, speed: 105, dmg: 3, r: 9, xp: 1 },                                   // a Threehead's chick: fast, breaks no more
+    gibbon: { hp: 18, speed: 55, dmg: 5, r: 14, xp: 1, move: 'root', luck: [0.15, 3] },   // White Gibbon: up a tree, throws its fruit
+    clearmind: { hp: 15, speed: 80, dmg: 7, r: 13, xp: 1, move: 'lunge' },                // Clearmind Dove: shouts, then swoops along a line
+    onehorn: { hp: 60, speed: 42, dmg: 10, r: 18, xp: 3, push: 0, luck: [0.15, 10] },     // Onehorn: slow, cannot be pushed
+    songstripe: { hp: 480, speed: 105, dmg: 15, r: 34, xp: 10, move: 'roll', elite: true, split: ['foal', 4] }, // Songstripe: gallops straight, stops to sing
+    foal: { hp: 8, speed: 115, dmg: 4, r: 11, xp: 1 },                                   // a Songstripe's foal: quick, breaks no more
+    oldglow: { hp: 6000, speed: 0, dmg: 22, r: 78, xp: 0, move: 'still', boss: true, push: 0 }, // Old Wayglow, the boss: never walks
   };
 
   // How each kind moves. Times in seconds; mul = times the monster's own speed.
@@ -241,9 +242,9 @@
     hop: { leap: 0.45, rest: 0.35, leapMul: 270 / 160, restMul: 25 / 160 },
     zigzag: { min: 1.2, max: 2.0 },                     // 45 degrees off, changing side
     coil: { near: 140, far: 400, radial: 0.55, around: 0.85 },
-    root: { stop: 280, go: 440, first: 0.8, every: 2.4, seed: { speed: 210, r: 7, dmg: 6, life: 2.6 } },
-    lunge: { reach: 230, aim: 0.6, dash: 0.5, rest: 0.8, every: 2.6, mul: 520 / 80, dmg: 9 },
-    roll: { roll: 2.2, wobble: 0.6 },
+    root: { stop: 280, go: 440, first: 0.8, every: 2.4, fruit: { speed: 210, r: 7, dmg: 6, life: 2.6 } }, // up a tree: stops, throws
+    lunge: { reach: 230, aim: 0.6, dash: 0.5, rest: 0.8, every: 2.6, mul: 520 / 80, dmg: 9 }, // shouts (aims), swoops, rests
+    roll: { roll: 2.2, wobble: 0.6 }, // gallops straight, stops a moment (sings), aims again
   };
   const MV = Object.freeze({ chase: 0, wiggle: 1, rage: 2, hop: 3, zigzag: 4, coil: 5, root: 6, lunge: 7, roll: 8, still: 9 });
   const SPLIT_PUSH = 240;          // how hard the pieces bounce apart
@@ -254,18 +255,26 @@
   const FAR = 950;
   const BOSS_CATCH = 1.5;
 
-  // The bosses. ink: a ring of ink drops; bombs: fruit thrown at you, each landing spot marked
-  // first; minions: monsters it calls; dive: at these shares of its health it sinks (cannot be
-  // hit), comes up under you (the spot marked warn seconds before) and throws a ring.
+  // The bosses. ink: a ring of ink drops; rays: its flowers light up one after another (gap s
+  // apart), each shining out four ways along a cross, one arm through where you stand as it
+  // lights, the lines marked warn s before they shine (more flowers below low of its health);
+  // minions: monsters it calls; dive: at these shares of its health it sinks (cannot be hit),
+  // comes up under you (the spot marked warn seconds before) and throws a ring.
   const BOSSES = {
     floodmoan: {
       ink: { every: 2.6, first: 2.0, count: 12, speed: 130, dmg: 12, life: 9 },
       minions: { every: 7, first: 4.0, count: 6, types: ['whiteear', 'spurpig'] },
       dive: { at: [0.75, 0.5, 0.25], under: 1.6, warn: 0.9, speed: 260, r: 72, dmg: 20, ring: 16 },
     },
-    eldertree: {
-      bombs: { every: 3.2, first: 2.0, count: 3, countLow: 5, low: 0.5, spread: 140, warn: 1.0, r: 58, dmg: 14 },
-      minions: { every: 7, first: 4.0, count: 6, types: ['wailfruit'] },
+    // 迷穀 「其華四照」: its flowers light up the four ways. The flowers sit round its crown (at
+    // flower, a share of its size, every 1/flowers of a turn from straight up), where the picture
+    // draws them; a volley comes every 3.2 s like the old fruit, 1 s to step aside. A cross runs
+    // the whole screen, so it hits more often than the old fruit did: at 3 and 5 flowers and 14 a
+    // hit the Swordsman won 32% (60 runs, the old orchard 43%); at 2 and 4 and 8 a hit, 49% of 180
+    // (the old orchard, same seeds, 51%), 39% taking War Drum first (42%). 12/9, balance.mjs.
+    oldglow: {
+      rays: { every: 3.2, first: 2.0, count: 2, countLow: 4, low: 0.5, gap: 0.3, warn: 1.0, len: 900, w: 40, dmg: 8, flowers: 7, flower: 0.62 },
+      minions: { every: 7, first: 4.0, count: 6, types: ['gibbon', 'threehead'] },
     },
   };
 
@@ -275,7 +284,7 @@
   // the place you must win first; level: the level of the gear found there (gear goes by the
   // place, not by the monster); suggest: the character level it is made for, on the map's card;
   // ready: written into the book, so it can open. A place not ready is the faint outline with ？
-  // on the map, whatever was won (the next mountain until its own block).
+  // on the map, whatever was won (a mountain until its own block).
   const STAGES = Object.freeze({
     beckon: Object.freeze({
       id: 'beckon', after: null, level: 1, suggest: 1, ready: true,
@@ -284,11 +293,11 @@
       elite: 'backeye', boss: 'floodmoan', bossNear: false,
       hpMul: 0.92, rateMul: 1,
     }),
-    orchard: Object.freeze({
-      id: 'orchard', after: 'beckon', level: 2, suggest: 10, ready: false,
-      mix: [['wailfruit', 0, 10, 0], ['spitbloom', 25, 5, 13], ['vinesnake', 55, 6, 16], ['walnut', 110, 5, 30]],
-      ring: { kind: 'bloom', first: 45, every: 50 },
-      elite: 'ripegiant', boss: 'eldertree', bossNear: true,
+    wayglow: Object.freeze({
+      id: 'wayglow', after: 'beckon', level: 2, suggest: 10, ready: true,
+      mix: [['threehead', 0, 10, 0], ['gibbon', 25, 5, 13], ['clearmind', 55, 6, 16], ['onehorn', 110, 5, 30]],
+      ring: { kind: 'grove', first: 45, every: 50 },
+      elite: 'songstripe', boss: 'oldglow', bossNear: true,
       hpMul: 1.2, rateMul: 0.9,
     }),
   });
@@ -561,8 +570,12 @@
       drum: null,   // his War Drum while it sounds: { x, y, t, end, next (beat), r, dmg, seq }
       stars: [],
       pulses: [],
-      shots: [],    // { kind: 'ink' | 'seed', x, y, vx, vy, r, dmg, life }
-      bombs: [],    // marked spots that burst: { kind: 'fruit' | 'dive', x, y, r, dmg, t (left), max, fx, fy }
+      shots: [],    // { kind: 'ink' | 'fruit', x, y, vx, vy, r, dmg, life, src }
+      // marked spots and lines that burst: { kind: 'dive' | 'ray', x, y, r (a ray: half its width),
+      // dmg, t (left), max, fx, fy (whose), src, a, len (a ray: its cross's turn and each arm's length) }
+      bombs: [],
+      glow: [],     // a boss's flowers to light next: { t (when), i (which flower) }
+      glowNext: 0,  // the flower the next volley starts at
       ws: { slashCd: 0.5, cuts: [], arrowCd: 0.4, starCd: 0.6, lampCd: 0.3, waveCd: 0.4, slamCd: 0.6, slamSeq: 0, cryCd: 0.5, drumSeq: 0 },
       grid: { head: new Int32Array(GRID * GRID), next: new Int32Array(1024), ox: 0, oy: 0 },
       qa: [], qb: [], qc: [],
@@ -727,8 +740,8 @@
       dead: false, big: T.r > SMALL_MAX_R, elite: !!T.elite, boss: !!T.boss,
       cx: 0, cy: 0, cdShot: 0, cdSpawn: 0,
       mv: MV[T.move || 'chase'], push: T.push != null ? T.push : T.boss ? 0.04 : T.elite ? 0.25 : 1,
-      mode: 0,      // the step of its move: hop 1 = in the air; zigzag = its side; root 1 = rooted;
-                    // lunge 1 aim, 2 dash, 3 rest; roll 1 = stopped
+      mode: 0,      // the step of its move: hop 1 = in the air; zigzag = its side; root 1 = up its tree;
+                    // lunge 1 aim (the shout), 2 dash, 3 rest; roll 1 = stopped (singing)
       timer: 0, ax: 0, ay: 0, ph: 0, spin: 1,
       dive: !!(T.boss && BOSSES[type] && BOSSES[type].dive), dives: 0, under: false,
       // set here, never added later: a field added after the monster is made sends the browser to a
@@ -777,22 +790,22 @@
     pushEvent(st, { t: 'ring' });
   }
 
-  // Places left empty in a ring of flowers, all on the side you are heading: the way out (stages.md).
-  const BLOOM_GAP = 2;
+  // Places left empty in a ring of trees, all on the side you are heading: the way out (stages.md).
+  const GROVE_GAP = 2;
 
   /**
-   * Spitting flowers spring up in a ring around you, already rooted, leaving one wide gap where
+   * White gibbons drop into a ring of trees around you, already up them, leaving one wide gap where
    * you are walking (where you face when you stand still), so you can see at once where to run.
    */
-  function spawnBloom(st) {
+  function spawnGrove(st) {
     const p = st.player;
     const count = Math.min(12, 8 + Math.floor(st.time / 60));
     const radius = Math.max(170, Math.min(320, Math.min(st.view.w, st.view.h) * 0.42));
-    const step = (Math.PI * 2) / (count + BLOOM_GAP), way = Math.atan2(p.faceY, p.faceX);
+    const step = (Math.PI * 2) / (count + GROVE_GAP), way = Math.atan2(p.faceY, p.faceX);
     for (let i = 0; i < count; i++) {
       if (st.enemies.length >= MAX_ALIVE) break;
-      const a = way + step * (i + (BLOOM_GAP + 1) / 2);
-      const e = spawnEnemy(st, 'spitbloom', p.x + Math.cos(a) * radius, p.y + Math.sin(a) * radius);
+      const a = way + step * (i + (GROVE_GAP + 1) / 2);
+      const e = spawnEnemy(st, 'gibbon', p.x + Math.cos(a) * radius, p.y + Math.sin(a) * radius);
       e.mode = 1;
       e.cdShot = 1.2;
     }
@@ -813,7 +826,7 @@
     const S = st.stageDef, B = BOSSES[S.boss];
     const pos = S.bossNear ? nearSpot(st) : spawnPoint(st, 140);
     const b = spawnEnemy(st, S.boss, pos.x, pos.y, 1);
-    b.cdShot = (B.ink || B.bombs).first;
+    b.cdShot = (B.ink || B.rays).first;
     b.cdSpawn = B.minions.first;
     st.boss = b;
     st.bossSpawnTime = st.time;
@@ -833,7 +846,7 @@
     }
     if (!st.boss && t >= st.nextRingAt) {
       st.nextRingAt += S.ring.every;
-      if (S.ring.kind === 'bloom') spawnBloom(st);
+      if (S.ring.kind === 'grove') spawnGrove(st);
       else spawnRing(st);
     }
     let rate = spawnRate(t) * S.rateMul;
@@ -872,11 +885,11 @@
 
   const WIGGLE_W = (Math.PI * 2) / MOVE.wiggle.period;
 
-  /** A spitting flower's seed, flying at where you stand now. */
-  function spitSeed(st, e, ux, uy) {
-    const S = MOVE.root.seed;
+  /** A white gibbon's fruit (棪, red like a crab apple), thrown at where you stand now. */
+  function throwFruit(st, e, ux, uy) {
+    const S = MOVE.root.fruit;
     st.shots.push({
-      kind: 'seed', x: e.x + ux * e.r, y: e.y + uy * e.r, vx: ux * S.speed, vy: uy * S.speed,
+      kind: 'fruit', x: e.x + ux * e.r, y: e.y + uy * e.r, vx: ux * S.speed, vy: uy * S.speed,
       r: S.r, dmg: S.dmg, life: S.life, src: e.type,
     });
   }
@@ -967,7 +980,7 @@
             }
             break;
           }
-          case MV.root: { // walks up, roots, and spits; pulls its roots up when you get away
+          case MV.root: { // walks up, climbs a tree and throws; climbs down when you get away
             const R = MOVE.root;
             if (e.mode === 0) {
               if (d <= R.stop) { e.mode = 1; e.cdShot = R.first; }
@@ -977,11 +990,11 @@
             if (e.mode === 1) {
               sp = 0;
               e.cdShot -= DT;
-              if (e.cdShot <= 0) { e.cdShot += R.every; spitSeed(st, e, ux, uy); }
+              if (e.cdShot <= 0) { e.cdShot += R.every; throwFruit(st, e, ux, uy); }
             }
             break;
           }
-          case MV.lunge: { // stops and aims (a line shows where), whips along it, rests
+          case MV.lunge: { // stops and shouts (a line shows where), swoops along it, rests
             const L = MOVE.lunge;
             e.cdShot -= DT;
             if (e.mode === 0) {
@@ -998,7 +1011,7 @@
             else if (e.mode !== 0) sp = 0;
             break;
           }
-          case MV.roll: { // rolls straight where you were, stops, wobbles, aims again
+          case MV.roll: { // gallops straight where you were, stops and sings, aims again
             const Ro = MOVE.roll;
             e.timer -= DT;
             if (e.timer <= 0) {
@@ -1078,7 +1091,7 @@
     e.hp -= dmg;
     e.flash = 0.1;
     pushEvent(st, { t: 'dmg', x: e.x, y: e.y - e.r, v: dmg });
-    if (knock > 0 && e.push > 0 && !(e.mv === MV.root && e.mode === 1)) { // rooted flowers stay put
+    if (knock > 0 && e.push > 0 && !(e.mv === MV.root && e.mode === 1)) { // one up a tree stays put
       const dx = e.x - fromX, dy = e.y - fromY;
       const d = Math.sqrt(dx * dx + dy * dy) || 1;
       const k = knock * e.push;
@@ -1529,8 +1542,8 @@
     if (e.dead || e.boss || e.lure === dr.seq) return;
     e.lure = dr.seq;
     e.lureEnd = e.elite ? Math.min(dr.end, dr.t + (dr.end - dr.t) / 2) : dr.end;
-    // its move starts over when it is let go: a rooted flower pulls its roots up, a lunge stops, an
-    // oxfin rests before it leaps, a ripegiant wobbles and aims at you (not on the way it was rolling)
+    // its move starts over when it is let go: a gibbon climbs down, a dove's swoop stops, an oxfin
+    // rests before it leaps, a songstripe stops and aims at you (not on the way it was galloping)
     if (e.mv === MV.roll) { e.mode = 1; e.timer = MOVE.roll.wobble; }
     else if (e.mv === MV.hop) { e.mode = 0; e.timer = MOVE.hop.rest; }
     else if (e.mv !== MV.zigzag) e.mode = 0;
@@ -1667,20 +1680,41 @@
     pushEvent(st, { t: 'bossShot' });
   }
 
-  /** Fruit thrown at you: one where you stand, the rest near you; each spot is marked until it bursts. */
-  function fruitBombs(st, b) {
-    const F = BOSSES[b.type].bombs, p = st.player;
-    const n = b.hp / b.maxHp <= F.low ? F.countLow : F.count;
-    for (let i = 0; i < n; i++) {
-      let x = p.x, y = p.y;
-      if (i > 0) {
-        const a = st.rng() * Math.PI * 2, r = F.spread * Math.sqrt(st.rng());
-        x += Math.cos(a) * r;
-        y += Math.sin(a) * r;
-      }
-      st.bombs.push({ kind: 'fruit', x: x, y: y, r: F.r, dmg: F.dmg, t: F.warn, max: F.warn, fx: b.x, fy: b.y, src: b.type });
-    }
+  /** Where a boss's flower i is (a share of its size round its crown, from straight up): { x, y }. */
+  function glowSpot(b, i) {
+    const R = BOSSES[b.type].rays, a = -Math.PI / 2 + (i * Math.PI * 2) / R.flowers;
+    return { x: b.x + Math.cos(a) * b.r * R.flower * 1.3, y: b.y - b.r * 0.55 + Math.sin(a) * b.r * R.flower };
+  }
+
+  /** A volley: count flowers (more below low of its health) light up one after another, gap s apart. */
+  function lightFlowers(st, b) {
+    const R = BOSSES[b.type].rays;
+    const n = b.hp / b.maxHp <= R.low ? R.countLow : R.count;
+    for (let k = 0; k < n; k++) st.glow.push({ t: st.time + k * R.gap, i: (st.glowNext + k) % R.flowers });
+    st.glowNext = (st.glowNext + n) % R.flowers;
     pushEvent(st, { t: 'bossShot' });
+  }
+
+  /** A flower lit now marks its cross of light, one arm through where you stand; it shines warn s later. */
+  function glowStep(st) {
+    const b = st.boss, gs = st.glow;
+    if (!gs.length) return;
+    if (!b || b.dead) { gs.length = 0; return; }
+    const R = BOSSES[b.type].rays, p = st.player;
+    for (let k = 0; k < gs.length;) {
+      if (gs[k].t > st.time) { k++; continue; }
+      const at = glowSpot(b, gs[k].i);
+      gs.splice(k, 1);
+      st.bombs.push({ kind: 'ray', x: at.x, y: at.y, r: R.w / 2, dmg: R.dmg, t: R.warn, max: R.warn, fx: b.x, fy: b.y, src: b.type, a: Math.atan2(p.y - at.y, p.x - at.x), len: R.len });
+      pushEvent(st, { t: 'glow', x: at.x, y: at.y });
+    }
+  }
+
+  /** Whether (x, y) with a body of r is on a ray's cross: within its half width of one of its two lines, and not past an arm's end. */
+  function onRay(b, x, y, r) {
+    const dx = x - b.x, dy = y - b.y, c = Math.cos(b.a), s = Math.sin(b.a);
+    const along = dx * c + dy * s, side = dy * c - dx * s, w = b.r + r;
+    return (Math.abs(side) <= w && Math.abs(along) <= b.len) || (Math.abs(along) <= w && Math.abs(side) <= b.len);
   }
 
   /** Under the sand: head for you, then mark where it comes up; it comes up when the mark bursts. */
@@ -1695,7 +1729,7 @@
       if (b.timer >= D.under - D.warn) {
         b.mode = 1;
         b.x = p.x; b.y = p.y;
-        st.bombs.push({ kind: 'dive', x: p.x, y: p.y, r: D.r, dmg: D.dmg, t: D.warn, max: D.warn, fx: b.x, fy: b.y, src: b.type });
+        st.bombs.push({ kind: 'dive', x: p.x, y: p.y, r: D.r, dmg: D.dmg, t: D.warn, max: D.warn, fx: b.x, fy: b.y, src: b.type, a: 0, len: 0 });
       }
     } else if (b.timer > D.under + 0.5) {
       surface(st, b); // the mark is gone (never in a normal run): come up anyway
@@ -1728,7 +1762,7 @@
     b.cdSpawn -= DT;
     if (b.cdShot <= 0) {
       if (B.ink) { b.cdShot = B.ink.every; inkRing(st, b, B.ink.count); }
-      else { b.cdShot = B.bombs.every; fruitBombs(st, b); }
+      else { b.cdShot = B.rays.every; lightFlowers(st, b); }
     }
     if (b.cdSpawn <= 0) {
       const M = B.minions;
@@ -1741,9 +1775,10 @@
     }
   }
 
-  /** Marked spots burst when their time is up: inside the mark, you are hit. */
+  /** Marked spots and lines burst when their time is up: inside the mark, you are hit. */
   function bombsStep(st) {
     const p = st.player, bs = st.bombs;
+    glowStep(st);
     for (let i = bs.length - 1; i >= 0; i--) {
       const b = bs[i];
       b.t -= DT;
@@ -1751,8 +1786,8 @@
       bs[i] = bs[bs.length - 1];
       bs.pop();
       const dx = p.x - b.x, dy = p.y - b.y, rr = b.r + p.r * 0.8;
-      if (dx * dx + dy * dy <= rr * rr) hurtPlayer(st, b.dmg, b.src);
-      pushEvent(st, { t: 'burst', kind: b.kind, x: b.x, y: b.y, r: b.r });
+      if (b.kind === 'ray' ? onRay(b, p.x, p.y, p.r * 0.8) : dx * dx + dy * dy <= rr * rr) hurtPlayer(st, b.dmg, b.src);
+      pushEvent(st, { t: 'burst', kind: b.kind, x: b.x, y: b.y, r: b.r, a: b.a, len: b.len });
       if (b.kind === 'dive' && st.boss && st.boss.under) surface(st, st.boss);
     }
   }
@@ -2065,7 +2100,8 @@
         pushEvent(st, { t: 'vacuum' });
         break;
       case 'bomb': {
-        // A great flood: everything on screen takes a heavy hit and every shot is gone.
+        // A great flood: everything on screen takes a heavy hit, every shot is gone and the old
+        // tree's flowers go out (what its fruit was before: the volley it was throwing).
         const hw = st.view.w / 2 + 40, hh = st.view.h / 2 + 40;
         const es = st.enemies;
         for (let i = 0; i < es.length; i++) {
@@ -2074,7 +2110,8 @@
           if (Math.abs(e.x - p.x) <= hw + e.r && Math.abs(e.y - p.y) <= hh + e.r) damageEnemy(st, e, BOMB_DMG, p.x, p.y, 200, 'bomb');
         }
         st.shots.length = 0;
-        for (let i = st.bombs.length - 1; i >= 0; i--) if (st.bombs[i].kind === 'fruit') st.bombs.splice(i, 1);
+        for (let i = st.bombs.length - 1; i >= 0; i--) if (st.bombs[i].kind === 'ray') st.bombs.splice(i, 1);
+        st.glow.length = 0;
         pushEvent(st, { t: 'bomb' });
         cleanup(st);
         if (st.boss && st.boss.dead) win(st);
@@ -2241,6 +2278,8 @@
     STAGE_IDS: STAGE_IDS,
     placeState: placeState,
     placeMonsters: placeMonsters,
+    glowSpot: glowSpot,
+    onRay: onRay,
     MV: MV,
     ELITE: ELITE,
     BOSS_TYPE: BOSS_TYPE,

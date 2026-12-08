@@ -3,8 +3,9 @@
  * block 1). Load after world-art.js.
  *
  *   effects   StageArt.fx: mark (where something thrown lands), ripple (where 長右 comes up), mound
- *             (長右 moving under the water), aim (the line 狸力 charges along). What will hurt you is
- *             persimmon with points or dashes, never colour alone.
+ *             (長右 moving under the water), aim (the line a charge or a swoop runs along), ray (the
+ *             cross of light a flower of 迷穀老樹 will shine along) and rayBurst (its flash). What will
+ *             hurt you is persimmon with points or dashes, never colour alone.
  *   map       StageArt.map: a page of the book. paper, town, place (written when lit, faint with a ?
  *             when not), outline (blank paper), fire, path, glow, halo, frame, ring, beat (map.js
  *             lays them out; the town's gate breathes with the same glow, halo and beat, so whatever
@@ -101,6 +102,63 @@
         ctx.restore();
       });
     },
+    /**
+     * A flower of 迷穀老樹 lit, about to shine (block 3): a cross of two bands w wide through (x, y), one
+     * along angle a, each len long both ways. Persimmon filling across the band as k goes 0..1, ink
+     * dashes running out along its edges, persimmon teeth pointing out near the flower, and the flower
+     * itself glowing with a four-pointed star turned to the cross. Plain strokes, not the pen: a band
+     * runs off the screen.
+     */
+    ray: function (ctx, x, y, a, len, w, k, t) {
+      const P = PEN(), q = clamp(k, 0, 1), hw = w / 2, D = 24;
+      ctx.save(); ctx.translate(x, y); ctx.rotate(a);
+      for (let arm = 0; arm < 2; arm++) {
+        if (arm) ctx.rotate(Math.PI / 2);
+        ctx.fillStyle = P.inkA('per', 0.14); ctx.fillRect(-len, -hw, len * 2, w);
+        ctx.fillStyle = P.inkA('per', 0.3); ctx.fillRect(-len, -hw * q, len * 2, w * q);
+      }
+      ctx.rotate(-Math.PI / 2);
+      ctx.lineCap = 'round'; ctx.strokeStyle = P.IK.key; ctx.lineWidth = P.PALETTE.px.ui;
+      ctx.setLineDash([D * 0.55, D * 0.45]); ctx.lineDashOffset = -mod(t * 60, D);
+      for (let arm = 0; arm < 2; arm++) {
+        if (arm) ctx.rotate(Math.PI / 2);
+        ctx.beginPath();
+        // each edge drawn out from the flower both ways, so the dashes run outward
+        for (const s of [-1, 1]) for (const d of [-1, 1]) { ctx.moveTo(d * hw, s * hw); ctx.lineTo(d * len, s * hw); }
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+      ctx.rotate(-Math.PI / 2);
+      ctx.fillStyle = P.IK.per; ctx.lineWidth = P.PALETTE.px.detail * 1.2;
+      const off = mod(t * 60, 70);
+      for (let arm = 0; arm < 2; arm++) {
+        if (arm) ctx.rotate(Math.PI / 2);
+        ctx.beginPath();
+        for (let u = hw + 20 + off; u < Math.min(len, 300); u += 70) for (const d of [-1, 1]) for (const s of [-1, 1]) {
+          ctx.moveTo(d * u, s * (hw + 9)); ctx.lineTo(d * u - 5, s * hw); ctx.lineTo(d * u + 5, s * hw); ctx.closePath();
+        }
+        ctx.fill(); ctx.stroke();
+      }
+      ctx.restore();
+      // the flower glowing, its star turned to the cross
+      const r = 14 + 12 * q, gl = ctx.createRadialGradient(x, y, 1, x, y, r);
+      gl.addColorStop(0, P.inkA('cream', 0.95)); gl.addColorStop(0.5, P.inkA('ochre', 0.6)); gl.addColorStop(1, P.inkA('ochre', 0));
+      ctx.save(); ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill();
+      ctx.translate(x, y); ctx.rotate(a);
+      inPen(ctx, 'ui', (P2) => P2.spark4(ctx, 0, 0, 8 + 10 * q, 'cream', 380));
+      ctx.restore();
+    },
+    /** The light going out along the cross (k 0..1 after it shines): a cream flash edged in ochre, fading. */
+    rayBurst: function (ctx, x, y, a, len, w, k) {
+      const P = PEN(), q = clamp(k, 0, 1), hw = (w / 2) * (1 + 0.4 * q);
+      ctx.save(); ctx.translate(x, y); ctx.rotate(a); ctx.globalAlpha = 1 - q;
+      for (let arm = 0; arm < 2; arm++) {
+        if (arm) ctx.rotate(Math.PI / 2);
+        ctx.fillStyle = P.inkA('ochre', 0.55); ctx.fillRect(-len, -hw, len * 2, hw * 2);
+        ctx.fillStyle = P.inkA('cream', 0.9); ctx.fillRect(-len, -hw * 0.5, len * 2, hw);
+      }
+      ctx.restore();
+    },
   };
 
   // ---------------------------------------------------------------- the map: a page of the book (plan 2.3)
@@ -129,6 +187,20 @@
       P.penLine(ctx, [[px * s, (py - h) * s], [(px - hw * 0.1) * s, (py - h * 0.4) * s]], P.PALETTE.px.detail, 405 + i, P.IK.key, 0);
     }
     if (!faint) for (const [tx, ty] of [[-0.12, 0.17], [0.16, 0.18], [0.42, 0.15]]) P.MK.grass(ctx, tx * s, ty * s, s * 0.08, 410 + tx * 10);
+  }
+
+  /** A small wood of round trees, the middle one in flower: 迷穀林. faint draws the outline only. */
+  function wood(ctx, P, s, faint) {
+    const trees = [[-0.3, 0.2, 0.17], [0.3, 0.2, 0.16], [0.02, 0.16, 0.23]];
+    for (let i = 0; i < trees.length; i++) {
+      const [tx, ty, r] = trees[i], crown = P.lump(tx * s, (ty - r * 1.5) * s, r * s, r * 0.82 * s, 500 + i, 0.22, 22);
+      if (faint) { ctx.save(); ctx.globalAlpha = 0.35; P.penLine(ctx, crown.concat([crown[0], crown[1]]), P.PALETTE.px.ground, 400 + i, P.IK.key); ctx.restore(); continue; }
+      P.shp(ctx, [[(tx - 0.03) * s, ty * s], [(tx - 0.025) * s, (ty - r * 0.9) * s], [(tx + 0.025) * s, (ty - r * 0.9) * s], [(tx + 0.03) * s, ty * s]], 'brown', { flat: true, line: P.PALETTE.px.ground, sd: 505 + i });
+      P.shp(ctx, crown, 'green', { line: P.PALETTE.px.ground, sd: 508 + i, hk: 0.45 });
+    }
+    if (faint) return;
+    for (const [fx, fy] of [[-0.06, -0.32], [0.09, -0.38], [0.02, -0.22]]) { P.inkDot(ctx, fx * s, fy * s, s * 0.026, P.IK.cream); P.inkDot(ctx, fx * s, fy * s, s * 0.011, P.IK.ochre); }
+    for (const [gx, gy] of [[-0.12, 0.2], [0.18, 0.21]]) P.MK.grass(ctx, gx * s, gy * s, s * 0.07, 512 + gx * 10);
   }
 
   const map = {
@@ -167,7 +239,8 @@
       inPen(ctx, 'ground', (P) => {
         ctx.save(); ctx.translate(x, y);
         const lit = look === 'lit';
-        mountain(ctx, P, s, !lit, id === 'beckon');
+        if (id === 'wayglow') wood(ctx, P, s, !lit);
+        else mountain(ctx, P, s, !lit, id === 'beckon');
         if (!lit) query(ctx, P, s * 0.02, -s * 0.12, s * 0.3, 0.7);
         ctx.restore();
       });

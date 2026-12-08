@@ -6,7 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>餘山</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="style.css?v=ee1a0e7">
+<link rel="stylesheet" href="style.css?v=4a53c02">
 </head>
 <body>
 <canvas id="game"></canvas>
@@ -352,13 +352,19 @@
   </div>
 </section>
 
-<!-- The book in the library (抄書館, book.js), opened by walking in or tapping the house: this
-     mountain's page, a cell per beast as far as the book has it (見 its shadow, 名 drawn with its
-     name and the old book's line, 記 its charm in its frame), each with its charm's chance and the
-     dots towards the sure one; under the page what a full page gives. The odds' rules behind ⓘ. -->
+<!-- The book in the library (抄書館, book.js), opened by walking in or tapping the house: a page a
+     mountain, ◀ ▶ (and ← →) to turn it and a dot for each page under its name; a cell per beast as
+     far as the book has it (見 its shadow, 名 drawn with its name and the old book's line, 記 its
+     charm in its frame), each with its charm's chance and the dots towards the sure one; under the
+     page what a full page gives. The odds' rules behind ⓘ. -->
 <section id="bookOv" class="overlay hidden">
   <div class="panel book-panel" role="dialog" aria-modal="true" aria-labelledby="bookPlace">
-    <h2 id="bookPlace" class="book-place"></h2>
+    <div class="book-head">
+      <button type="button" id="btnBookPrev" class="icon-btn book-turn hidden" data-i18n-label="book.prev"></button>
+      <h2 id="bookPlace" class="book-place" aria-live="polite"></h2>
+      <button type="button" id="btnBookNext" class="icon-btn book-turn hidden" data-i18n-label="book.next"></button>
+    </div>
+    <p id="bookDots" class="book-dots hidden" aria-hidden="true"></p>
     <div id="bookCells" class="book-cells"></div>
     <div id="bookBonus" class="book-bonus"></div>
     <details class="fold">
@@ -391,20 +397,20 @@
   </div>
 </section>
 
-<script src="fair.js?v=ee1a0e7"></script>
-<script src="i18n.js?v=ee1a0e7"></script>
-<script src="skills.js?v=ee1a0e7"></script>
-<script src="game-core.js?v=ee1a0e7"></script>
-<script src="items.js?v=ee1a0e7"></script>
-<script src="lobby.js?v=ee1a0e7"></script>
-<script src="book.js?v=ee1a0e7"></script>
-<script src="save.js?v=ee1a0e7"></script>
-<script src="world-art.js?v=ee1a0e7"></script>
-<script src="stage-art.js?v=ee1a0e7"></script>
-<script src="job-art.js?v=ee1a0e7"></script>
-<script src="map.js?v=ee1a0e7"></script>
-<script src="sound/sounds.js?v=ee1a0e7"></script>
-<script src="sound/engine.js?v=ee1a0e7"></script>
-<script src="game.js?v=ee1a0e7"></script>
+<script src="fair.js?v=4a53c02"></script>
+<script src="i18n.js?v=4a53c02"></script>
+<script src="skills.js?v=4a53c02"></script>
+<script src="game-core.js?v=4a53c02"></script>
+<script src="items.js?v=4a53c02"></script>
+<script src="lobby.js?v=4a53c02"></script>
+<script src="book.js?v=4a53c02"></script>
+<script src="save.js?v=4a53c02"></script>
+<script src="world-art.js?v=4a53c02"></script>
+<script src="stage-art.js?v=4a53c02"></script>
+<script src="job-art.js?v=4a53c02"></script>
+<script src="map.js?v=4a53c02"></script>
+<script src="sound/sounds.js?v=4a53c02"></script>
+<script src="sound/engine.js?v=4a53c02"></script>
+<script src="game.js?v=4a53c02"></script>
 </body>
 </html>

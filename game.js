@@ -180,9 +180,10 @@
     heal: { emoji: '🩹' }, vacuum: { emoji: '✨' }, bomb: { emoji: '💥' }, legend: { emoji: '🌟' }, heal30: { emoji: '🩹' },
     whiteear: { emoji: '🐧', world: true }, spurpig: { emoji: '🦎', world: true }, oxfin: { emoji: '🐟', world: true },
     woodsplit: { emoji: '🦀', world: true }, backeye: { emoji: '🐧', world: true }, floodmoan: { emoji: '🐋', world: true },
-    // the next mountain is not ready (block 1): its beasts are emoji until it is drawn
-    wailfruit: { emoji: '🍑' }, wailet: { emoji: '🍒' }, spitbloom: { emoji: '🌼' },
-    vinesnake: { emoji: '🐍' }, walnut: { emoji: '🪲' }, ripegiant: { emoji: '🍑' }, eldertree: { emoji: '🌳' },
+    // 迷穀林 Wayglow Wood (block 3); gibbonup is 白猿 up its tree
+    threehead: { emoji: '🐔', world: true }, chick: { emoji: '🐤', world: true }, gibbon: { emoji: '🐒', world: true },
+    gibbonup: { emoji: '🐒', world: true }, clearmind: { emoji: '🕊️', world: true }, onehorn: { emoji: '🦏', world: true },
+    songstripe: { emoji: '🦓', world: true }, foal: { emoji: '🐴', world: true }, oldglow: { emoji: '🌳', world: true },
     light: { glyph: '✦', world: true }, crate: { emoji: '📦', world: true }, page: { emoji: '📜', world: true },
     gate: { emoji: '🚪', world: true }, library: { emoji: '📚', world: true },
     'slot.whirl': { emoji: '🌀' }, 'slot.multi': { glyph: '⇶' }, 'slot.freeze': { emoji: '❄️' }, 'slot.pillar': { emoji: '🔦' },
@@ -445,19 +446,14 @@
     g.closePath();
   }
 
-  /** The run's mountain behind everything: Beckon Mountain's ground (the next one is not drawn yet). */
-  function drawGround(x0, y0, w, h, tm) {
-    drawBeckon(x0, y0, w, h, tm);
-  }
-
-  /** Beckon Mountain's ground behind everything, for the world rectangle (x0, y0, w, h). */
-  function drawBeckon(x0, y0, w, h) {
+  /** The run's place behind everything, for the world rectangle (x0, y0, w, h): 招搖山's shore or 迷穀林's forest floor. */
+  function drawGround(x0, y0, w, h) {
     if (!World) {
       ctx.fillStyle = '#2b2d36';
       ctx.fillRect(x0, y0, w, h);
       return;
     }
-    World.ground(ctx, x0, y0, w, h);
+    World.ground(ctx, x0, y0, w, h, { place: state ? state.stage : 'beckon' });
   }
 
   // ------------------------------------------------------------ state
@@ -476,7 +472,8 @@
   let lastJob = MAKER_JOBS.includes(savedJob) ? savedJob : MAKER_JOBS[0]; // the job picked last in the maker
   let curId = Number(storageGet(CHAR_KEY)) || 0;              // the character in the plaza (or played last)
   let runChar = null;      // { id, look, gear } of the character in the run, fixed when it starts
-  let warmFor = 0;         // the character whose run pictures are drawn ahead
+  let warmFor = '';        // whose run pictures are drawn ahead, and of which place: '<character id> <place id>'
+  let warmPlace = 'beckon'; // that place: the one the map will pick (mapPick)
   const keys = new Set();
   // Touch and mouse: hold anywhere and drag to move, like a floating stick.
   const STICK_R = 56;
@@ -500,7 +497,7 @@
   let bagPick = null;       // the id of the piece picked in the bag
 
   // UI-only effects. These use Math.random: looks only, never game results.
-  let dmgNums = [], booms = [], slashes = [], trails = [], heals = [], puffs = [], frosts = [], pillars = [];
+  let dmgNums = [], booms = [], slashes = [], trails = [], heals = [], puffs = [], frosts = [], pillars = [], rayFlashes = [];
   let drumBeat = -9; // when the War Drum last beat (its head gives, rings go out)
   let cracks = [], calls = [], sparks = [], whirls = []; // the Swordsman's: Ground Slam's cracks, War Drum's call going out, seeds cut in the air, Whirlwind
   let shakeT = 0, hurtT = 0, bombT = 0, healT = 0;
@@ -510,6 +507,7 @@
   let avatarFace = 1;              // which way you face in the plaza: right 1, left -1
   const avatarRun = { dist: 0, x: null, y: 0 }; // how far you ran there: the running frame (drawAvatar)
   let warmed = false;              // the run's pictures, drawn ahead while you stand in the plaza
+  let bookPage = null;             // the book's page open (a place's id; renderBook)
   let warmedPics = false;          // and the page's small pictures, after them
   const lightSeen = new WeakMap(); // ink drop: { ph, born } for its own shimmer and how it pops in
   const mobFace = new WeakMap();   // monster: the side it faces and how it walks (faceOf)
@@ -572,7 +570,7 @@
     if (id === 'bagOv') openBag();
     if (id === 'statsOv') renderStats();
     if (id === 'keysOv') renderKeys();
-    if (id === 'bookOv') renderBook();
+    if (id === 'bookOv') { bookPage = null; renderBook(); } // it opens at the place last gone to
     show(id);
     if (id === 'bagOv') {
       requestAnimationFrame(() => drawFigs(0, bagFigs)); // once it is laid out
@@ -636,8 +634,10 @@
     }
     leaveWorld();
     hideScreens();
-    if (warmFor !== c.id) {
-      warmFor = c.id;
+    const place = mapPick(c); // back from a run too: a mountain just won opens the next, and the map will pick it
+    if (warmFor !== c.id + ' ' + place) {
+      warmFor = c.id + ' ' + place;
+      warmPlace = place;
       warmed = warmedPics = false;
     }
     lobby = Lobby.createLobby(c.job, VW, VH);
@@ -724,14 +724,22 @@
         foes: Core.placeMonsters(id).map((m) => ({ type: m.type, rank: m.rank, piece: !!m.from, met: met(m) })),
       };
     });
-    const went = new Set(save.runs.filter((r) => r.char === c.id).map((r) => r.stage || 'beckon'));
-    const out = places.filter((p) => p.state !== 'unwritten'), last = Save.lastStage(save, c.id);
-    const fresh = out.filter((p) => p.state === 'open' && !went.has(p.id)).pop();
-    const pick = fresh ? fresh.id : out.some((p) => p.id === last) ? last : out[out.length - 1].id;
     PlaceMap.open({
-      places: places, town: t('place.town'), pick: pick, label: t('map.title'), still: reduceMotion, lock: lockMark,
+      places: places, town: t('place.town'), pick: mapPick(c), label: t('map.title'), still: reduceMotion, lock: lockMark,
       hero: { job: c.job, look: c.look || {}, gear: Items.gearLooks(save, c) }, card: mapCardOf, go: startRun, close: closeMap,
     });
+  }
+
+  /**
+   * The place the map opens at for a character (and the one whose pictures the town draws ahead): the
+   * newest place it can go to and never went, else where it went last, else the farthest it can go.
+   */
+  function mapPick(c) {
+    const can = Core.STAGE_IDS.filter((id) => Core.placeState(id, c.wins) !== 'unwritten');
+    const went = new Set(save.runs.filter((r) => r.char === c.id).map((r) => r.stage || 'beckon'));
+    const fresh = can.filter((id) => Core.placeState(id, c.wins) === 'open' && !went.has(id)).pop();
+    const last = Save.lastStage(save, c.id);
+    return fresh || (can.includes(last) ? last : can[can.length - 1]);
   }
 
   /**
@@ -857,22 +865,42 @@
     if (warmed !== true) {
       World.setRes(dpr); // a run draws at the screen's own resolution
       const c = curChar();
-      const codes = warmed ? null : [curJob()].concat(World.MONSTERS, ['light', 'crate']);
+      const codes = warmed ? null : [curJob()].concat(stageCodes(c ? warmPlace : null), ['light', 'crate']);
       warmed = World.warm(codes, 4, { look: c ? c.look : null }) ? true : 'busy';
     } else if (warmedPics !== true) {
       warmedPics = World.warmIcons(warmedPics ? null : runPics(), 3) ? true : 'busy';
     }
   }
+  /**
+   * A place id from the save or a run if the game has that place, else Beckon Mountain. Only the
+   * table's own ids: a save file anyone can write may name a run's place 'constructor', which every
+   * object answers to (it would throw in placeMonsters every frame and leave the town blank).
+   */
+  function knownPlace(id) {
+    return Object.hasOwn(Core.STAGES, id) ? id : 'beckon';
+  }
+  /**
+   * The world pictures of a place's beasts (what they break into too; 白猿 up its tree as well): only the
+   * place the map will pick (mapPick: a run most likely goes there) is drawn ahead, so the cache keeps
+   * them. Another place's are painted as they appear, a few a frame.
+   */
+  function stageCodes(stage) {
+    const codes = Core.placeMonsters(knownPlace(stage)).map((m) => m.type);
+    if (codes.includes('gibbon')) codes.push('gibbonup');
+    return codes;
+  }
+  /** Every place's boss (the pictures the end of a run may show). */
+  const allBosses = () => Core.STAGE_IDS.filter((id) => Core.STAGES[id].ready).map((id) => Core.STAGES[id].boss);
   /** The page's small pictures a run can show, at their sizes on this screen. */
   function runPics() {
     const at = (codes, where) => codes.map((c) => [c, picPx(where)]);
     const attacks = Core.WEAPON_IDS.map(thingCode), items = attacks.concat(Core.PASSIVE_IDS), prizes = Fair.CHEST_TABLE.map((c) => c.id);
     return [].concat(at(items, 'slot'), at(items.concat(['heal30']), 'card'), at(attacks, 'line'),
-      at(Object.keys(ART).filter((k) => k.startsWith('stat.')), 'line'), at([Core.BOSS_TYPE], 'boss'),
+      at(Object.keys(ART).filter((k) => k.startsWith('stat.')), 'line'), at(allBosses(), 'boss'),
       at(['light', 'crate'], 'title'), at(prizes, 'prize'), at(['page'], 'page'), at(['hud.heart'], 'bar'),
       at(['hud.paw'], 'kills'), at(['hud.pause'], 'hudBtn'), at(['hud.book'], 'book'), at(['hud.die', 'hud.nope', 'hud.pin'], 'tool'),
       at(['hud.sun', 'hud.paw'], 'endNum'), at(['hud.home'], 'line'),
-      ODDS_ON ? at(items.concat(prizes), 'table') : [], at([Core.BOSS_TYPE], 'why'),
+      ODDS_ON ? at(items.concat(prizes), 'table') : [], at(allBosses(), 'why'),
       at(Book.BEASTS.map((b) => 'charm.' + b).concat(['frame.2', 'frame.3', 'frame.4', 'book.seal']), 'endCharm'),
       at(Book.BEASTS, 'endBeast'), at(Book.BEASTS, 'foeRow'))
       .filter((q) => PICS.has(q[0]) && !JOB_PICS.has(q[0])); // job-art.js draws its own when asked
@@ -1318,7 +1346,7 @@
     const S = Fair.newServerSeed();
     const opts = {
       heroId: c.job, serverSeed: S, playerSeed: randomSeedWord(), commitment: Fair.commit(S),
-      gameplaySeed: Fair.randomUint32(), viewW: VW, viewH: VH, stage: Core.STAGES[stage] ? stage : 'beckon',
+      gameplaySeed: Fair.randomUint32(), viewW: VW, viewH: VH, stage: knownPlace(stage),
     };
     if (SKILLS_ON) {
       opts.skills = Object.assign({}, c.skills); // fixed for the whole run, and written into its record
@@ -1337,7 +1365,7 @@
     shownSeq = -1;
     toolArmed = null;
     endShown = false;
-    dmgNums = []; booms = []; slashes = []; trails = []; heals = []; puffs = []; frosts = []; pillars = [];
+    dmgNums = []; booms = []; slashes = []; trails = []; heals = []; puffs = []; frosts = []; pillars = []; rayFlashes = [];
     cracks = []; calls = []; sparks = []; whirls = []; drumBeat = -9;
     gemsBefore = 0; arrowWait = waveWait = Infinity; // the counted moments start over (countMoments)
     inkFly = []; bookAt = null;
@@ -1587,7 +1615,10 @@
           if (heals.length < 12) heals.push({ dx: (Math.random() - 0.5) * 34, age: 0 });
           break;
         case 'bomb': bombT = 0.45; shakeT = 0.35; break;
-        case 'burst': booms.push({ x: e.x, y: e.y, r: e.r, age: 0 }); break; // thrown fruit, or a boss coming up
+        case 'burst': // a boss coming up, or a flower of 迷穀老樹 shining along its cross
+          if (e.kind === 'ray') { if (rayFlashes.length < 12) rayFlashes.push({ x: e.x, y: e.y, a: e.a, len: e.len, w: e.r * 2, age: 0 }); }
+          else booms.push({ x: e.x, y: e.y, r: e.r, age: 0 });
+          break;
         case 'dive':
         case 'surface': if (puffs.length < 60) puffs.push({ x: e.x, y: e.y, r: 90, age: 0 }); break;
         case 'sack': sackFell(e); break;
@@ -1701,6 +1732,7 @@
     };
     age(dmgNums, 0.6);
     age(booms, 0.35);
+    age(rayFlashes, RAY_FLASH);
     age(slashes, LIFE.slash);
     age(puffs, LIFE.puff);
     age(frosts, LIFE.frost);
@@ -1991,8 +2023,9 @@
 
   /**
    * Monsters back to front (whoever is lower stands in front), each facing you. A boss under the
-   * sand is not drawn (drawDangerMarks shows where it goes); a vine snake taking aim shows the line
-   * it will whip along, under everyone; a flower about to spit swells and lights up.
+   * sand is not drawn (drawDangerMarks shows where it goes); a dove about to swoop shows the line it
+   * will swoop along, under everyone; a gibbon up its tree is drawn with its tree, and swells a little
+   * with its arm back before it throws.
    */
   function drawEnemies(v, tm) {
     const es = state.enemies, px = state.player.x, list = shownMobs, MV = Core.MV, t = reduceMotion ? 0 : tm, drum = state.drum;
@@ -2017,18 +2050,19 @@
       // called by the drum it goes there in its own loop (an oxfin hops along), not frozen on the
       // frame its move had when the drum called it
       const called = drum && e.lure === drum.seq && e.lureEnd > state.time;
-      const o = { t: tm, phase: (e.id * 0.618) % 1, facing: faceOf(e, px, tm), still: e.frz > 0, frame: e.frz > 0 || reduceMotion || called ? undefined : mobFrame(e) };
-      const k = e.mv === MV.root && e.mode === 1 && e.cdShot < SWELL.time ? 1 - e.cdShot / SWELL.time : 0;
+      const up = e.mv === MV.root && e.mode === 1, code = up ? 'gibbonup' : e.type;
+      const o = { t: tm, phase: (e.id * 0.618) % 1, facing: faceOf(e, px, tm), still: e.frz > 0, frame: e.frz > 0 ? undefined : mobFrame(e, reduceMotion, called) };
+      const k = up && e.cdShot < SWELL.time ? 1 - e.cdShot / SWELL.time : 0;
       if (k > 0) {
-        // a flower about to spit swells: the seed comes next
+        // a gibbon about to throw swells, its arm back with the fruit: the fruit comes next
         const s = reduceMotion ? 1 : 1 + SWELL.grow * k;
         ctx.save();
         ctx.translate(e.x, e.y);
         ctx.scale(s, s);
-        drawArt(e.type, 0, 0, 40, e.flash > 0, o);
+        drawArt(code, 0, 0, 40, e.flash > 0, o);
         ctx.restore();
       } else {
-        drawArt(e.type, e.x, e.y, 40, e.flash > 0, o);
+        drawArt(code, e.x, e.y, 40, e.flash > 0, o);
       }
       if (e.frz > 0) {
         if (e.daze > state.time) drawDaze(e, t); // stopped by a crack: it reels
@@ -2039,9 +2073,11 @@
     }
     list.length = 0;
   }
-  // A flower about to spit (stages.md): it swells for time seconds, up to 1 + grow times its size.
-  // With reduced motion it keeps its size.
-  const SWELL = { time: 0.6, grow: 0.3 };
+  // A gibbon up its tree about to throw: it swells for time seconds, up to 1 + grow times its size
+  // (its tree too, so only a little), its arm back. With reduced motion it keeps its size, the arm still back.
+  const SWELL = { time: 0.6, grow: 0.12 };
+  // a flower's light going out along its cross fades in this many seconds
+  const RAY_FLASH = 0.3;
 
   /**
    * What is about to hurt you on the ground: where thrown fruit lands, where a boss comes up from
@@ -2050,8 +2086,12 @@
   function drawDangerMarks(v, tm) {
     if (!Stage) return;
     const t = reduceMotion ? 0 : tm;
+    // 迷穀老樹's light: the cross a lit flower will shine along (it runs across the screen from off it
+    // too), then the flash as it goes out
+    for (const f of rayFlashes) Stage.fx.rayBurst(ctx, f.x, f.y, f.a, f.len, f.w, f.age / RAY_FLASH);
+    for (const b of state.bombs) if (b.kind === 'ray') Stage.fx.ray(ctx, b.x, b.y, b.a, b.len, b.r * 2, 1 - Math.max(0, b.t) / b.max, t);
     for (const b of state.bombs) {
-      if (b.x < v.x0 || b.x > v.x1 || b.y < v.y0 || b.y > v.y1) continue;
+      if (b.kind === 'ray' || b.x < v.x0 || b.x > v.x1 || b.y < v.y0 || b.y > v.y1) continue;
       const k = 1 - Math.max(0, b.t) / b.max;
       if (b.kind === 'dive') Stage.fx.ripple(ctx, b.x, b.y, b.r, k, t);
       else Stage.fx.mark(ctx, b.x, b.y, b.r, k, t);
@@ -2083,9 +2123,25 @@
     else if (dx < -8 && m.f > 0 && m.vx < 12) m.f = -1;
     return m.f;
   }
-  /** The frame of a monster's loop when it must match what it does (else none: it loops on its own). */
-  function mobFrame(e) {
-    if (e.mv === Core.MV.hop) {
+  // 白猿 up its tree, 灌灌 and 鹿蜀: six frames of their loop (this many a second), then two poses (world-art.js)
+  const POSE_FPS = { [Core.MV.root]: 6, [Core.MV.lunge]: 10, [Core.MV.roll]: 9 };
+  /**
+   * The frame of a monster's loop when it must match what it does (else none: it loops on its own).
+   * still: reduced motion (a pose still shows; a loop holds its first frame); called: walking to the drum.
+   * A gibbon up its tree has its arm back while about to throw (6) and out just after (7); a dove
+   * shouts while it takes aim (6) and swoops (7); a songstripe sings while it stands (6, 7).
+   */
+  function mobFrame(e, still, called) {
+    const MV = Core.MV;
+    if (e.mv === MV.lunge || e.mv === MV.roll || (e.mv === MV.root && e.mode === 1)) {
+      const loop = still ? 0 : Math.floor(state.time * POSE_FPS[e.mv] + ((e.id * 0.618) % 1) * 6) % 6;
+      if (called) return loop;
+      if (e.mv === MV.root) return e.cdShot < SWELL.time ? 6 : e.cdShot > Core.MOVE.root.every - 0.25 ? 7 : loop;
+      if (e.mv === MV.lunge) return e.mode === 1 ? 6 : e.mode === 2 ? 7 : loop;
+      return e.mode === 1 ? 6 + (still ? 0 : Math.floor(state.time * 4) % 2) : loop;
+    }
+    if (still || called) return undefined;
+    if (e.mv === MV.hop) {
       // 鯥: its picture's hop is the leap itself: frames 2 to 5 in the air while it leaps, then it lands
       // (6, 7) and crouches for the next (0, 1) while it rests
       const H = Core.MOVE.hop;
@@ -2135,7 +2191,7 @@
   function drawShots(v) {
     for (const s of state.shots) {
       if (s.x < v.x0 || s.x > v.x1 || s.y < v.y0 || s.y > v.y1) continue;
-      if (World) { World.fx.shot(ctx, s.x, s.y, Math.atan2(s.vy, s.vx), s.r); continue; } // a drop of ink (the next mountain's seeds too, until it is drawn)
+      if (World) { (s.kind === 'fruit' ? World.fx.fruit : World.fx.shot)(ctx, s.x, s.y, Math.atan2(s.vy, s.vx), s.r); continue; } // a gibbon's fruit, or 長右's drop of water
       ctx.beginPath();
       ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
       ctx.fillStyle = '#c77dff';
@@ -2844,8 +2900,8 @@
    * its name under it. How the run ended is the word under the page and the sky behind it (style.css).
    */
   function renderPage(st, outcome) {
-    const S = Core.STAGES[st.stage] || Core.STAGES.beckon, won = outcome === 'win';
-    const code = st.stage === 'beckon' && PICS.has('page') ? 'page' : S.boss; // the next mountain has no page drawn yet
+    const S = Core.STAGES[knownPlace(st.stage)], won = outcome === 'win';
+    const code = st.stage === 'beckon' && PICS.has('page') ? 'page' : S.boss; // 迷穀林 has no page drawn: its boss stands there
     const p = pic(code, code === 'page' ? 'page' : 'outcome', won ? t('enemy.' + S.boss) : '？');
     if (p.classList && !won) p.classList.add('unmet');
     $('endPic').replaceChildren(p);
@@ -3480,7 +3536,8 @@
     const c = curChar();
     if (lobby && c && lobby.me.heroId !== c.job) {
       lobby.me.heroId = c.job;
-      warmFor = c.id;
+      warmPlace = mapPick(c);
+      warmFor = c.id + ' ' + warmPlace;
       warmed = warmedPics = false;
     }
     meSig = '';
@@ -3703,11 +3760,42 @@
    * seal and ♥ +5): stamped once full, faint until then, with how many are recorded. The odds'
    * rules and the table's name sit behind ⓘ.
    */
+  /**
+   * The book's pages you can turn to (block 3: a page a place): a place some character on the desk
+   * can go to, or one whose beasts the book has met; the first always. The page the book is open at
+   * is bookPage (a place's id): opening it from the library starts at the place the character went
+   * to last. ◀ ▶ (and ← →) turn it; dots under the name show which of how many.
+   */
+  function bookPages() {
+    return Book.PAGES.filter((P, i) => i === 0 || save.chars.some((c) => Core.placeState(P.id, c.wins) !== 'unwritten') ||
+      P.beasts.some((b) => Book.step(save, b) >= Book.STEP.met));
+  }
+  function turnBook(d) {
+    const pages = bookPages(), i = pages.findIndex((P) => P.id === bookPage), j = Math.max(0, Math.min(pages.length - 1, i + d));
+    if (j === i) return;
+    bookPage = pages[j].id;
+    renderBook();
+  }
   function renderBook() {
     loadSave();
-    const P = Book.PAGES[0]; // block 2: one page; the next mountain brings the next
+    const pages = bookPages();
+    if (!pages.some((P) => P.id === bookPage)) {
+      const c = curChar(), last = c ? Save.lastStage(save, c.id) : null;
+      bookPage = pages.some((P) => P.id === last) ? last : pages[0].id;
+    }
+    const at = pages.findIndex((P) => P.id === bookPage), P = pages[at];
     const pg = Book.page(save, P.id), S = Book.STEP;
     $('bookPlace').textContent = t('place.' + P.id);
+    const prev = $('btnBookPrev'), next = $('btnBookNext'), had = document.activeElement;
+    prev.disabled = at === 0;
+    next.disabled = at === pages.length - 1;
+    // an arrow turned off while it has the focus (Enter or Space on it, to the last page) hands it to
+    // the other one: else it falls to the page, and the next Tab leaves the book
+    if (had === prev && prev.disabled && !next.disabled) next.focus();
+    else if (had === next && next.disabled && !prev.disabled) prev.focus();
+    const dots = $('bookDots');
+    dots.textContent = pages.map((_, i) => (i === at ? '●' : '○')).join(' ');
+    ['btnBookPrev', 'btnBookNext', 'bookDots'].forEach((id) => $(id).classList.toggle('hidden', pages.length < 2));
     const box = $('bookCells');
     box.textContent = '';
     for (const c of pg.cells) {
@@ -4004,7 +4092,7 @@
     const p = spGain.pts;
     line.append(el('span', 'sp-main', t('end.sp', { n: spGain.sp })));
     if (spGain.sp === p.total) {
-      line.append(richEl('span', 'sp-why', p.boss ? t('end.spBoth', { a: p.survive, b: p.boss, boss: picMark(Core.BOSS_TYPE) }) : t('end.spOne', { a: p.survive }), 'why'));
+      line.append(richEl('span', 'sp-why', p.boss ? t('end.spBoth', { a: p.survive, b: p.boss, boss: picMark(Core.STAGES[knownPlace(state && state.stage)].boss) }) : t('end.spOne', { a: p.survive }), 'why'));
     }
     show('spLine');
   }
@@ -4085,6 +4173,11 @@
       return;
     }
     if (panelOpen()) {
+      if (!typing && visible('bookOv') && (e.code === 'ArrowLeft' || e.code === 'ArrowRight')) {
+        e.preventDefault();
+        turnBook(e.code === 'ArrowLeft' ? -1 : 1); // the book's pages
+        return;
+      }
       if (e.code === 'Escape' || (!typing && !visible('askOv') &&
           ((e.code === 'KeyK' && visible('skillsOv')) || (GEAR_ON && e.code === 'KeyI' && !e.repeat && visible('bagOv'))))) {
         e.preventDefault();
@@ -4295,6 +4388,8 @@
     if ($('gearMenu').open && !$('gearMenu').contains(e.target)) closeGear();
   });
   ['btnSaveClose', 'btnStatsClose', 'btnKeysClose', 'btnBagClose', 'btnBookClose'].forEach((id) => $(id).addEventListener('click', closePanels));
+  $('btnBookPrev').addEventListener('click', () => turnBook(-1));
+  $('btnBookNext').addEventListener('click', () => turnBook(1));
   $('btnBackup').addEventListener('click', downloadBackup);
   $('btnRestore').addEventListener('click', () => {
     $('fileIn').value = '';

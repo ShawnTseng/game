@@ -33,8 +33,8 @@
   // above its gate, the next mountain up and to the right. On a tall screen everything sits
   // higher, so the card fits under the town.
   const SPOTS = {
-    wide: { town: [0.5, 0.8], beckon: [0.5, 0.5], orchard: [0.73, 0.22] },
-    tall: { town: [0.5, 0.64], beckon: [0.5, 0.42], orchard: [0.66, 0.18] },
+    wide: { town: [0.5, 0.8], beckon: [0.5, 0.5], wayglow: [0.73, 0.22] },
+    tall: { town: [0.5, 0.64], beckon: [0.5, 0.42], wayglow: [0.66, 0.18] },
   };
   const STEP = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
   const $ = (id) => doc.getElementById(id);

@@ -769,6 +769,16 @@ table.odds tr.picked td { background: rgba(226,180,94,.3); font-weight: 800; }
    seal and ♥ +5: faint until the page is full, then stamped. */
 .book-panel { position: relative; max-width: 880px; background: var(--paper); box-shadow: inset 0 0 0 7px var(--paper), inset 0 0 0 8px rgba(38,40,58,.3), 0 20px 60px rgba(38,40,58,.35); }
 .book-place { margin: 0 0 12px; text-align: center; font-size: 22px; font-weight: 900; letter-spacing: .2em; }
+/* block 3: a page a mountain; ◀ ▶ either side of its name (dimmed at the first and the last), a dot a page under it */
+.book-head { display: flex; align-items: center; justify-content: center; gap: 14px; }
+.book-head .book-place { margin-bottom: 0; }
+.book-turn { font-size: 18px; }
+/* the page's arrows are drawn, no text: a triangle in the button's own colour */
+.book-turn::before { content: ''; display: block; width: 12px; height: 15px; margin: auto; background: currentColor; clip-path: polygon(100% 0, 0 50%, 100% 100%); }
+#btnBookNext::before { clip-path: polygon(0 0, 100% 50%, 0 100%); }
+.book-turn:disabled { opacity: .3; cursor: default; }
+.book-dots { margin: -2px 0 8px; text-align: center; font-size: 13px; line-height: 1; letter-spacing: .3em; color: var(--muted); } /* tight: a full page still fits 1280x800 */
+.book-dots.hidden + .book-cells { margin-top: 12px; }
 .book-cells { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .book-cell { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "art charm" "text text"; gap: 4px 8px; align-items: start; padding: 10px 10px 12px; border-radius: 12px; background: var(--cream); border: 2px dashed rgba(38,40,58,.35); text-align: left; }
 .bc-art { grid-area: art; display: flex; align-items: center; justify-content: center; min-height: 64px; }
@@ -818,6 +828,13 @@ table.odds tr.picked td { background: rgba(226,180,94,.3); font-weight: 800; }
   .bc-say { font-size: 12.5px; }
   /* a full page fits a 390x844 phone without scrolling */
   .book-place { margin-bottom: 6px; }
+  /* the page's name stays on one line, and it and its arrows keep 8 px clear of ✕ (44 px in the
+     corner): they center in the row left of it */
+  .book-head, .book-dots { padding-right: 52px; }
+  .book-head { gap: 6px; }
+  .book-head .book-place { font-size: 18px; letter-spacing: .08em; }
+  .book-dots { margin: 2px 0 6px; }
+  .book-dots.hidden + .book-cells { margin-top: 6px; }
   .bc-cname { margin-top: 3px; }
   .book-bonus { margin-top: 8px; padding: 3px 14px; }
   .book-panel .fold { margin-top: 6px; }

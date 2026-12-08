@@ -57,6 +57,8 @@
     });
   }));
   const PAGE_OF = PAGES.reduce(function (o, p) { o[p.id] = p; return o; }, {});
+  /** A place's page, or null: only the table's own ids (a run's place comes from a save anyone can write, and 'constructor' is on every object). */
+  const pageOf = function (id) { return has(PAGE_OF, id) ? PAGE_OF[id] : null; };
   const BEASTS = Object.freeze([].concat.apply([], PAGES.map(function (p) { return p.beasts; })));
 
   /** A beast's line in the book as it is kept: met, beat (how many defeated in all), got (charms got), miss (charm draws missed in a row). */
@@ -95,7 +97,7 @@
 
   /** A beast's charm odds as the book shows them: rarity, chance (got of total), sureAfter, its tables and the one its next draw uses. */
   function odds(save, type) {
-    const rare = Fair.CHARM_RARE[type];
+    const rare = has(Fair.CHARM_RARE, type) ? Fair.CHARM_RARE[type] : null;
     if (!rare) return null;
     const o = Fair.CHARM_ODDS[rare], miss = save ? line(save, type).miss : 0;
     const usual = type + '.' + Fair.CHARM_EDITION, sure = type + '.sure.' + Fair.CHARM_EDITION;
@@ -104,7 +106,7 @@
 
   /** The tables a run at a place draws its charms from (createGame's charms): beast -> table; null when the place has no page. */
   function charmRules(save, stage) {
-    const P = PAGE_OF[stage];
+    const P = pageOf(stage);
     if (!P) return null;
     const out = {};
     for (const type of P.beasts) {
@@ -119,7 +121,7 @@
    * (how many are), full (every one), bonus: what a full page gives }. null for a place with no page.
    */
   function page(save, id) {
-    const P = PAGE_OF[id];
+    const P = pageOf(id);
     if (!P) return null;
     const cells = P.beasts.map(function (type) {
       const b = line(save, type);
@@ -131,7 +133,7 @@
 
   /** Whether every beast of a page is recorded. */
   function full(save, id) {
-    const P = PAGE_OF[id];
+    const P = pageOf(id);
     return !!P && P.beasts.every(function (type) { return line(save, type).got > 0; });
   }
 
@@ -163,7 +165,7 @@
    * A place with no page writes nothing.
    */
   function applyRun(save, run) {
-    const P = PAGE_OF[run && run.stage];
+    const P = pageOf(run && run.stage);
     const out = { page: P ? P.id : null, draws: [], named: [], full: false };
     if (!P) return out;
     const wasFull = full(save, P.id);
