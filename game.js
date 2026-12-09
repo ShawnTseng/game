@@ -189,9 +189,9 @@
     'slot.whirl': { emoji: '🌀' }, 'slot.multi': { glyph: '⇶' }, 'slot.freeze': { emoji: '❄️' }, 'slot.pillar': { emoji: '🔦' },
     'slot.power': { emoji: '⚔️' }, 'slot.area': { emoji: '⭕' }, 'slot.speed': { emoji: '⏩' },
     'slot.hp': { emoji: '🧥' }, 'slot.move': { emoji: '👟' }, 'slot.pickup': { emoji: '🕸️' },
-    // A level-up card says what kind it is by shape (new, upgrade, boost, heal), not by words,
-    // and what an upgrade changes by picture: damage, size, seconds between attacks, healing.
-    'cat.weapon_new': { glyph: '✚' }, 'cat.weapon_up': { glyph: '▲' }, 'cat.passive': { glyph: '●' }, 'cat.fallback': { glyph: '♥' },
+    // A level-up card says what kind it is by shape (new, upgrade, boost, heal) and a word, and
+    // what an upgrade changes by picture and a word: damage, size, seconds between attacks, healing.
+    'cat.weapon_new': { glyph: '✚' }, 'cat.weapon_up': { glyph: '▲' }, 'cat.passive': { glyph: '✦' }, 'cat.fallback': { glyph: '♥' },
     'stat.dmg': { emoji: '⚔️' }, 'stat.arc': { glyph: '⭕' }, 'stat.blast': { glyph: '⭕' }, 'stat.radius': { glyph: '⭕' },
     'stat.cd': { emoji: '⏱' }, 'stat.heal': { glyph: '♥' }, 'stat.pierce': { glyph: '↣' },
     // the Swordsman's own: how wide a crescent cuts, how far a crack runs and how long it stops
@@ -273,8 +273,8 @@
     bar: [17, 17, 14], kills: [17, 17, 14], hudBtn: [24, 24, 22], gearBtn: [24, 24, 22], lock: [20, 20, 18],
     tool: [28, 28, 26], endNum: [32, 32, 26], book: [30, 30, 24], page: [128, 128, 100],
     // the library's book: a beast in its cell, a charm in its frame, the page's seal; the end's row
-    // of charms: the charm in its frame, the beast's head on a card's back
-    bookBeast: [64, 60, 46], charm: [52, 48, 40], seal: [40, 40, 34], endCharm: [64, 60, 52], endBeast: [52, 48, 44],
+    // of charms: the charm in its frame, the beast's head on a card's back and in the frame's corner
+    bookBeast: [64, 60, 46], charm: [48, 44, 38], seal: [40, 40, 34], endCharm: [36, 36, 34], endBeast: [34, 34, 32], endWho: [20, 20, 18],
   };
   const NARROW = matchMedia('(max-width: 600px)'), MID = matchMedia('(max-width: 760px)');
   function picPx(where) {
@@ -2626,10 +2626,13 @@
     });
   }
 
-  /** How many uses the attack's own picture; every other change has a picture of its own. */
+  /**
+   * What a change is: its picture (how many uses the attack's own; every other change has one of
+   * its own) and its word (owner, 12/9: 傷害 16→20 is read, a picture and two numbers were not).
+   */
   function statLabel(weapon, stat) {
-    if (stat === 'count') return picMark(thingCode(weapon));
-    return picMark('stat.' + stat) || t('stat.' + stat);
+    const mark = stat === 'count' ? picMark(thingCode(weapon)) : picMark('stat.' + stat);
+    return (mark ? mark + ' ' : '') + t('stat.' + stat);
   }
 
   function cardEl(card, i) {
@@ -2637,7 +2640,9 @@
     b.type = 'button';
     const top = el('div', 'card-top');
     if (card.pinned) { b.classList.add('pinned'); top.append(el('span', 'card-pin', TOOL_MARK.pin)); } // 📌: it comes first while it can
-    top.append(el('span', 'card-tag tag-' + card.category, icon('cat.' + card.category))); // 1 2 3 pick it too: see ⚙️ 快捷鍵
+    // what kind of card: its shape and its word (✚ 新攻擊, ▲ 攻擊升級, ● 加成; the heal card's name says it); 1 2 3 pick it too: see ⚙️ 快捷鍵
+    const kind = card.category === 'fallback' ? icon('cat.fallback') : icon('cat.' + card.category) + ' ' + t('cat.' + card.category);
+    top.append(el('span', 'card-tag tag-' + card.category, kind));
     b.append(top, richEl('div', 'card-icon', picMark(thingCode(card.target)) || '?', 'card'));
     const m = /^([a-z]+)#(\d+)$/.exec(card.label || ''); // an attack, the job's move or a boost: its dots after this card
     b.append(el('div', 'card-name', m ? thingName(m[1]) : itemName(card.label)));
@@ -2705,7 +2710,8 @@
 
   // The card tools (Fair.CARD_TOOLS): 🎲 draws the three again; 🚫 then a card: that card is out
   // for this run, and the three are drawn again; 📌 then a card: it comes first from now on. Each
-  // shows the uses left as dots; its name is read aloud only.
+  // shows its mark, its name (重抽 排除 置頂: owner, 12/9, 📌 and a dot alone were not read) and the
+  // uses left in words (剩 2 次); what it does, read aloud.
   const TOOL_MARK = { reroll: '🎲', banish: '🚫', pin: '📌' };
 
   function renderTools(offer) {
@@ -2723,7 +2729,7 @@
       b.disabled = left <= 0;
       b.setAttribute('aria-label', t('tool.' + id, { n: left }));
       if (id !== 'reroll') b.setAttribute('aria-pressed', toolArmed === id ? 'true' : 'false');
-      b.append(setLine(el('span', 'tool-mark'), TOOL_MARK[id], 'tool'), pipsEl('tool-dots', left, Fair.CARD_TOOLS[id]));
+      b.append(setLine(el('span', 'tool-mark'), TOOL_MARK[id], 'tool'), el('span', 'tool-name', t('toolname.' + id)), el('span', 'tool-left', t('tool.left', { n: left })));
       b.addEventListener('click', () => useTool(id));
       box.append(b);
       if (id === had && !b.disabled) b.focus();
@@ -3731,19 +3737,15 @@
   // Each beast's cell as far as the book has it (列子: 見, 名, 記), told apart by its line and what
   // it holds, never by colour alone: none a dashed empty cell with ？; met (見) dashed with its
   // shadow; named (名) a solid line, drawn, its name and the old book's line; recorded (記) a double
-  // line and its charm in its frame with its name.
+  // line and its charm in its frame.
   const STEP_CLASS = ['s-none', 's-met', 's-named', 's-recorded'];
   /** A chance as the page shows it: 25%, 16.7%. */
   function pctText(got, total) {
     return Math.round((1000 * got) / total) / 10 + '%';
   }
-  /** The misses towards the sure one: a dot per draw up to it, filled per miss, the sure one a ◆. */
-  function pityDots(o) {
-    const box = el('span', 'pity');
-    for (let i = 0; i <= o.sureAfter; i++) box.append(el('i', i < o.miss ? 'on' : i === o.sureAfter ? 'sure' : null));
-    box.setAttribute('role', 'img');
-    box.setAttribute('aria-label', t('book.pity', { n: o.sureAfter + 1 - o.miss }));
-    return box;
+  /** How soon the sure one comes, counted in draws (a beast draws only in a run that defeats it): 4 抽內必掉, 下一抽必掉. */
+  function sureText(o) {
+    return t('book.sure', { n: o.sureAfter + 1 - o.miss });
   }
   /** A charm in its rarity's frame (empty until got): the frame, then the charm over it. */
   function charmFrame(type, rare, got, where) {
@@ -3752,13 +3754,31 @@
     if (got) f.append(pic('charm.' + type, where, t('charm.' + type)));
     return f;
   }
+  /**
+   * What a beast drops, said as a bestiary says it (owner, 12/9: the chance and the frame alone
+   * were not read): its charm in its rarity's frame (empty until got), the charm's name (？ until
+   * the beast is named: the name would give the beast's away), its rarity (stars and word, the
+   * frame's colour behind the word), 掉落 25%, and then ✓ 拿到了 (×2 for more: a run still draws it,
+   * for the holes in gear) or how soon the sure one comes.
+   */
+  function dropEl(c) {
+    const o = c.odds, got = c.got > 0;
+    const box = el('div', 'bc-drop r' + o.rare + (got ? ' got' : ''));
+    const words = el('div', 'bc-words');
+    words.append(el('b', 'bc-cname', c.step >= Book.STEP.named ? t('charm.' + c.type) : '？'));
+    const line = el('span', 'bc-line');
+    line.append(rareEl({ rare: o.rare }, 'bc-rare'), el('span', 'bc-pct', t('book.drop', { pct: pctText(o.got, o.total) })));
+    words.append(line, el('span', 'bc-state', got ? t('book.got') + (c.got > 1 ? ' ×' + c.got : '') : sureText(o)));
+    box.append(charmFrame(c.type, o.rare, got, 'charm'), words);
+    return box;
+  }
 
   /**
-   * The book open at the mountain's page: a cell per beast in the map card's order. Every cell
-   * shows its charm's frame and stars, the chance a draw brings it (public, Fair.CHARM_ODDS) and
-   * the dots towards the sure one. Under the page, what a full page gives every character (the
-   * seal and ♥ +5): stamped once full, faint until then, with how many are recorded. The odds'
-   * rules and the table's name sit behind ⓘ.
+   * The book open at the mountain's page: a cell per beast in the map card's order: the beast, its
+   * name and the old book's line, and under them what it drops (dropEl: the chance is public,
+   * Fair.CHARM_ODDS). Under the page, what a full page gives every character, in words, with how
+   * many are got: stamped once full, faint until then. The odds' rules and the table's name sit
+   * behind ⓘ.
    */
   /**
    * The book's pages you can turn to (block 3: a page a place): a place some character on the desk
@@ -3808,42 +3828,41 @@
       const head = el('div', 'bc-head');
       head.append(el('b', 'bc-name', name));
       if (c.rank === 'boss') head.append(el('b', 'mc-bosstag', t('map.boss')));
-      const text = el('div', 'bc-text');
-      text.append(head);
-      if (c.step >= S.named) text.append(el('p', 'bc-say', t('say.' + c.type)));
-      const o = c.odds, charm = el('div', 'bc-charm');
-      const stars = el('span', 'stars', RARE_MARK[o.rare]);
-      stars.setAttribute('aria-hidden', 'true');
-      const odds = el('span', 'bc-odds');
-      odds.append(stars, el('span', 'bc-pct', pctText(o.got, o.total)), pityDots(o));
-      charm.append(charmFrame(c.type, o.rare, c.got > 0, 'charm'), odds);
-      if (c.got > 1) charm.append(el('span', 'bc-many', '×' + c.got));
-      if (c.got > 0) text.append(el('span', 'bc-cname', t('charm.' + c.type)));
-      cell.append(art, text, charm);
+      cell.append(art, head);
+      // named: the old book's line; before that, how far the book has it in words (見過，還沒打倒 its shadow, 還沒見過)
+      cell.append(el('p', 'bc-say', t(c.step >= S.named ? 'say.' + c.type : 'book.step.' + c.step)));
+      cell.append(dropEl(c));
       box.append(cell);
     }
-    const bonus = $('bookBonus');
+    const bonus = $('bookBonus'), hp = pg.bonus['player.hp'];
     bonus.textContent = '';
     bonus.classList.toggle('full', pg.full);
-    bonus.append(pic('book.seal', 'seal', ''), richEl('span', 'bb-hp', '♥ +' + pg.bonus['player.hp'], 'line'), el('span', 'bb-count', pg.recorded + '/' + pg.cells.length));
-    bonus.setAttribute('role', 'img');
-    bonus.setAttribute('aria-label', t('book.bonus', { n: pg.recorded, all: pg.cells.length, hp: pg.bonus['player.hp'] }));
+    bonus.append(pic('book.seal', 'seal', ''), el('span', 'bb-say', t(pg.full ? 'book.done' : 'book.goal', { hp: hp })), el('span', 'bb-count', pg.recorded + '/' + pg.cells.length));
   }
 
   /**
-   * The end page's row of charms: a card per kind of beast this run defeated (its one draw), face
-   * down first (the beast's head), turning over one by one with the loot's timing once the
-   * experience bar has filled: its charm in its frame and its stars, or the frame empty with the
-   * dots towards the sure one; the beast's head stays in the corner. Pictures and stars only; what
-   * each is, read aloud. One got for the first time carries the small book (written in now); a page
-   * this run filled stamps its seal and ♥ +5 after the last card.
+   * The end page's row of what the beasts left, under its name (獸身上的東西): a card per kind of
+   * beast this run defeated (its one draw), face down first (the beast's head), turning over one by
+   * one with the loot's timing once the experience bar has filled. Face up, a card says it in words
+   * as the book does (owner, 12/9: pictures, stars and dots alone were not read): the charm in its
+   * frame, its name and stars, and ✓ 拿到了 (with 新 and the small book when it is the first: written
+   * in now) or 沒掉 and how soon the sure one comes; the beast's head stays in the frame's corner.
+   * A page this run filled says what it gives beside the row's name, stamped after the last card.
    */
   function showCharms() {
     const box = $('endCharms'), draws = bookRun ? bookRun.draws : [];
     box.textContent = '';
     box.classList.toggle('hidden', !draws.length);
     if (!draws.length) return;
-    box.setAttribute('aria-label', t('book.endLabel'));
+    const head = el('div', 'end-charms-head'), title = el('b', 'end-charms-title', t('book.endLabel'));
+    title.id = 'endCharmsTitle';
+    box.setAttribute('aria-labelledby', title.id);
+    const lead = el('span', 'end-charms-lead'); // the row's name and the rule its counts go by
+    lead.append(title, el('span', 'end-charms-rule', t('book.rule')));
+    head.append(lead);
+    box.append(head);
+    const had = {}; // what the book holds now (this run's draws are in it)
+    for (const c of Book.page(save, bookRun.page).cells) had[c.type] = c.got;
     const turning = !reduceMotion, wait = turning ? lootWait() : 0;
     box.classList.toggle('turning', turning);
     box.style.setProperty('--wait', (wait / 1000).toFixed(2) + 's');
@@ -3851,31 +3870,32 @@
       const o = Book.odds(save, d.type);
       const card = el('div', 'charm-card r' + d.rare + (d.got ? ' got' : ' miss') + (d.first ? ' first' : ''));
       card.style.setProperty('--i', String(i));
-      card.setAttribute('role', 'img');
-      card.setAttribute('aria-label', d.got ? t('charm.' + d.type) : t('enemy.' + d.type) + ' ' + t('book.pity', { n: o.sureAfter + 1 - o.miss }));
       const back = el('div', 'cc-back');
+      back.setAttribute('aria-hidden', 'true');
       back.append(pic(d.type, 'endBeast', ''));
-      const front = el('div', 'cc-front'), who = el('span', 'cc-who');
-      who.append(pic(d.type, 'foeRow', ''));
-      const stars = el('span', 'stars', RARE_MARK[d.rare]);
-      front.append(who, charmFrame(d.type, d.rare, d.got, 'endCharm'), stars);
-      if (!d.got) front.append(pityDots(o));
-      if (d.first) {
+      const front = el('div', 'cc-front'), art = el('span', 'cc-pic'), who = el('span', 'cc-who');
+      who.append(pic(d.type, 'endWho', ''));
+      art.append(charmFrame(d.type, d.rare, d.got, 'endCharm'), who);
+      const words = el('div', 'cc-words'), name = el('span', 'cc-name');
+      name.append(el('b', null, t('charm.' + d.type)), rareEl({ rare: d.rare }, 'cc-rare'));
+      words.append(name);
+      // none this time: how soon the sure one comes, or, when the book has it already, that it does
+      if (d.got) words.append(el('span', 'cc-state', t('book.got')));
+      else words.append(el('span', 'cc-state', t('book.miss')), el('span', 'cc-sure', had[d.type] > 0 ? t('book.had') : sureText(o)));
+      if (d.first) { // in the words' flow, beside ✓: on a narrow card it never covers the name
         const mark = el('span', 'cc-new');
-        mark.append(pic('hud.book', 'tool', ''));
-        front.append(mark);
+        mark.append(pic('hud.book', 'tool', ''), t('book.new'));
+        words.append(mark);
       }
+      front.append(art, words);
       card.append(back, front);
       box.append(card);
     });
-    if (bookRun.full) {
-      const seal = el('div', 'charm-card seal');
+    if (bookRun.full) { // beside the row's name: the cards stay three rows at most
+      const seal = el('span', 'cc-seal');
       seal.style.setProperty('--i', String(draws.length));
-      seal.setAttribute('role', 'img');
-      const hp = Book.PAGE_BONUS['player.hp'], pg = Book.page(save, bookRun.page);
-      seal.setAttribute('aria-label', t('book.bonus', { n: pg.recorded, all: pg.cells.length, hp: hp }));
-      seal.append(pic('book.seal', 'endCharm', ''), richEl('span', 'bb-hp', '♥ +' + hp, 'line'));
-      box.append(seal);
+      seal.append(pic('book.seal', 'tool', ''), t('book.done', { hp: Book.PAGE_BONUS['player.hp'] }));
+      head.append(seal);
     }
     if (turning) {
       charmSounds = draws.map((d, i) => setTimeout(() => sfx(d.got ? 'pick' : 'tick'), wait + 400 + 350 * i));
