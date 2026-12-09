@@ -6,10 +6,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>餘山</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="style.css?v=8b1a44c">
+<link rel="stylesheet" href="style.css?v=867deec">
 </head>
 <body>
 <canvas id="game"></canvas>
+<!-- ?slot=try: the try-out save (never sent anywhere), so it says so on every screen. -->
+<p id="slotTag" class="slot-tag hidden" data-i18n="slot.try"></p>
 
 <!-- The desk: one map per character (drawn by game.js); the blank one makes a new character. -->
 <section id="deskOv" class="screen desk hidden">
@@ -329,7 +331,11 @@
   </div>
 </section>
 
-<!-- The save file, opened from ⚙️: 存檔 downloads it, 讀檔 loads one back. -->
+<!-- The save, opened from ⚙️: 存檔 downloads it as a file, 讀檔 loads one back. Under them the
+     cloud (cloud.js; only when the game has a server): signed out, 建立帳號 (a passkey), 登入 and
+     the short code another device shows; signed in, how the save stands (a shape and a word),
+     新增裝置 (a QR code and its short code, for 10 minutes) and 登出. What the cloud keeps, and
+     deleting it, behind ⓘ. -->
 <section id="saveOv" class="overlay hidden">
   <div class="panel small-panel">
     <h2 data-i18n="save.title"></h2>
@@ -339,6 +345,35 @@
       <input type="file" id="fileIn" accept=".txt,text/plain" hidden>
     </div>
     <p id="restoreMsg" class="restore-msg"></p>
+    <div id="cloudBox" class="cloud hidden">
+      <div id="cloudOut">
+        <div class="actions">
+          <button type="button" id="btnCloudNew" data-i18n="cloud.new"></button>
+          <button type="button" id="btnCloudIn" data-i18n="cloud.signIn"></button>
+        </div>
+        <form id="codeForm" class="code-form">
+          <input type="text" id="codeIn" class="code-in" maxlength="9" autocomplete="off" autocapitalize="characters" spellcheck="false" data-i18n-ph="cloud.codePh" data-i18n-label="cloud.codeLabel">
+          <button type="submit" id="btnCodeGo" class="icon-btn" data-i18n="cloud.go" data-i18n-label="cloud.codeLabel"></button>
+        </form>
+      </div>
+      <div id="cloudIn" class="hidden">
+        <p id="cloudState" class="cloud-state" aria-live="polite"></p>
+        <div class="actions">
+          <button type="button" id="btnLink" data-i18n="cloud.link"></button>
+          <button type="button" id="btnCloudOut" data-i18n="cloud.signOut"></button>
+        </div>
+        <div id="linkBox" class="link-box hidden">
+          <svg id="linkQR" class="link-qr" role="img" data-i18n-label="cloud.qrLabel" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges"><path id="linkPath"></path></svg>
+          <p id="linkCode" class="link-code"></p>
+          <p id="linkLeft" class="link-left"></p>
+        </div>
+      </div>
+      <details class="fold">
+        <summary data-i18n="cloud.about"></summary>
+        <p class="note" data-i18n="info.cloud"></p>
+        <button type="button" id="btnCloudDel" class="hidden" data-i18n="cloud.delete"></button>
+      </details>
+    </div>
     <button type="button" id="btnSaveClose" class="icon-btn panel-x" data-i18n="panel.close" data-i18n-label="panel.closeLabel"></button>
   </div>
 </section>
@@ -388,10 +423,12 @@
 </section>
 
 <!-- A question before a step that leaves something behind: changing character, closing the skill
-     tree with a plan not applied, loading a save file over the one here. -->
+     tree with a plan not applied, loading a save file over the one here; under it, now and then, a
+     line saying when to answer yes (a link from another device). -->
 <section id="askOv" class="overlay hidden">
-  <div class="panel ask-panel" role="alertdialog" aria-modal="true" aria-labelledby="askText">
+  <div class="panel ask-panel" role="alertdialog" aria-modal="true" aria-labelledby="askText" aria-describedby="askNote">
     <p id="askText" class="ask-text"></p>
+    <p id="askNote" class="ask-note hidden"></p>
     <div class="actions ask-go">
       <button type="button" id="btnAskNo" data-i18n="btn.cancel"></button>
       <button type="button" id="btnAskYes" class="primary" data-i18n="btn.ok"></button>
@@ -399,20 +436,35 @@
   </div>
 </section>
 
-<script src="fair.js?v=8b1a44c"></script>
-<script src="i18n.js?v=8b1a44c"></script>
-<script src="skills.js?v=8b1a44c"></script>
-<script src="game-core.js?v=8b1a44c"></script>
-<script src="items.js?v=8b1a44c"></script>
-<script src="lobby.js?v=8b1a44c"></script>
-<script src="book.js?v=8b1a44c"></script>
-<script src="save.js?v=8b1a44c"></script>
-<script src="world-art.js?v=8b1a44c"></script>
-<script src="stage-art.js?v=8b1a44c"></script>
-<script src="job-art.js?v=8b1a44c"></script>
-<script src="map.js?v=8b1a44c"></script>
-<script src="sound/sounds.js?v=8b1a44c"></script>
-<script src="sound/engine.js?v=8b1a44c"></script>
-<script src="game.js?v=8b1a44c"></script>
+<!-- The cloud's copy and this device's both moved on (two devices played while one was offline):
+     which to keep. Each side shows its characters (picture, name, level) and its runs (the gate
+     and a number); the one not kept stays in this browser too, as 讀檔 does. Only a pick closes it. -->
+<section id="pickOv" class="overlay hidden">
+  <div class="panel keep-panel" role="alertdialog" aria-modal="true" aria-labelledby="pickTitle" tabindex="-1">
+    <h2 id="pickTitle" data-i18n="cloud.pick"></h2>
+    <div class="keep-row">
+      <button type="button" id="btnPickHere" class="keep-card"><span class="keep-head" data-i18n="cloud.here"></span><span id="pickHere" class="keep-body"></span></button>
+      <button type="button" id="btnPickCloud" class="keep-card"><span class="keep-head" data-i18n="cloud.there"></span><span id="pickCloud" class="keep-body"></span></button>
+    </div>
+  </div>
+</section>
+
+<script src="fair.js?v=867deec"></script>
+<script src="i18n.js?v=867deec"></script>
+<script src="skills.js?v=867deec"></script>
+<script src="game-core.js?v=867deec"></script>
+<script src="items.js?v=867deec"></script>
+<script src="lobby.js?v=867deec"></script>
+<script src="book.js?v=867deec"></script>
+<script src="save.js?v=867deec"></script>
+<script src="world-art.js?v=867deec"></script>
+<script src="stage-art.js?v=867deec"></script>
+<script src="job-art.js?v=867deec"></script>
+<script src="map.js?v=867deec"></script>
+<script src="sound/sounds.js?v=867deec"></script>
+<script src="sound/engine.js?v=867deec"></script>
+<script src="qr.js?v=867deec"></script>
+<script src="cloud.js?v=867deec"></script>
+<script src="game.js?v=867deec"></script>
 </body>
 </html>

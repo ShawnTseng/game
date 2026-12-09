@@ -652,6 +652,41 @@ table.odds tr.picked td { background: rgba(226,180,94,.3); font-weight: 800; }
 .restore-msg:empty { display: none; }
 .restore-msg.ok { border: 2px solid var(--pass); }
 .restore-msg.bad { border: 2px dashed var(--fail); }
+.restore-msg.warn { border: 2px dashed var(--warn); }
+/* The cloud under the file buttons: how the save stands is a shape and a word in a ring (blue in
+   step, gray dotted on its way, yellow dashed not reached, orange dashed a later version's); the
+   short code typed in its own letters; the QR code ink on paper with its quiet margin. */
+.cloud { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+.code-form { display: flex; align-items: center; gap: 8px; margin: 4px 0 2px; }
+.code-in { width: 10.5em; padding: 8px 10px; border-radius: 10px; border: 1.5px solid rgba(38,40,58,.55); background: var(--paper); color: var(--ink); font: 700 18px var(--mono); letter-spacing: .08em; text-transform: uppercase; }
+.code-in::placeholder { color: var(--muted); font: 600 14px var(--font); letter-spacing: 0; text-transform: none; } /* words, not a code: the page's own letters */
+.cloud-state { display: table; margin: 2px 0 4px; padding: 4px 12px; border-radius: 999px; border: 2px solid var(--pass); font-weight: 800; font-size: 14px; }
+.cloud-state.busy { border: 2px dotted var(--gray); }
+.cloud-state.warn { border: 2px dashed var(--warn); }
+.cloud-state.bad { border: 2px dashed var(--fail); }
+.link-box { display: flex; flex-direction: column; align-items: center; gap: 2px; margin: 8px 0 4px; }
+.link-qr { width: 176px; height: 176px; background: var(--paper); border-radius: 8px; }
+.link-qr path { fill: var(--ink); }
+.link-code { margin: 4px 0 0; font: 800 26px var(--mono); letter-spacing: .1em; }
+.link-left { display: flex; align-items: center; gap: 4px; margin: 0; color: var(--muted); font-size: 14px; font-variant-numeric: tabular-nums; }
+.cloud .fold > button { margin-top: 4px; }
+/* 用哪一份: two cards side by side, each a button: its name, its characters, its runs. */
+#pickOv { z-index: 15; }
+/* 用哪一份 (keep-, not pick-: the maker's rows and the bag's piece are pick-row and pick-name). The
+   panel takes the focus, not a card: neither side looks chosen before the player picks. */
+.keep-panel { max-width: 520px; text-align: center; }
+.keep-panel:focus { outline: none; }
+.keep-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 10px; }
+.keep-card { display: flex; flex-direction: column; align-items: stretch; gap: 6px; padding: 12px 12px 10px; border-radius: 14px; background: var(--panel2); text-align: left; }
+.keep-head { font-weight: 800; font-size: 17px; text-align: center; }
+.keep-at { font-size: 13px; font-weight: 700; color: var(--muted); text-align: center; }
+.keep-body { display: flex; flex-direction: column; gap: 4px; }
+.keep-char { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.keep-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.keep-lv { font-weight: 700; font-variant-numeric: tabular-nums; }
+.keep-runs { display: flex; align-items: center; justify-content: center; gap: 6px; margin-top: 2px; padding-top: 6px; border-top: 1px solid var(--line); font-weight: 800; font-variant-numeric: tabular-nums; }
+/* ?slot=try: the try-out save says so in the corner of every screen. */
+.slot-tag { position: fixed; left: 8px; bottom: 8px; z-index: 20; margin: 0; padding: 2px 10px; border-radius: 999px; border: 2px dashed var(--per); background: var(--cream); color: var(--ink); font-weight: 800; font-size: 13px; pointer-events: none; }
 /* The record: four numbers, each over its picture and a word or two */
 .stats-body { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 4px 0 6px; font-variant-numeric: tabular-nums; }
 .st-tile { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 12px 6px 10px; border-radius: 14px; background: var(--panel2); border: 1px solid var(--line); }
@@ -667,6 +702,7 @@ table.odds tr.picked td { background: rgba(226,180,94,.3); font-weight: 800; }
 .keys-what { font-weight: 700; }
 .ask-panel { max-width: 360px; text-align: center; }
 .ask-text { margin: 6px 0 14px; font-size: 21px; font-weight: 800; }
+.ask-note { margin: -6px 0 14px; font-size: 15px; font-weight: 700; line-height: 1.45; } /* when to answer yes: under the question, in the page's ink */
 .ask-go { justify-content: center; }
 .ask-go button { min-width: 96px; }
 

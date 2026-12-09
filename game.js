@@ -52,9 +52,14 @@
 
   // The new world started over (plan.md 2.17): its keys have a name of their own, and the old
   // world's are never read.
+  // ?slot=try: a second save on this device for trying things out, never sent anywhere (no cloud),
+  // and the page says so (slotTag, the tab's title). The save and its characters' keys go with it;
+  // the language, the sound and the controls hint stay this device's.
+  const SLOT = new URLSearchParams(location.search).get('slot') === 'try' ? 'try' : '';
+  const SAVE_KEY = SLOT ? 'midnight.try.v1' : Save.KEY;
   const LANG_KEY = 'midnight.lang.v1';
-  const HERO_KEY = 'midnight.hero.v1';  // the job picked last in the character maker
-  const CHAR_KEY = 'midnight.char.v1';  // the character played last (Enter on the desk)
+  const HERO_KEY = SLOT ? 'midnight.try.hero.v1' : 'midnight.hero.v1';  // the job picked last in the character maker
+  const CHAR_KEY = SLOT ? 'midnight.try.char.v1' : 'midnight.char.v1';  // the character played last (Enter on the desk)
   const SEEN_KEY = 'midnight.seen.v1';  // set once you have moved: no more controls hint
 
   function storageGet(k) {
@@ -62,6 +67,9 @@
   }
   function storageSet(k, v) {
     try { window.localStorage.setItem(k, v); } catch (e) { /* storage blocked: the game still works */ }
+  }
+  function storageDel(k) {
+    try { window.localStorage.removeItem(k); } catch (e) { /* storage blocked */ }
   }
   // Storage blocked (some private windows): the save lives in memory for this visit.
   const STORE_OK = (() => {
@@ -73,6 +81,7 @@
       return false;
     }
   })();
+  let cloud = null; // the cloud save (cloud.js engine), set up with the save panel; null without one
 
   let lang = I18N.pickLang({ search: location.search, stored: storageGet(LANG_KEY), navLang: navigator.language || '' });
   const t = (key, params) => I18N.t(lang, key, params);
@@ -125,7 +134,7 @@
 
   function applyLang() {
     document.documentElement.lang = lang === 'zh' ? 'zh-Hant-TW' : 'en';
-    document.title = t('doc.title');
+    document.title = (SLOT ? t('slot.try') + '｜' : '') + t('doc.title');
     document.querySelectorAll('[data-i18n]').forEach((node) => { setLine(node, t(node.dataset.i18n), node.dataset.pic); });
     $('btnBag').replaceChildren(pic('hud.bundle', 'me', '')); // its name is read aloud (data-i18n-label)
     document.querySelectorAll('[data-i18n-label]').forEach((node) => {
@@ -145,7 +154,11 @@
     if (visible('keysOv')) renderKeys();
     if (visible('bookOv')) renderBook();
     if (visible('saveOv')) showRestoreMsg('', ''); // a message in the other language goes
-    if (asking) $('askText').textContent = t(asking.key);
+    renderCloud();
+    if (asking) {
+      $('askText').textContent = t(asking.key);
+      if (asking.note) $('askNote').textContent = t(asking.note);
+    }
     if (menu === 'desk') renderDesk();
     if (menu === 'create') renderCreate();
     meSig = '';
@@ -553,7 +566,7 @@
     storageSet(SEEN_KEY, '1');
   }
 
-  function panelOpen() { return PANELS.some(visible) || visible('askOv'); }
+  function panelOpen() { return PANELS.some(visible) || visible('askOv') || visible('pickOv'); }
   function closePanels() {
     PANELS.forEach(hide);
     dropAsk();
@@ -604,11 +617,14 @@
 
   // A question before a step that leaves something behind: changing character, closing the skill
   // tree with its plan not applied, loading a save file over this one. 確定 runs yes, 取消 runs no
-  // (when there is one); Esc or a press beside it only closes the question.
-  let asking = null; // { key, yes, no } while a question is open
-  function ask(key, yes, no) {
-    asking = { key: key, yes: yes, no: no || null };
+  // (when there is one); Esc or a press beside it only closes the question. note: a line under it
+  // that says when to answer yes (a link from another device).
+  let asking = null; // { key, yes, no, note } while a question is open
+  function ask(key, yes, no, note) {
+    asking = { key: key, yes: yes, no: no || null, note: note || null };
     $('askText').textContent = t(key);
+    $('askNote').textContent = note ? t(note) : '';
+    $('askNote').classList.toggle('hidden', !note);
     keys.clear();
     stick = null;
     show('askOv');
@@ -645,6 +661,7 @@
     show('lobbyUi');
     gearItems();
     show('langBox');
+    if (cloud) cloud.poke(); // a cloud copy that waited for the town (it never comes during a run)
   }
 
   /** Close the plaza or the run, and every panel and overlay on them. */
@@ -3143,16 +3160,16 @@
     }
   }
 
-  // ------------------------------------------------------------ the save (this browser only)
+  // ------------------------------------------------------------ the save (this browser; the cloud keeps a copy when signed in)
 
   function loadSave() {
     if (!STORE_OK) { // storage blocked: the save made at the start of this visit is the only one
       if (!save) save = Save.fresh();
       return save;
     }
-    const raw = storageGet(Save.KEY);
+    const raw = storageGet(SAVE_KEY);
     const r = Save.parseStored(raw);
-    if (r.problem === 'broken') storageSet(Save.KEY + '.broken', raw); // kept aside, never thrown away
+    if (r.problem === 'broken') storageSet(SAVE_KEY + '.broken', raw); // kept aside, never thrown away
     saveLocked = r.problem === 'newer';
     save = r.save;
     if (!saveLocked && r.problem === null && raw) {
@@ -3164,7 +3181,8 @@
 
   function writeSave() {
     if (saveLocked) return false;
-    if (STORE_OK) storageSet(Save.KEY, Save.stringify(save));
+    if (STORE_OK) storageSet(SAVE_KEY, Save.stringify(save));
+    if (cloud) cloud.changed(); // signed in: up to the cloud a moment later
     return true;
   }
 
@@ -3485,6 +3503,8 @@
     showRestoreMsg('', '');
     $('btnBackup').disabled = saveLocked; // a newer version's save is not read here, so there is nothing to save
     $('btnRestore').disabled = saveLocked;
+    hideLink();
+    renderCloud();
     openPanel('saveOv');
   }
 
@@ -3525,13 +3545,20 @@
   function restoreBackup(incoming) {
     loadSave();
     if (saveLocked) return;
-    storageSet(Save.KEY + '.prev', Save.stringify(save)); // the save it replaces, kept aside
+    storageSet(SAVE_KEY + '.prev', Save.stringify(save)); // the save it replaces, kept aside
     save = Save.restored(save, incoming);
     Save.nameMissing(save, namePool()); // a file from before names
     writeSave();
     showRestoreMsg(t('save.restored'), 'ok');
-    // On the desk or in the maker, the desk under this panel shows the characters it brought back;
-    // in the town, you stand there as the character it brought back (or the desk opens when closed).
+    saveShown();
+  }
+
+  /**
+   * After the save was replaced (a file loaded, the cloud's copy taken): on the desk or in the maker,
+   * the desk under this panel shows the characters it brought; in the town, you stand there as the
+   * character it brought (or the desk opens when closed).
+   */
+  function saveShown() {
     if ((menu === 'desk' || menu === 'create') && Save.known(save).length) {
       hideScreens();
       menu = 'desk';
@@ -3547,6 +3574,204 @@
       warmed = warmedPics = false;
     }
     meSig = '';
+  }
+
+  // ------------------------------------------------------------ ⚙️ 存檔: the cloud (cloud.js)
+
+  // Signed in, this browser's save and the cloud's stay one (cloud.js says how and when); signed
+  // out, nothing changes. Only with a server (Cloud.SERVER, or ?cloud= on a page from this Mac),
+  // storage that works, and never in the try-out slot. How it stands is a shape and a word:
+  // ◆ in step, ◐ on its way, △ not reached (or too big to keep, or this browser's storage full), ✕ a later version's save.
+  const CLOUD_WORD = { ok: 'cloud.ok', busy: 'cloud.busy', ask: 'cloud.busy', offline: 'cloud.offline', newer: 'save.bad.newer', big: 'cloud.big', full: 'cloud.full' };
+  const CLOUD_LOOK = { ok: 'ok', busy: 'busy', ask: 'busy', offline: 'warn', newer: 'bad', big: 'warn', full: 'warn' };
+  const CLOUD_WHY = { offline: ['cloud.offline', 'warn'], busy: ['cloud.bad.busy', 'warn'], code: ['cloud.bad.code', 'bad'], unknown: ['cloud.bad.unknown', 'bad'],
+    signedIn: ['cloud.already', 'ok'], again: ['cloud.bad.again', 'warn'] };
+  // The passkey's name in the phone's or computer's list: the game, and the day it was made.
+  const passkeys = window.Cloud ? Cloud.browserKeys(() => ({ site: t('doc.title'), user: t('doc.title') + ' ' + localDay() })) : null;
+  let cloudState = 'off';
+  let cloudBusy = false; // a button's request on its way: the buttons wait for it
+  let picking = null;    // { resolve } while 用哪一份 waits for a pick
+  let linkTimer = 0;     // the countdown under the QR code
+
+  function startCloud() {
+    const at = SLOT || !STORE_OK || !window.Cloud ? '' : Cloud.serverFor(location);
+    const link = window.Cloud ? Cloud.linkIn(location.hash) : null;
+    // A link leaves the address bar (and the history) at once, used or not.
+    if (/^#link=/.test(location.hash)) {
+      try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* file: pages */ }
+    }
+    if (!at) return;
+    const utf8 = new TextEncoder();
+    const parsed = (text) => Save.parseStored(text || null);
+    cloud = Cloud.engine({
+      server: at,
+      storage: { get: storageGet, set: storageSet, del: storageDel },
+      save: {
+        read: () => storageGet(SAVE_KEY) || '',
+        // Kept only when it reads back (a full storage takes nothing): the engine then agrees on what is really here.
+        write: (text) => Cloud.writeLocal({ get: storageGet, set: storageSet }, SAVE_KEY, text, tookCloud),
+        keep: (text) => storageSet(SAVE_KEY + '.prev', text), // the one not kept stays here, as 讀檔 does
+        aside: (text) => storageSet(SAVE_KEY + '.before-cloud', text), // a save made here, before the cloud's copy replaces it
+        empty: (text) => { const r = parsed(text); return r.problem === null && !r.save.chars.length && !r.save.stats.runs; },
+        newer: (text) => parsed(text).problem === 'newer',
+        broken: (text) => parsed(text).problem === 'broken',
+      },
+      hash: (text) => Fair.toHex(Fair.sha256(utf8.encode(text))),
+      canTake: () => !state, // never during a run: the town settles it
+      ask: pickSave,
+      status: (st) => { cloudState = st; renderCloud(); },
+      keys: passkeys,
+      rp: location.hostname,
+    });
+    show('cloudBox');
+    renderCloud();
+    const first = cloud.start();
+    // A QR code from another device's 新增裝置, once the first look has said whether this browser
+    // is still signed in: signed in, it never moves to another account (the panel says so); signed
+    // out, only after a question that says when to answer yes (a link anyone could send must not
+    // sign this browser into an account it did not choose).
+    if (link) {
+      first.then(() => {
+        if (cloud.signedIn()) {
+          openSavePanel();
+          showRestoreMsg(t('cloud.already'), 'ok');
+        } else {
+          ask('ask.link', () => { openSavePanel(); cloudDo(() => cloud.use({ link: link })); }, null, 'ask.link.note');
+        }
+      });
+    }
+  }
+
+  /** The cloud's part of the save panel: signed out, the ways in; signed in, how it stands and the ways on. */
+  function renderCloud() {
+    if (!cloud) return;
+    const on = cloud.signedIn();
+    $('cloudOut').classList.toggle('hidden', on);
+    $('cloudIn').classList.toggle('hidden', !on);
+    $('btnCloudDel').classList.toggle('hidden', !on);
+    const keysOk = passkeys.supported(); // a browser without passkeys signs in by a short code only
+    $('btnCloudNew').classList.toggle('hidden', !keysOk);
+    $('btnCloudIn').classList.toggle('hidden', !keysOk);
+    if (on) {
+      setLine($('cloudState'), t(CLOUD_WORD[cloudState] || 'cloud.busy'));
+      $('cloudState').className = 'cloud-state ' + (CLOUD_LOOK[cloudState] || 'busy');
+    } else {
+      hideLink();
+    }
+    for (const id of ['btnCloudNew', 'btnCloudIn', 'btnCodeGo', 'btnLink', 'btnCloudOut', 'btnCloudDel']) $(id).disabled = cloudBusy;
+  }
+
+  /** A button's request: the buttons wait; then what came of it in the panel's line (nothing when the passkey prompt was closed). */
+  async function cloudDo(fn, done) {
+    if (cloudBusy || !cloud) return null;
+    cloudBusy = true;
+    showRestoreMsg('', '');
+    renderCloud();
+    let r;
+    try { r = await fn(); } catch (e) { r = { ok: false, why: 'failed' }; }
+    cloudBusy = false;
+    renderCloud();
+    if (r.ok && done) showRestoreMsg(t(done), 'ok');
+    if (!r.ok && r.why !== 'cancel') {
+      const [k, kind] = CLOUD_WHY[r.why] || ['cloud.bad.failed', 'bad'];
+      showRestoreMsg(t(k), kind);
+    }
+    return r;
+  }
+
+  /** 新增裝置: the link as a QR code (the address with it after #) and its short code, for 10 minutes. */
+  function showLink(r) {
+    let qr = null;
+    try { qr = QR.path(Cloud.linkURL(location, r.link)); } catch (e) { qr = null; } // too long for a code: the short code alone
+    $('linkQR').classList.toggle('hidden', !qr);
+    if (qr) {
+      $('linkQR').setAttribute('viewBox', '0 0 ' + qr.n + ' ' + qr.n);
+      $('linkPath').setAttribute('d', qr.d);
+    }
+    setLine($('linkCode'), r.code);
+    show('linkBox');
+    const end = Date.now() + Cloud.LINK_MS;
+    const left = el('span', null, ''); // the time left, after the watch (as for cooldowns): not a clock's time
+    $('linkLeft').replaceChildren(pic('stat.cd', 'line', ''), left);
+    const tick = () => {
+      const sec = (end - Date.now()) / 1000;
+      if (sec <= 0) hideLink();
+      else left.textContent = fmtTime(Math.ceil(sec));
+    };
+    clearInterval(linkTimer);
+    linkTimer = setInterval(tick, 1000);
+    tick();
+  }
+  function hideLink() {
+    clearInterval(linkTimer);
+    linkTimer = 0;
+    hide('linkBox');
+    $('linkPath').removeAttribute('d');
+    setLine($('linkCode'), '');
+  }
+
+  /** The cloud's copy, just kept in this browser (Cloud.writeLocal): it is the save now, and the screen shows what it holds. */
+  function tookCloud() {
+    loadSave();
+    if (menu === 'map') showLobby(); // the map was drawn for the save it replaced (the desk opens if the character is gone)
+    saveShown();
+    if (menu === 'desk' && !Save.known(save).length && !saveLocked) showCreate();
+    if (visible('skillsOv')) renderSkills();
+    if (visible('bagOv')) renderBag();
+    if (visible('statsOv')) renderStats();
+  }
+
+  /**
+   * Both saves moved on: which to keep. Each side's characters (picture, name, level), its runs, and
+   * when it last changed, in numbers only, the date always (two saves that look alike are told apart
+   * by it; to the second when both changed in the same minute; this browser's is unknown when it
+   * came before signing in). The panel takes the focus, not a card: neither side looks chosen
+   * before the player picks.
+   */
+  function pickSave(here, there, when) {
+    return new Promise((resolve) => {
+      const a = when && when.here, b = when && when.there;
+      const sec = !!a && !!b && whenText(a) === whenText(b);
+      fillPick($('pickHere'), here, a ? whenText(a, sec) : '');
+      fillPick($('pickCloud'), there, b ? whenText(b, sec) : '');
+      picking = { resolve: resolve };
+      keys.clear();
+      stick = null;
+      show('pickOv');
+      $('pickOv').querySelector('.keep-panel').focus();
+    });
+  }
+  /** When, in numbers only, as this device writes dates: 12/9 14:05 (or 9/12), with :30 seconds when asked. */
+  function whenText(at, sec) {
+    const d = new Date(at), two = (n) => String(n).padStart(2, '0');
+    let time = '';
+    try { time = d.toLocaleTimeString(undefined, sec ? { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' } : { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }); } catch (e) { time = ''; }
+    if (!/^[\d:.]+$/.test(time)) time = two(d.getHours()) + ':' + two(d.getMinutes()) + (sec ? ':' + two(d.getSeconds()) : '');
+    let day = '';
+    try { day = d.toLocaleDateString(undefined, { month: 'numeric', day: 'numeric' }); } catch (e) { day = ''; }
+    if (!/^[\d/.\-]+$/.test(day)) day = (d.getMonth() + 1) + '/' + d.getDate();
+    return day + ' ' + time;
+  }
+  function fillPick(box, text, at) {
+    const sv = Save.parseStored(text || null).save;
+    box.textContent = '';
+    if (at) box.append(el('span', 'keep-at', at));
+    for (const c of Save.known(sv)) {
+      const row = el('span', 'keep-char');
+      row.append(pic(c.job, 'hero', ''), el('span', 'keep-name', charName(c)));
+      if (Skills.LEVELS) row.append(el('span', 'keep-lv', t('char.lv', { lv: Save.level(c) })));
+      box.append(row);
+    }
+    const runs = el('span', 'keep-runs'); // the gate you go out by, as in 戰績
+    runs.append(pic('gate', 'line', t('stats.runs')), el('span', null, t('cloud.runs', { n: fmtNum(sv.stats.runs) })));
+    box.append(runs);
+  }
+  function picked(which) {
+    if (!picking) return;
+    const p = picking;
+    picking = null;
+    hide('pickOv');
+    p.resolve(which);
   }
 
   // ------------------------------------------------------------ ⚙️ 戰績: four numbers
@@ -4193,6 +4418,7 @@
       return;
     }
     if (panelOpen()) {
+      if (visible('pickOv')) return; // the two saves wait for a pick: no key closes it
       if (!typing && visible('bookOv') && (e.code === 'ArrowLeft' || e.code === 'ArrowRight')) {
         e.preventDefault();
         turnBook(e.code === 'ArrowLeft' ? -1 : 1); // the book's pages
@@ -4337,7 +4563,9 @@
   });
   document.addEventListener('visibilitychange', () => {
     if (document.hidden && state && state.phase === 'play' && !paused) setPaused(true);
+    if (!document.hidden && cloud) cloud.poke();
   });
+  window.addEventListener('online', () => { if (cloud) cloud.poke(); });
   window.addEventListener('resize', () => {
     resize();
     bookAt = null; // the book moved with the screen
@@ -4411,6 +4639,33 @@
   $('btnBookPrev').addEventListener('click', () => turnBook(-1));
   $('btnBookNext').addEventListener('click', () => turnBook(1));
   $('btnBackup').addEventListener('click', downloadBackup);
+  // The cloud: 建立帳號, 登入, a short code, 新增裝置, 登出, 🗑 behind ⓘ (after a question); the pick.
+  $('btnCloudNew').addEventListener('click', () => cloudDo(() => cloud.register()));
+  $('btnCloudIn').addEventListener('click', () => cloudDo(() => cloud.login()));
+  $('codeIn').addEventListener('input', (e) => { // as the other device shows it: NY8F-6R4E, however it is typed
+    if (e.isComposing) return;
+    const raw = $('codeIn').value.toUpperCase().replace(/[^0-9A-Z]/g, '').slice(0, 8);
+    const v = raw.length > 4 ? raw.slice(0, 4) + '-' + raw.slice(4) : raw;
+    if (v !== $('codeIn').value) $('codeIn').value = v;
+  });
+  $('codeForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const c = Cloud.code($('codeIn').value);
+    if (!c) {
+      showRestoreMsg(t('cloud.bad.code'), 'bad');
+      return;
+    }
+    cloudDo(() => cloud.use({ code: c })).then((r) => { if (r && r.ok) $('codeIn').value = ''; });
+  });
+  $('btnLink').addEventListener('click', () => cloudDo(async () => {
+    const r = await cloud.newLink();
+    if (r.ok) showLink(r);
+    return r;
+  }));
+  $('btnCloudOut').addEventListener('click', () => cloudDo(() => cloud.logout()));
+  $('btnCloudDel').addEventListener('click', () => ask('ask.wipe', () => cloudDo(() => cloud.deleteAll(), 'cloud.deleted')));
+  $('btnPickHere').addEventListener('click', () => picked('here'));
+  $('btnPickCloud').addEventListener('click', () => picked('cloud'));
   $('btnRestore').addEventListener('click', () => {
     $('fileIn').value = '';
     $('fileIn').click();
@@ -4421,7 +4676,8 @@
   });
   // Another tab changed the save: show what it wrote (a character gone from the plaza: see frame).
   window.addEventListener('storage', (e) => {
-    if (e.key !== null && e.key !== Save.KEY) return;
+    if (cloud && (e.key === null || e.key === Cloud.STATE_KEY)) cloud.reload(); // another tab signed in or out
+    if (e.key !== null && e.key !== SAVE_KEY) return;
     loadSave();
     if (menu === 'desk') {
       if (Save.known(save).length || saveLocked) renderDesk();
@@ -4462,6 +4718,8 @@
   loadSave();
   applyLang();
   showDesk();
+  if (SLOT) show('slotTag');
+  startCloud();
   requestAnimationFrame((now) => {
     lastNow = now;
     requestAnimationFrame(frame);
