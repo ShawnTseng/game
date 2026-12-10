@@ -15,7 +15,9 @@
  *
  * The save's `auto`: { mode: 'train' | null, char (id), stage (place id), since (ms: when the away time
  * started counting), day (the local day the hours below belong to), used (hours played that day),
- * bought (hours bought that day: block C, always 0 here), n (auto runs played so far, for the seeds) }.
+ * bought (hours bought that day: block C, always 0 here), n (auto runs played so far, for the seeds),
+ * fast ({ character id: experience } its runs gave with short hours: the try-out save's; a save file
+ * that comes into the real save loses it again, see landed) }.
  *
  * Pure logic: no DOM, no storage, no clock of its own (now and the hour's length are passed in; the
  * try-out save ?slot=try counts a minute as an hour, so its day is 24 minutes).
@@ -125,7 +127,7 @@
   // ---------------------------------------------------------------- the save's auto
 
   function fresh() {
-    return { mode: null, char: null, stage: null, since: 0, day: '', used: 0, bought: 0, n: 0 };
+    return { mode: null, char: null, stage: null, since: 0, day: '', used: 0, bought: 0, n: 0, fast: {} };
   }
 
   /** The save's auto as it is kept: every field with the right type (a wrong one: the default). */
@@ -139,6 +141,7 @@
     out.used = Math.min(DAY_HOURS * 2, count(a.used));
     out.bought = Math.min(DAY_HOURS, count(a.bought));
     out.n = count(a.n);
+    if (isObj(a.fast)) for (const k of Object.keys(a.fast).sort()) if (/^[1-9]\d{0,8}$/.test(k) && count(a.fast[k]) > 0) out.fast[k] = count(a.fast[k]);
     return out;
   }
 
@@ -154,13 +157,41 @@
 
   /**
    * Whether `today` starts a new day after `day` (the hours used start over). A clock turned back
-   * is never a new day; a day written the other way (a save moved between the try-out and the real
-   * one) is.
+   * is never a new day, and neither is a day written the other way (a save moved between the try-out
+   * and the real one: landed rewrites it as today first, its hours kept).
    */
   function newDay(today, day) {
     if (!day) return true;
-    if (DAY.test(today) !== DAY.test(day)) return true;
+    if (DAY.test(today) !== DAY.test(day)) return false;
     return today > day;
+  }
+
+  /**
+   * A save on this clock (changes save; true when it changed anything): a day written for the other
+   * clock becomes today, its hours used kept, and coming into the real save today is used up (moving
+   * a save never gives a day more, however many short days it went through); and with real
+   * hours, the experience the try-out save's short hours gave is taken back off each character, so
+   * a minute's hour never reaches the real save. Run when a save file comes in and before playing.
+   */
+  function landed(save, now, hour) {
+    hour = hour || HOUR;
+    const a = save.auto, today = dayOf(now, hour);
+    let moved = false;
+    if (a.day && DAY.test(a.day) !== DAY.test(today)) {
+      a.day = today;
+      // into the real save, today counts as used up: the try-out save's 24-minute days never give a real day more
+      if (hour === HOUR) a.used = Math.max(a.used, DAY_HOURS + a.bought);
+      moved = true;
+    }
+    if (hour === HOUR && Object.keys(a.fast).length) {
+      for (const c of save.chars) {
+        const got = a.fast[c.id];
+        if (got) c.exp = Math.max(0, count(c.exp) - got);
+      }
+      a.fast = {};
+      moved = true;
+    }
+    return moved;
   }
 
   /** Hours left today, for the whole save. */
@@ -275,6 +306,11 @@
     };
   }
 
+  /** A run that could not be played (an error in it): it counts as played, gives nothing, and the next one has other seeds. */
+  function failed() {
+    return { end: 'error', kills: 0, endReason: null, exp: 0, sacks: 0, charms: 0, draws: 0 };
+  }
+
   /**
    * The played runs into the save (changes save): the experience to the character, the hours to
    * today's count, the runs to n; the away time starts again from now. null when the save moved on
@@ -292,6 +328,7 @@
     let exp = 0, won = 0;
     for (const r of results) { exp += count(r.exp); if (r.end === 'win') won++; }
     c.exp += exp;
+    if (hour !== HOUR && exp > 0) a.fast[c.id] = (a.fast[c.id] || 0) + exp; // the try-out save's: it stays there (landed)
     const today = dayOf(now, hour);
     if (newDay(today, a.day)) { a.day = today; a.used = 0; a.bought = 0; }
     a.used += p.h;
@@ -321,5 +358,7 @@
     plan: plan,
     play: play,
     apply: apply,
+    failed: failed,
+    landed: landed,
   };
 });

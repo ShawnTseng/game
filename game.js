@@ -64,6 +64,12 @@
   const SEEN_KEY = 'midnight.seen.v1';  // set once you have moved: no more controls hint
   // 練功 (auto.js) counts full hours away; the try-out save counts a minute as an hour, so it can be tried at once.
   const AUTO_HOUR = SLOT ? 60 * 1000 : Auto.HOUR;
+  // The page's own version: deploy.sh stamps every script ?v=<commit>. The worker and the files it
+  // loads carry the same one, so a new release never plays its runs with an old worker from the cache.
+  const VER = (() => {
+    const tag = document.querySelector('script[src^="game.js"]'), m = tag && /\?v=([0-9A-Za-z]+)$/.exec(tag.getAttribute('src'));
+    return m ? '?v=' + m[1] : '';
+  })();
 
   function storageGet(k) {
     try { return window.localStorage.getItem(k); } catch (e) { return null; }
@@ -835,7 +841,16 @@
     if (away || state || !save || saveLocked || document.hidden) return;
     loadSave();
     if (saveLocked) return;
-    const plan = Auto.plan(save, Date.now(), AUTO_HOUR);
+    const now = Date.now();
+    let plan = null;
+    try {
+      changeSave((s) => Auto.landed(s, now, AUTO_HOUR)); // a day written for the other clock is today
+      plan = Auto.plan(save, now, AUTO_HOUR);
+    } catch (err) { // never stuck on the same error: training stops, the game goes on
+      console.error(err);
+      changeSave((s) => { Auto.stop(s); return true; });
+      return;
+    }
     if (!plan) return;
     const c = Save.char(save, plan.char);
     away = { plan: plan, results: [], out: null, stop: null, boss: Core.STAGES[knownPlace(plan.stage)].boss, name: c ? charName(c) : '' };
@@ -854,15 +869,24 @@
     away.stop = playAway(plan.jobs, (i, r) => {
       if (away !== mine) return;
       mine.results[i] = r;
-      const img = pic(mine.boss, 'foe', t(r.end === 'win' ? 'end.win' : 'end.lose'));
-      const cell = el('span', 'away-run ' + (r.end === 'win' ? 'won' : 'lost'));
-      cell.append(img);
+      let cell;
+      if (r.end === 'error') cell = el('span', 'away-run miss', '✕'); // not played: nothing from it
+      else {
+        cell = el('span', 'away-run ' + (r.end === 'win' ? 'won' : 'lost'));
+        cell.append(pic(mine.boss, 'foe', t(r.end === 'win' ? 'end.win' : 'end.lose')));
+      }
       row.children[i].replaceWith(cell);
     }, () => {
       if (away !== mine) return;
       let out = null;
-      changeSave((s) => { out = Auto.apply(s, mine.plan, mine.results, Date.now(), AUTO_HOUR); return !!out; });
-      if (!out) { hide('awayOv'); away = null; return; } // another tab or device played them already
+      try {
+        changeSave((s) => { out = Auto.apply(s, mine.plan, mine.results, Date.now(), AUTO_HOUR); return !!out; });
+      } catch (err) { // it broke: training stops, so the same runs are not played again each time
+        console.error(err);
+        out = null;
+        try { changeSave((s) => { Auto.stop(s); return true; }); } catch (e2) { /* the save cannot be written: nothing more to do */ }
+      }
+      if (!out) { hide('awayOv'); away = null; return; } // another tab or device played them already (or it broke): nothing given
       mine.out = out;
       const got = $('awayGot');
       got.textContent = '';
@@ -887,11 +911,13 @@
       if (stopped) return;
       if (next >= jobs.length) { onDone(); return; }
       const i = next++;
-      onRun(i, Auto.play(jobs[i]));
+      let r;
+      try { r = Auto.play(jobs[i]); } catch (err) { console.error(err); r = Auto.failed(); } // a run that breaks still ends: ✕, nothing from it
+      onRun(i, r);
       timer = setTimeout(here, 0);
     };
     try {
-      if (window.Worker && location.protocol !== 'file:') w = new Worker('auto-worker.js');
+      if (window.Worker && location.protocol !== 'file:') w = new Worker('auto-worker.js' + VER);
     } catch (e) { w = null; }
     if (w) {
       w.onmessage = (e) => {
@@ -3678,6 +3704,9 @@
     loadSave();
     if (saveLocked) return;
     storageSet(SAVE_KEY + '.prev', Save.stringify(save)); // the save it replaces, kept aside
+    // 練功 on this clock: the try-out save's minute hours stay there (their experience comes off in the
+    // real save) and a day written for the other clock is today, its hours kept (auto.js landed)
+    if (Auto.landed(incoming, Date.now(), AUTO_HOUR)) incoming = Save.normalize(incoming); // levels gone: their points come back
     save = Save.restored(save, incoming);
     Save.nameMissing(save, namePool()); // a file from before names
     writeSave();

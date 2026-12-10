@@ -152,6 +152,7 @@ kbd.key { display: inline-block; min-width: 30px; text-align: center; font-famil
 .away-run.wait { border-style: dashed; opacity: .5; animation: awayWait 0.9s ease-in-out infinite alternate; }
 .away-run.lost { border-style: dashed; }
 .away-run.lost .pic { filter: brightness(0); opacity: .3; }
+.away-run.miss { border-style: dotted; font-weight: 800; color: var(--ink); opacity: .6; } /* not played (it broke): ✕, nothing from it */
 .away-got { display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; gap: 4px 12px; min-height: 1.6em; margin: 4px 0; font-weight: 800; font-size: 17px; }
 .away-go { justify-content: center; }
 @keyframes awayWait { from { opacity: .25; } to { opacity: .7; } }
