@@ -6,11 +6,13 @@
  * experience, skill tree, stats, the gear it has on, its sack count and the places it won), charSeq,
  * items (every piece of gear, worn or not: items.js), found (which rarities of each piece were
  * ever got, for the book later), book (every beast met, defeated and its charms: book.js; the
- * save's, not one character's), runs and stats (the record, 戰績). A save from a newer version is
- * refused, never overwritten.
+ * save's, not one character's), auto (練功 while away: who trains where and the hours used today,
+ * auto.js; the save's, shared by every character), runs and stats (the record, 戰績). A save from a
+ * newer version is refused, never overwritten.
  *
  * Versions: 1 block 1 (招搖山); 2 block 2, the book (MIGRATIONS[1] fills it from what a version 1
- * save shows: book.js fromV1). The key stays midnight.save.v1: the version is the save's own v.
+ * save shows: book.js fromV1); 3 block A, 練功 (MIGRATIONS[2]: nobody training yet). The key stays
+ * midnight.save.v1: the version is the save's own v.
  *
  * The new world (12/6, plan.md 2.17) started over under a new name: the old world's saves are
  * neither read nor converted. Each later block that adds data raises VERSION by one, with its step
@@ -20,20 +22,20 @@
  *   "MN1." + base64url(the save's JSON as UTF-8) + "." + first 8 hex of SHA-256(that JSON)
  * so a cut-off or edited file fails the check before it reaches the save.
  *
- * Browser: plain <script> after fair.js, skills.js and book.js; sets globalThis.Save.
- * Node: require or import it; it requires ./fair.js, ./skills.js and ./book.js itself.
+ * Browser: plain <script> after fair.js, skills.js, book.js and auto.js; sets globalThis.Save.
+ * Node: require or import it; it requires ./fair.js, ./skills.js, ./book.js and ./auto.js itself.
  */
 (function (root, factory) {
   'use strict';
   const node = typeof module === 'object' && module && module.exports;
-  const api = node ? factory(require('./fair.js'), require('./skills.js'), require('./book.js')) : factory(root.Fair, root.Skills, root.Book);
+  const api = node ? factory(require('./fair.js'), require('./skills.js'), require('./book.js'), require('./auto.js')) : factory(root.Fair, root.Skills, root.Book, root.Auto);
   if (node) module.exports = api;
   if (root) root.Save = api;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function (Fair, Skills, Book) {
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (Fair, Skills, Book, Auto) {
   'use strict';
 
   const KEY = 'midnight.save.v1';
-  const VERSION = 2;
+  const VERSION = 3;
   const MAX_CHARS = 8;
   const MAX_NAME = 12; // a character's name: 1 to 12 characters (Chinese, English letters, digits)
   const RUNS_KEPT = 50;
@@ -61,6 +63,8 @@
   const MIGRATIONS = Object.freeze({
     // 1 -> 2 (block 2, the book): the book from what the save shows; everything else as it was.
     1: function (s) { return Object.assign({}, s, { v: 2, book: Book.fromV1(s) }); },
+    // 2 -> 3 (block A, 練功): nobody trains yet, no hours used; everything else as it was.
+    2: function (s) { return Object.assign({}, s, { v: 3, auto: Auto.fresh() }); },
   });
 
   /** A look with only the names world-art.js knows. */
@@ -147,6 +151,7 @@
       items: [],
       found: {},
       book: {},
+      auto: Auto.fresh(),
       runs: [],
       stats: freshStats(),
     };
@@ -273,6 +278,7 @@
       }
     }
     out.book = Book.clean(src.book);
+    out.auto = Auto.clean(src.auto);
     if (Array.isArray(src.runs)) out.runs = clone(src.runs.filter(isObj).slice(-RUNS_KEPT));
     out.stats = normStats(src.stats);
     return out;
@@ -447,6 +453,7 @@
     const i = save.chars.findIndex(function (c) { return c.id === id; });
     if (i === -1) return false;
     save.chars.splice(i, 1);
+    if (save.auto.char === id) Auto.stop(save); // it was training: nobody is now
     return true;
   }
 

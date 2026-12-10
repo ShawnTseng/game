@@ -138,6 +138,24 @@ kbd.key { display: inline-block; min-width: 30px; text-align: center; font-famil
 @keyframes mapGlow { from { box-shadow: 0 0 0 2px rgba(226,180,94,.45), 0 0 8px 2px rgba(226,180,94,.35); } to { box-shadow: 0 0 0 7px rgba(226,180,94,.85), 0 0 24px 10px rgba(226,180,94,.6); } }
 @media (prefers-reduced-motion: reduce) { .map-go { animation: none; box-shadow: 0 0 0 5px var(--cream), 0 0 0 7px rgba(38,40,58,.75); } }
 @media (max-width: 600px) { .place-name { font-size: 13px; } .mc-name { font-size: 17px; } .map-go { width: 52px; height: 52px; font-size: 23px; } }
+/* 練功 on a beaten mountain's card: pressed, it says so by a ✓ and a solid ink frame (never colour alone) */
+.mc-train { align-self: flex-start; padding: 4px 14px; border-radius: 999px; border: 1.5px dashed var(--ink); background: var(--cream); color: var(--ink); font-weight: 800; font-size: 15px; }
+.mc-train[aria-pressed="true"] { border-style: solid; border-width: 2px; background: var(--yellow); }
+.mc-train[aria-pressed="true"]::before { content: '✓ '; }
+.mc-train:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+/* the card on coming back: a frame per run (dashed and breathing while it plays; the boss drawn for a win,
+   its shadow for not), then whose experience, how much and 收下 */
+.panel.away-panel { position: relative; max-width: 440px; text-align: center; }
+.away-panel h2 { margin: 0 0 10px; }
+.away-runs { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin: 6px 0 10px; }
+.away-run { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 8px; border: 1.5px solid var(--ink); background: var(--cream); }
+.away-run.wait { border-style: dashed; opacity: .5; animation: awayWait 0.9s ease-in-out infinite alternate; }
+.away-run.lost { border-style: dashed; }
+.away-run.lost .pic { filter: brightness(0); opacity: .3; }
+.away-got { display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; gap: 4px 12px; min-height: 1.6em; margin: 4px 0; font-weight: 800; font-size: 17px; }
+.away-go { justify-content: center; }
+@keyframes awayWait { from { opacity: .25; } to { opacity: .7; } }
+@media (prefers-reduced-motion: reduce) { .away-run.wait { animation: none; } }
 .map-close { position: absolute; right: 14px; top: 13px; background: var(--cream); border-color: var(--ink); }
 
 /* The desk and the character maker: whole screens over the canvas, on a wooden desk */

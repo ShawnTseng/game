@@ -16,6 +16,7 @@
   const Save = window.Save;
   const Items = window.Items;
   const Book = window.Book; // the book in the library (book.js, which save.js needs too): who you met, named and recorded, and their charms
+  const Auto = window.Auto; // 練功 while you are away (auto.js, which save.js needs too): the runs it plays and the hours it counts
   // The skill tree's switch lives in skills.js. Off: no Skills button and runs ignore skills; the
   // characters, their levels and the save stay. The levels switch (Skills.LEVELS) is read by save.js.
   const SKILLS_ON = !!Skills.ON;
@@ -61,6 +62,8 @@
   const HERO_KEY = SLOT ? 'midnight.try.hero.v1' : 'midnight.hero.v1';  // the job picked last in the character maker
   const CHAR_KEY = SLOT ? 'midnight.try.char.v1' : 'midnight.char.v1';  // the character played last (Enter on the desk)
   const SEEN_KEY = 'midnight.seen.v1';  // set once you have moved: no more controls hint
+  // 練功 (auto.js) counts full hours away; the try-out save counts a minute as an hour, so it can be tried at once.
+  const AUTO_HOUR = SLOT ? 60 * 1000 : Auto.HOUR;
 
   function storageGet(k) {
     try { return window.localStorage.getItem(k); } catch (e) { return null; }
@@ -566,7 +569,7 @@
     storageSet(SEEN_KEY, '1');
   }
 
-  function panelOpen() { return PANELS.some(visible) || visible('askOv') || visible('pickOv'); }
+  function panelOpen() { return PANELS.some(visible) || visible('askOv') || visible('pickOv') || visible('awayOv'); }
   function closePanels() {
     PANELS.forEach(hide);
     dropAsk();
@@ -597,7 +600,8 @@
    * skill tree asks first when its plan is not applied.
    */
   function closeByUser() {
-    if (visible('askOv')) dropAsk();
+    if (visible('awayOv')) takeAway();
+    else if (visible('askOv')) dropAsk();
     else if (visible('skillsOv') && planDirty() && !saveLocked) ask('ask.apply', applyPlan, closePanels);
     else closePanels();
   }
@@ -662,6 +666,7 @@
     gearItems();
     show('langBox');
     if (cloud) cloud.poke(); // a cloud copy that waited for the town (it never comes during a run)
+    checkAway();
   }
 
   /** Close the plaza or the run, and every panel and overlay on them. */
@@ -785,7 +790,136 @@
       if (m.rank === 'boss') foes.append(el('b', 'mc-bosstag', t('map.boss'))); // beside it, shadow or not
     }
     box.append(foes);
+    if (p.state === 'lit') box.append(trainBtn(p.id));
     return box;
+  }
+
+  /**
+   * 練功 on a beaten mountain's card (auto.js): pressed, this character plays a run there for every
+   * full hour you are away (✓ while it does; one character trains at a time); pressed again, it stops.
+   */
+  function trainBtn(stage) {
+    const b = el('button', 'mc-train', t('auto.train'));
+    b.type = 'button';
+    const mark = () => {
+      const c = curChar(), on = !!c && Auto.training(save, c.id, stage);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    };
+    mark();
+    b.addEventListener('click', () => {
+      const c = curChar();
+      if (!c || saveLocked) return;
+      changeSave((s) => {
+        if (Auto.training(s, c.id, stage)) Auto.stop(s);
+        else Auto.start(s, c.id, stage, Date.now());
+        return true;
+      });
+      mark();
+      sfx('panel');
+    });
+    return b;
+  }
+
+  // ------------------------------------------------------------ 練功: coming back (auto.js)
+
+  // The runs played for the hours away: { plan, results, out (what they gave, once in the save), stop }
+  let away = null;
+
+  /**
+   * Back (the page opens or comes into view, the town or the desk shows): when 練功 has full hours
+   * waiting, the card comes up at once with a frame per run, and the runs play behind it (a worker,
+   * so the card keeps moving); each frame shows the boss as its run ends (drawn: won; its shadow:
+   * not). When all have ended their experience goes to the character and the card says how much.
+   */
+  function checkAway() {
+    if (away || state || !save || saveLocked || document.hidden) return;
+    loadSave();
+    if (saveLocked) return;
+    const plan = Auto.plan(save, Date.now(), AUTO_HOUR);
+    if (!plan) return;
+    const c = Save.char(save, plan.char);
+    away = { plan: plan, results: [], out: null, stop: null, boss: Core.STAGES[knownPlace(plan.stage)].boss, name: c ? charName(c) : '' };
+    keys.clear();
+    stick = null;
+    closeGear();
+    $('awayTitle').textContent = t('auto.away', { h: plan.h });
+    const row = $('awayRuns');
+    row.textContent = '';
+    for (let i = 0; i < plan.h; i++) row.append(el('span', 'away-run wait'));
+    $('awayGot').textContent = '';
+    $('btnAwayTake').disabled = true;
+    show('awayOv');
+    sfx('panel');
+    const mine = away;
+    away.stop = playAway(plan.jobs, (i, r) => {
+      if (away !== mine) return;
+      mine.results[i] = r;
+      const img = pic(mine.boss, 'foe', t(r.end === 'win' ? 'end.win' : 'end.lose'));
+      const cell = el('span', 'away-run ' + (r.end === 'win' ? 'won' : 'lost'));
+      cell.append(img);
+      row.children[i].replaceWith(cell);
+    }, () => {
+      if (away !== mine) return;
+      let out = null;
+      changeSave((s) => { out = Auto.apply(s, mine.plan, mine.results, Date.now(), AUTO_HOUR); return !!out; });
+      if (!out) { hide('awayOv'); away = null; return; } // another tab or device played them already
+      mine.out = out;
+      const got = $('awayGot');
+      got.textContent = '';
+      got.append(el('b', 'away-name', mine.name), el('span', 'away-exp', t('end.exp', { n: fmtNum(out.exp) })));
+      if (out.lv1 > out.lv0) got.append(el('span', 'away-lv', t('end.lvUp') + ' ' + t('char.lv', { lv: out.lv1 })));
+      const b = $('btnAwayTake');
+      b.disabled = false;
+      b.focus({ preventScroll: true });
+      if (lobby) meSig = ''; // the corner's level and bar again
+      if (menu === 'desk') renderDesk(); // the character's map shows its new level behind the card
+    });
+  }
+
+  /**
+   * Play the runs: in a worker when the page can start one, else here one at a time (a file: page,
+   * or the worker failed: what it had not finished). onRun(i, result) as each ends, then onDone().
+   * Returns a function that stops them.
+   */
+  function playAway(jobs, onRun, onDone) {
+    let next = 0, stopped = false, timer = 0, w = null;
+    const here = () => {
+      if (stopped) return;
+      if (next >= jobs.length) { onDone(); return; }
+      const i = next++;
+      onRun(i, Auto.play(jobs[i]));
+      timer = setTimeout(here, 0);
+    };
+    try {
+      if (window.Worker && location.protocol !== 'file:') w = new Worker('auto-worker.js');
+    } catch (e) { w = null; }
+    if (w) {
+      w.onmessage = (e) => {
+        if (stopped) return;
+        if (e.data && e.data.done) { w.terminate(); w = null; onDone(); return; }
+        next = e.data.i + 1;
+        onRun(e.data.i, e.data.r);
+      };
+      w.onerror = (e) => {
+        if (e && e.preventDefault) e.preventDefault();
+        if (w) w.terminate();
+        w = null;
+        here(); // the rest on this page
+      };
+      w.postMessage({ jobs: jobs });
+    } else {
+      timer = setTimeout(here, 0);
+    }
+    return () => { stopped = true; clearTimeout(timer); if (w) w.terminate(); };
+  }
+
+  /** 收下 (or Esc): the card goes once its runs have ended; their experience is the character's already. */
+  function takeAway() {
+    if (!away || !away.out) return;
+    away = null;
+    hide('awayOv');
+    sfx('panel');
+    if (lobby) meSig = '';
   }
 
   /** ✕ or Esc on the map: back in town, standing where you were. */
@@ -1078,6 +1212,7 @@
     renderDesk();
     show('deskOv');
     gearItems();
+    checkAway();
     show('langBox');
     sfx('page');
   }
@@ -1365,12 +1500,9 @@
       heroId: c.job, serverSeed: S, playerSeed: randomSeedWord(), commitment: Fair.commit(S),
       gameplaySeed: Fair.randomUint32(), viewW: VW, viewH: VH, stage: knownPlace(stage),
     };
-    if (SKILLS_ON) {
-      opts.skills = Object.assign({}, c.skills); // fixed for the whole run, and written into its record
-      opts.attrs = Object.assign({}, c.attrs); // the points put into stats, the same way
-    }
-    // what it has on adds to the same sums, fixed for the run, and so does the book (a full page: book.js)
-    opts.gear = Book.addTotals(Items.gearTotals(save, c), Book.bonus(save));
+    // its skills and stats (fixed for the whole run, and written into its record), and what it has on
+    // added to the same sums with the book's bonus (a full page): what 練功's runs bring too (auto.js)
+    Object.assign(opts, Auto.charOpts(save, c));
     // the charm each beast of the place leaves: drawn once per kind defeated, from the book's public
     // tables (its sure one after enough misses); not while this tab cannot write the save
     if (!saveLocked) opts.charms = Book.charmRules(save, opts.stage);
@@ -3859,6 +3991,8 @@
     }
     // the book: who came, who fell, and each charm drawn as its kind first fell (sealed with the run)
     bookRun = Book.applyRun(save, { stage: st.stage, met: st.met, tally: st.tally, draws: st.charmDraws });
+    // you were here: 練功's away time starts after this run (hours already waiting are played in town first)
+    if (!Auto.due(save.auto, Date.now(), AUTO_HOUR)) Auto.here(save, Date.now());
     writeSave();
     return got;
   }
@@ -4419,6 +4553,10 @@
     }
     if (panelOpen()) {
       if (visible('pickOv')) return; // the two saves wait for a pick: no key closes it
+      if (visible('awayOv')) { // 練功's card: Enter or Esc takes it once its runs have ended
+        if (e.code === 'Escape' || e.key === 'Enter') { e.preventDefault(); takeAway(); }
+        return;
+      }
       if (!typing && visible('bookOv') && (e.code === 'ArrowLeft' || e.code === 'ArrowRight')) {
         e.preventDefault();
         turnBook(e.code === 'ArrowLeft' ? -1 : 1); // the book's pages
@@ -4564,6 +4702,7 @@
   document.addEventListener('visibilitychange', () => {
     if (document.hidden && state && state.phase === 'play' && !paused) setPaused(true);
     if (!document.hidden && cloud) cloud.poke();
+    if (!document.hidden) checkAway();
   });
   window.addEventListener('online', () => { if (cloud) cloud.poke(); });
   window.addEventListener('resize', () => {
@@ -4578,6 +4717,7 @@
     if (e.target === e.currentTarget) closeByUser();
   }));
   $('btnAskYes').addEventListener('click', () => answerAsk(true));
+  $('btnAwayTake').addEventListener('click', takeAway);
   $('btnAskNo').addEventListener('click', () => answerAsk(false));
   $('btnClaim').addEventListener('click', claimChest);
   $('btnResume').addEventListener('click', () => setPaused(false));

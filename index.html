@@ -4,9 +4,9 @@
 <meta charset="utf-8">
   <meta name="robots" content="noindex, nofollow">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>餘山</title>
+<title>拾遺</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="style.css?v=867deec">
+<link rel="stylesheet" href="style.css?v=0a547fe">
 </head>
 <body>
 <canvas id="game"></canvas>
@@ -436,6 +436,19 @@
   </div>
 </section>
 
+<!-- Back after 練功 (auto.js): how long you were away, a frame per run played behind it (the boss drawn
+     for a win, its shadow for not; an empty frame while it plays), then whose experience and how much, and 收下. -->
+<section id="awayOv" class="overlay hidden">
+  <div class="panel away-panel" role="dialog" aria-modal="true" aria-labelledby="awayTitle">
+    <h2 id="awayTitle"></h2>
+    <div id="awayRuns" class="away-runs"></div>
+    <p id="awayGot" class="away-got" aria-live="polite"></p>
+    <div class="actions away-go">
+      <button type="button" id="btnAwayTake" class="primary big" data-i18n="auto.take"></button>
+    </div>
+  </div>
+</section>
+
 <!-- The cloud's copy and this device's both moved on (two devices played while one was offline):
      which to keep. Each side shows its characters (picture, name, level) and its runs (the gate
      and a number); the one not kept stays in this browser too, as 讀檔 does. Only a pick closes it. -->
@@ -449,22 +462,23 @@
   </div>
 </section>
 
-<script src="fair.js?v=867deec"></script>
-<script src="i18n.js?v=867deec"></script>
-<script src="skills.js?v=867deec"></script>
-<script src="game-core.js?v=867deec"></script>
-<script src="items.js?v=867deec"></script>
-<script src="lobby.js?v=867deec"></script>
-<script src="book.js?v=867deec"></script>
-<script src="save.js?v=867deec"></script>
-<script src="world-art.js?v=867deec"></script>
-<script src="stage-art.js?v=867deec"></script>
-<script src="job-art.js?v=867deec"></script>
-<script src="map.js?v=867deec"></script>
-<script src="sound/sounds.js?v=867deec"></script>
-<script src="sound/engine.js?v=867deec"></script>
-<script src="qr.js?v=867deec"></script>
-<script src="cloud.js?v=867deec"></script>
-<script src="game.js?v=867deec"></script>
+<script src="fair.js?v=0a547fe"></script>
+<script src="i18n.js?v=0a547fe"></script>
+<script src="skills.js?v=0a547fe"></script>
+<script src="game-core.js?v=0a547fe"></script>
+<script src="items.js?v=0a547fe"></script>
+<script src="lobby.js?v=0a547fe"></script>
+<script src="book.js?v=0a547fe"></script>
+<script src="auto.js?v=0a547fe"></script>
+<script src="save.js?v=0a547fe"></script>
+<script src="world-art.js?v=0a547fe"></script>
+<script src="stage-art.js?v=0a547fe"></script>
+<script src="job-art.js?v=0a547fe"></script>
+<script src="map.js?v=0a547fe"></script>
+<script src="sound/sounds.js?v=0a547fe"></script>
+<script src="sound/engine.js?v=0a547fe"></script>
+<script src="qr.js?v=0a547fe"></script>
+<script src="cloud.js?v=0a547fe"></script>
+<script src="game.js?v=0a547fe"></script>
 </body>
 </html>

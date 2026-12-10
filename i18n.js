@@ -3,7 +3,7 @@
  * Templates use {name} placeholders; numbers are passed in, never written into the code.
  *
  * How the game works is said in ordinary game words (經驗值 XP, 寶箱 chest, 撤退 retreat, 倒下
- * defeated, 回城 back to town); the world's own names (餘山 The Unwritten Hills, from the Shan Hai
+ * defeated, 回城 back to town); the world's own names (the game is 拾遺 Cetera; its places from the Shan Hai
  * Jing) are for places, beasts and the story (owner, 12/6). test-i18n.mjs keeps the old world's
  * words out.
  *
@@ -21,7 +21,7 @@
   const LANGS = ['zh', 'en'];
 
   const zh = {
-    'doc.title': '餘山',
+    'doc.title': '拾遺',
     // ⚙️ 語言: each language by its own name
     'lang.zh': '中文',
     'lang.en': 'English',
@@ -33,6 +33,10 @@
     'map.lifted': '贏 {n} 次',
     'map.lifted.one': '贏 {n} 次',
     'map.boss': '王',
+    // 練功 (auto.js): the button on a beaten mountain's card, and the card on coming back
+    'auto.train': '練功',
+    'auto.away': '你不在 {h} 小時',
+    'auto.take': '收下',
     // the map's places: only the mountains you can go to have a name (the next one is ？)
     'place.town': '城',
     'place.beckon': '招搖山',
@@ -459,7 +463,7 @@
   };
 
   const en = {
-    'doc.title': 'The Unwritten Hills',
+    'doc.title': 'Cetera',
     // ⚙️ Language: each language by its own name
     'lang.zh': '中文',
     'lang.en': 'English',
@@ -471,6 +475,9 @@
     'map.lifted': '{n} wins',
     'map.lifted.one': '{n} win',
     'map.boss': 'Boss',
+    'auto.train': 'Train',
+    'auto.away': 'Away {h} h',
+    'auto.take': 'Collect',
     'place.town': 'Town',
     'place.beckon': 'Beckon Mountain',
     'place.wayglow': 'Wayglow Wood',
