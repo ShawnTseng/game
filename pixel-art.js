@@ -20,6 +20,9 @@
  *   PixelArt.on                  whether the address asked for pixels (and the art was switched)
  *   PixelArt.draw(ctx, code, x, y, o), ground, townFloor, townWall: as WorldArt's (same arguments)
  *   PixelArt.sprite(code, o)     the small picture itself (a canvas at art size; fx, fy its foot)
+ *   PixelArt.frame(g, x, y, w, region)  a region's frame, 11 art pixels tall (Greece, 'west': the key on 赭)
+ *   PixelArt.TWIN                勒拿's beasts (block G1, drawn but not in the game yet) and the 招搖山 beast whose
+ *                                moves, frames and size each one takes; 九頭蛇 takes o.heads (3, 5, 7 or 9)
  *   PixelArt.colours()           every colour the pen has used so far
  *   PixelArt.stray()             colours written to a picture that the pen never mixed (should be none)
  */
@@ -669,8 +672,230 @@
     return out;
   }
 
+  // ---------------------------------------------------------------- 勒拿 Lerna: Greece's first place (block G1's art)
+  // world-map.md 4. Six beasts whose moves are 招搖山's one for one: each takes its twin's frames and size
+  // (TWIN), so G1's play only swaps the codes. The plane tree at the spring of Amymone, the spring ringed
+  // with stones carved with the Greek key, the marsh's ground (puddles, reeds) and the Greek frame (5.5).
+  // Not drawn yet: the crowd that closes in round you (招搖山 has its snakes; Lerna's waits for midnight#1).
+  const TWIN = { crumbsnatcher: 'whiteear', naphare: 'spurpig', puffjaw: 'oxfin', sidestep: 'woodsplit', karkinos: 'backeye', hydra: 'floodmoan' };
+  // <palette-checked>
+  // 九頭蛇's teal is green mixed with blue 45% (world-map.md 5.3); its light leans to green, its shade to
+  // blue, so each step stays two inks. 赭, the Greek frame's ground, is brown mixed with persimmon 35%.
+  const TEAL = [C('green', 'cream', 0.35), C('green', 'blue', 0.45), C('blue', 'key', 0.2), C('blue', 'key', 0.5)];
+  const WATER = [C('blue', 'cream', 0.55), C('blue', 'cream', 0.3), C('blue'), C('blue', 'key', 0.3)];
+  // the mouse a little darker than the gray ink and the crab than the pink, so they stand out of the grass
+  const MOUSE = [C('gray', 'cream', 0.3), C('gray', 'key', 0.15), C('gray', 'key', 0.35), C('gray', 'key', 0.55)];
+  const CRAB = [C('pink', 'cream', 0.4), C('pink', 'key', 0.1), C('pink', 'key', 0.28), C('pink', 'key', 0.5)];
+  const PBARK = [C('gray', 'cream', 0.4), C('gray', 'green', 0.3), C('gray', 'key', 0.25), C('gray', 'key', 0.5)];
+  Object.assign(MAT, {
+    mouse: MOUSE, mouse2: MOUSE, mear: MOUSE, mear2: MOUSE, mfoot: R.pink, mpaw: R.pink, mbelly: R.cream, crumb: R.ochre,
+    hare: R.brown, hare2: R.brown, hear: R.brown, hear2: R.brown, puff: R.cream, hbelly: R.cream, hmuzzle: R.cream,
+    frog: R.seaweed, frog2: R.seaweed, throat: R.cream, feye: R.ochre, feye2: R.ochre,
+    crab: CRAB, crab2: CRAB, claw: CRAB, claw2: CRAB, kleg: CRAB, kleg2: CRAB,
+    hyd: TEAL, hyd2: TEAL, hn0: TEAL, hn1: TEAL, hn2: TEAL, hh0: TEAL, hh1: TEAL, hh2: TEAL, hydbelly: R.cream, hcrown: R.ochre, water: WATER, water2: WATER,
+    pbark: PBARK, pbark2: PBARK, seed: R.brown, rock2: R.gray,
+  });
+  const BARK_PALE = C('cream', 'gray', 0.25), BARK_BROWN = C('brown', 'gray', 0.35), GOLD = [C('ochre', 'cream', 0.5), C('ochre')], FRAME_WEST = C('brown', 'per', 0.35);
+  // </palette-checked>
+  for (const m of ['hh0', 'hh1', 'hh2', 'mbelly', 'hmuzzle', 'throat', 'feye', 'feye2', 'mpaw', 'hcrown']) FLAT.add(m);   // faces stay clean
+  THIN.add('water').add('water2');   // the water round 九頭蛇 has no ink ring: it is water, not a thing
+  /** How many heads 九頭蛇 has grown: 3, 5, 7 or 9 (o.heads; two more each time it comes up). */
+  const hydraHeads = (o) => { const n = (o && o.heads) | 0; return n >= 9 ? 9 : n >= 7 ? 7 : n >= 5 ? 5 : 3; };
+  /** The Greek key (回紋): a square spiral rising off a base line, one every 8 art pixels, 7 rows. */
+  function keyRows(w) {
+    const rows = Array.from({ length: 7 }, () => Array(w).fill('.'));
+    const seg = (x0, y0, x1, y1) => { for (let x = Math.min(x0, x1); x <= Math.max(x0, x1); x++) for (let y = Math.min(y0, y1); y <= Math.max(y0, y1); y++) if (x >= 0 && x < w) rows[y][x] = 'k'; };
+    for (let o = 0; o < w; o += 8) { seg(o, 6, o + 8, 6); seg(o, 6, o, 0); seg(o, 0, o + 6, 0); seg(o + 6, 0, o + 6, 4); seg(o + 6, 4, o + 2, 4); seg(o + 2, 4, o + 2, 2); seg(o + 2, 2, o + 4, 2); }
+    return rows.map((r) => r.join(''));
+  }
+  /** A crab front on (橫行蟹 at k 1; the great crab Karkinos at 1.6, barnacled, gold-tipped): claws up, eyes on stalks. */
+  function crab(f, k) {
+    const s = new Sprite(24 * k, 16 * k, 0, k), q = (v) => v * k, cx = 12, open = f % 4 < 2;
+    // three short legs a side, each bent at the knee; one pair lifted at a time, so it scuttles
+    for (let i = 0; i < 3; i++) for (const sd of [-1, 1]) {
+      const up = lift(f, i + (sd > 0 ? 1 : 0)) * 0.8, bx = cx + sd * (5.2 - i * 0.6), by = 9.2 + i * 0.9, fx = cx + sd * (10.2 - i * 1.9), fy = 13.6 - up * 0.6;
+      const kx = (bx + fx) / 2 + sd * 0.6, ky = Math.min(by, fy) - 0.8 - up, m = sd < 0 ? 'kleg2' : 'kleg';
+      s.seg(q(bx), q(by), q(kx), q(ky), q(0.62), m).seg(q(kx), q(ky), q(fx), q(fy), q(0.55), m);
+    }
+    s.soles('kleg', q(12.6), 3).soles('kleg2', q(12.6), 3);
+    s.ell(q(cx), q(8.8), q(6), q(3.7), 'crab');
+    if (k > 1.2) for (const [x, y] of [[9.4, 6.8], [13.4, 6.4], [15.4, 7.8], [11.4, 8.2]]) s.at(q(x), q(y), ['.l.', 'lgl'], { l: MAT.cream[1], g: MAT.rock[2] });   // barnacles
+    for (const sd of [-1, 1]) {
+      const m = sd < 0 ? 'claw2' : 'claw', px = cx + sd * 7.2;
+      s.seg(q(cx + sd * 4.2), q(6.8), q(cx + sd * 6.6), q(4.2), q(0.7), m);
+      s.ell(q(px), q(2.6), q(2.3), q(2), m);
+      if (open) s.poly([[q(px + sd * 0.2), q(2.8)], [q(px - 1), q(-0.2)], [q(px + 1.2), q(-0.2)]], null);   // the pincer open
+      else s.crease(m, q(px), q(2.4), q(px), q(0.8), 3);
+      if (k > 1.2) s.tint(m, (x, y) => y < q(1.6), GOLD[1]).tint(m, (x, y, ax, ay) => y < q(1.6) && (ax + ay) % 3 === 0, GOLD[0]);
+    }
+    for (const sd of [-1, 1]) s.seg(q(cx + sd * 1.6), q(5.4), q(cx + sd * 1.8), q(3.4), Math.max(0.4, q(0.36)), 'crab2');   // eyes on stalks
+    const E = k > 1.2 ? ['wkk', 'kkk', 'kkk'] : EYE2, ey = s.cy(q(2.6)) - (k > 1.2 ? 1 : 0);
+    s.cells(s.cx(q(cx - 1.8)) - (E[0].length >> 1), ey, E, EK).cells(s.cx(q(cx + 1.8)) - (E[0].length >> 1), ey, E, EK);
+    s.at(q(cx), q(10), k > 1.2 ? ['k..k', '.kk.'] : ['k.k', '.k.'], { k: MAT.crab[3] });   // a small smile
+    return { s: s, fx: q(cx), fy: q(15), sh: [q(8), q(2)] };
+  }
+  Object.assign(BEAST, {
+    /** 搶屑鼠 Crumbsnatcher (狌狌's moves: a crowd closing in, waddling): a round gray mouse up on its hind legs, pink ears, hugging a crumb */
+    crumbsnatcher(f) {
+      const s = new Sprite(18, 17, 0, 1), up = f % 4 === 1 || f % 4 === 2 ? 1 : 0;
+      s.rect(6.2, 12.5 - up, 2.2, 2.5 + up - lift(f, 0), 'mfoot').rect(9.6, 12.5 - up, 2.2, 2.5 + up - lift(f, 1), 'mfoot').soles('mfoot', 13.5, 3);
+      s.oy = 1 - up;
+      const tip = f < 4 ? 0 : 1;
+      s.line(4.6, 12.4, 2, 11.8, 'tail', { line: false }).line(2, 11.8, 0.8, 9.6 - tip, 'tail', { line: false }).line(0.8, 9.6 - tip, 1.8, 8 - tip, 'tail', { line: false }).tint('tail', () => true, MAT.mfoot[2]);
+      s.ell(6.4, 3.6, 2.4, 2.3, 'mear2').ell(6.5, 3.8, 1.2, 1.2, 'inner', { line: false });
+      s.ell(8.6, 10.6, 4.6, 4, 'mouse');
+      s.ell(9.8, 11.6, 2.6, 2.6, 'mbelly', { line: false }).tint('mbelly', (x, y, px, py) => y > 12.4 && (px + py) % 2 === 0, MAT.mouse[0]);
+      s.crease('mouse', 5, 8.8, 5.6, 9.8, 2).crease('mouse', 6.2, 8.2, 6.8, 9.2, 2);   // 毛 on its back
+      s.ell(9.8, 6.4, 3.9, 3.4, 'mouse2').ell(13, 7.2, 1.9, 1.5, 'mouse2');
+      s.ell(10.6, 2.8, 2.5, 2.4, 'mear').ell(10.7, 3, 1.3, 1.3, 'inner', { line: false });
+      const ey = s.cy(5.6), ex = s.cx(11.4);
+      s.cells(ex, ey, EYE2, EK).dot(ex - 1, ey + 2, PINK).dot(s.cx(14.6), s.cy(7), PINK).dot(s.cx(13.4), s.cy(8.2), MAT.mouse[3]);
+      s.ell(12.4, 11.2, 2.1, 1.8, 'crumb').tint('crumb', (x, y, px, py) => (px * 2 + py) % 5 === 0, 0);   // the crumb it hugs
+      s.ell(11.2, 10, 0.9, 0.8, 'mpaw').ell(13.4, 12.2, 0.9, 0.8, 'mpaw');
+      return { s: s, fx: 9, fy: 16, sh: [6, 2] };
+    },
+    /** 打盹兔 Napping Hare (狸力's moves: it runs when hit): brown, black ear tips, a white scut; it hops slowly, eyes half shut */
+    naphare(f) {
+      const s = new Sprite(22, 18, 0, 1), hop = [0, 0, 1, 2, 2, 1, 0, 0][f];
+      s.oy = 1 - hop;
+      s.ell(2.8, 10.2, 1.9, 1.8, 'puff');
+      s.poly([[12, 6.5], [11.2, 0.6], [12.8, 0.4], [13.8, 6]], 'hear').tint('hear', (x, y) => y < 2, K);
+      if (hop) s.seg(6, 13, 2.4, 15.2, 1, 'hare2');   // the hind foot thrown back
+      else s.ell(6.4, 12.4, 3.4, 2.6, 'hare2').rect(3, 14.4, 5.6, 1.6, 'hare2');
+      s.ell(9.6, 10.6, 5.8, 4.2, 'hare');
+      s.ell(10.8, 13.2, 3.8, 1.5, 'hbelly', { line: false });
+      s.crease('hare', 6, 8.2, 6.8, 9.4, 2).crease('hare', 7.4, 7.6, 8.2, 8.8, 2);   // 毛
+      if (hop) s.seg(13.6, 12.4, 15.6, 14.6 - hop * 0.5, 0.8, 'hare2');
+      else s.rect(13, 12.6, 1.6, 3.4, 'hare2');
+      s.soles('hare2', 14.6, 3);
+      s.ell(15, 7.6, 3.4, 3, 'hare2').ell(17.6, 8.8, 1.3, 1.1, 'hmuzzle');
+      s.poly([[14, 5.8], [14.6, 0.2], [16.4, 0.8], [15.8, 6.2]], 'hear2').tint('hear2', (x, y) => y < 1.8, K).crease('hear2', 15.2, 1.8, 15.2, 5, MAT.inner[1], 0.4);
+      const ex = s.cx(15.8) - 1, ey = s.cy(6.8);
+      s.cells(ex, ey, ['dd', 'kk'], { d: MAT.hare[3], k: K }).dot(ex - 1, ey + 2, PINK).dot(s.cx(18.8), s.cy(8.4), PINK);   // half-shut eyes: it naps
+      return { s: s, fx: 9.5, fy: 16, sh: [7, 2] };
+    },
+    /** 鼓腮蛙 Puffjaw (鯥's moves: a leap straight at you): a dark green frog, a white jaw that puffs, yellow eyes */
+    puffjaw(f) {
+      const s = new Sprite(21, 15), puff = f % 4 < 2 ? 1 : 0, sit = f % 4 === 3 ? 0.5 : 0;
+      s.ell(5.2, 10.8 + sit, 3.6, 2.4, 'frog2').rect(1.4, 12.6, 5.6, 1.4, 'frog2');
+      s.ell(10, 8.8 + sit, 6.4, 4.4, 'frog').tint('frog', (x, y, px, py) => y < 10 && (px * 3 + py * 5) % 13 === 0, 3);   // spots
+      s.rect(12.4, 11, 1.8, 3, 'frog2').soles('frog2', 12.8, 3);
+      s.ell(14.6 + puff * 0.4, 10.6 + sit, 2.6 + puff, 2 + puff * 0.8, 'throat');
+      s.ell(10.6, 4.8 + sit, 2.1, 2, 'feye').ell(14.6, 5.2 + sit, 2.1, 2, 'feye2');
+      s.at(10.6, 4.4 + sit, EYE2, EK).at(14.6, 4.8 + sit, EYE2, EK);
+      s.crease('frog', 12.8, 8.2 + sit, 16.2, 8.8 + sit, 3, 0.4).dot(s.cx(12.4), s.cy(9.4 + sit), PINK);   // its mouth, a blush
+      return { s: s, fx: 10, fy: 14, sh: [7, 2] };
+    },
+    /** 橫行蟹 Sidestep Crab (旋龜's moves: zigzag, can't be pushed) */
+    sidestep(f) { return crab(f, 1); },
+    /** 大蟹 Karkinos (猼訑's moves; the elite): the same crab, bigger, barnacles on its shell, its claws gold-tipped */
+    karkinos(f) { return crab(f, 1.6); },
+    /**
+     * 九頭蛇 Hydra (長右's moves; the boss), sitting in its water: heads front on with bean eyes on necks in a
+     * fan; the middle head, the one that does not die, bigger and crowned in gold. o.heads: 3, 5, 7 or 9.
+     */
+    hydra(f, o) {
+      const n = hydraHeads(o), W0 = { 3: 52, 5: 60, 7: 68, 9: 76 }[n], s = new Sprite(W0, 60), cx = W0 / 2, wy = 53, wl = 51.5, RX = 19, RY = 4.6;
+      const pool = (x, y) => ((x - cx) / RX) ** 2 + ((y - wy) / RY) ** 2 <= 1;
+      s.fill(pool, 'water', { line: false });
+      // the tail's tip curling up out of the water on the right
+      s.seg(cx + 9, 52, cx + 13.5, 50.5, 1.4, 'hyd2').seg(cx + 13.5, 50.5, cx + 15.6, 48, 1.1, 'hyd2').seg(cx + 15.6, 48, cx + 15, 46.2, 0.8, 'hyd2');
+      s.ell(cx, 46.5, 13, 7, 'hyd').tint('hyd', (x, y, px, py) => { if (y > 45) return false; const u = (px + (Math.floor(py / 2) % 2) * 3) % 6, v = py % 2; return (v === 0 && (u === 0 || u === 4)) || (v === 1 && u >= 1 && u <= 3); }, 2);   // 鱗
+      s.ell(cx, 48.5, 7.5, 4, 'hydbelly', { line: false }).tint('hydbelly', (x, y, px, py) => py % 3 === 0, 2);
+      // the heads round the middle one: k a side, inner ones higher (behind), outer ones lower
+      const SIDE = { 3: [[13, 24]], 5: [[10, 19], [19, 29]], 7: [[9, 17], [17, 23], [24, 32]], 9: [[8, 16], [15, 20], [22, 26], [29, 33]] }[n], kk = SIDE.length;
+      const heads = [];
+      SIDE.forEach(([dx, hy], i) => { for (const sd of [-1, 1]) heads.push({ i: heads.length, x: cx + sd * dx, y: hy, bx: cx + sd * (1.5 + (i + 1) * (8.5 / kk)), by: 43, r: 1.5, mid: false }); });
+      heads.sort((a, b) => a.y - b.y);
+      heads.push({ i: heads.length, x: cx, y: 15, bx: cx, by: 41, r: 1.9, mid: true });
+      for (const h of heads) {
+        const sw = h.mid ? 0 : Math.sin((f / 8) * TAU + h.i * 1.9) * 0.9, hx = h.x + sw, hy = h.y + (h.mid ? [0, 0, 1, 1, 1, 1, 0, 0][f] : 0);
+        const P = h.mid ? [[cx, h.by], [cx - 1.6, 33], [cx + 1.6, 24], [hx, hy + 2]] : [[h.bx, h.by], [h.bx + (hx - h.bx) * 0.55, h.by - 3], [hx, hy + (h.by - hy) * 0.55], [hx, hy + 1.5]];
+        const pts = [];
+        for (let j = 0; j <= 10; j++) { const t = j / 10, u = 1 - t; pts.push([0, 1].map((a) => u * u * u * P[0][a] + 3 * u * u * t * P[1][a] + 3 * u * t * t * P[2][a] + t * t * t * P[3][a])); }
+        // a snake's neck, a little thicker where it leaves the body
+        s.fill((x, y) => { for (let j = 0; j < 10; j++) if (segD(x, y, pts[j][0], pts[j][1], pts[j + 1][0], pts[j + 1][1]) <= h.r * (1.2 - 0.25 * j / 10)) return true; return false; }, 'hn' + (h.i % 3));
+        const hm = h.mid ? 'hh2' : 'hh' + (h.i % 2), ex = s.cx(hx + 0.3), ey = s.cy(hy) - 1;
+        s.ell(hx + 0.3, hy, h.mid ? 4.4 : 3.4, h.mid ? 3.7 : 2.9, hm);
+        if (h.mid) {
+          s.cells(ex - 4, ey, EYE2, EK).cells(ex + 2, ey, EYE2, EK).dot(ex - 5, ey + 3, PINK).dot(ex + 4, ey + 3, PINK).cells(ex - 1, ey + 3, ['mm'], { m: MAT.hh2[3] });
+          // the gold crown of the head that does not die
+          s.rect(hx - 3.2, hy - 4.6, 7, 1.4, 'hcrown').poly([[hx - 3.2, hy - 4.4], [hx - 3, hy - 7], [hx - 1.4, hy - 4.4]], 'hcrown').poly([[hx - 1.2, hy - 4.4], [hx + 0.3, hy - 8], [hx + 1.8, hy - 4.4]], 'hcrown').poly([[hx + 2, hy - 4.4], [hx + 3.6, hy - 7], [hx + 3.8, hy - 4.4]], 'hcrown');
+          s.dot(s.cx(hx + 0.3), s.cy(hy - 5.6), W).dot(s.cx(hx - 2.4), s.cy(hy - 3.8), GOLD[0]);
+        } else {
+          s.cells(ex - 3, ey, EYE2, EK).cells(ex + 1, ey, EYE2, EK);
+          // the heads moan in turn: a small round mouth, no teeth
+          if ((f + h.i) % 4 === 0) s.cells(ex - 1, ey + 3, ['.k.', 'kik', '.k.'], { k: K, i: MAT.inner[2] });
+          else s.dot(ex, ey + 3, MAT[hm][3]);
+        }
+      }
+      // the near half of the water, over its body: a light line where the water meets it, a ripple round it
+      s.fill((x, y) => pool(x, y) && y >= wl, 'water2', { line: false });
+      s.tint('water2', (x, y, px, py) => py === s.cy(wl) && Math.abs(x - cx) < 15, W).tint('water2', (x, y) => { const e = ((x - cx) / (RX * 0.82)) ** 2 + ((y - wy) / (RY * 0.82)) ** 2; return e <= 1 && e > 0.8 && y > wy; }, 0);
+      return { s: s, fx: cx, fy: wy };
+    },
+    /** 懸鈴木 the plane tree at the spring of Amymone (保薩尼亞斯 2.37.4): bark in pale and brown patches, seed balls hanging */
+    planetree() {
+      const s = new Sprite(34, 46);
+      s.seg(16.4, 29, 9.5, 19, 1, 'pbark2').seg(17.6, 28, 25, 18.5, 1, 'pbark2').seg(17, 28, 17.2, 17, 1.1, 'pbark2');
+      s.poly([[13.2, 45], [14.6, 40], [15, 26], [19, 26], [19.4, 40], [20.8, 45]], 'pbark');
+      s.poly([[10.4, 45], [14.6, 41], [15.2, 45]], 'pbark2').poly([[23.6, 45], [19.4, 41], [18.8, 45]], 'pbark2');
+      for (const m of ['pbark', 'pbark2']) s.tint(m, (x, y, px, py) => hash(px >> 1, py >> 1, 71) > 0.62, BARK_PALE).tint(m, (x, y, px, py) => hash(px >> 1, py >> 1, 72) > 0.84, BARK_BROWN);   // the bark peels in patches
+      s.ell(17, 15, 15.5, 9.5, 'leaf').ell(9, 10.5, 8, 6.5, 'leaf2').ell(25, 10, 8, 6.5, 'leaf3').ell(17, 6.2, 8.5, 5.5, 'leaf2');
+      const leaves = (m, k, seed, p) => s.tint(m, (x, y, px, py) => hash(px >> 1, py >> 1, seed) < p && hash(px, py, seed + 1) < 0.75, k);
+      leaves('leaf', 2, 81, 0.18); leaves('leaf2', 0, 83, 0.14); leaves('leaf3', 2, 85, 0.16); leaves('leaf', 0, 87, 0.08);
+      const B = { l: MAT.seed[0], b: MAT.seed[1], d: MAT.seed[2] };
+      for (const [x, len] of [[6, 2], [12.5, 4], [21.5, 3], [27.5, 2]]) {
+        const px = s.cx(x), py = s.cy(15 + 9.5 * Math.sqrt(1 - ((x - 17) / 15.5) ** 2)) - 1;   // from the crown's lower edge
+        for (let j = 0; j < len; j++) s.dot(px, py + j, MAT.seed[3], true);
+        s.cells(px - 1, py + len, ['lb.', 'bbd', '.d.'], B);   // a seed ball on its stalk
+      }
+      return { s: s, fx: 17, fy: 45, sh: [11, 2.6] };
+    },
+    /** 泉 the spring of Amymone: a ring of cut stones round the water, the Greek key carved round their face (world-map.md 5.5) */
+    spring() {
+      const s = new Sprite(62, 28), cx = 31, cy = 11, RX = 30, RY = 9.7, FH = 6, IX = 25, IY = 6.6;
+      const yb = (x) => { const e = 1 - ((x - cx) / RX) ** 2; return e < 0 ? null : cy + RY * Math.sqrt(e); };
+      s.fill((x, y) => { const b = yb(x); return b != null && y > b - 1 && y <= b + FH; }, 'rock');
+      s.ell(cx, cy, RX, RY, 'rockTop');
+      s.ell(cx, cy, IX, IY, 'rock2');   // the inner wall, seen on the far side
+      s.fill((x, y) => ((x - cx) / IX) ** 2 + ((y - cy) / IY) ** 2 <= 1 && ((x - cx) / (IX - 0.4)) ** 2 + ((y - cy - 1.4) / (IY - 0.4)) ** 2 <= 1, 'water');
+      s.tint('water', (x, y) => { const e = ((x - cx) / (IX * 0.55)) ** 2 + ((y - cy - 1.4) / (IY * 0.55)) ** 2; return e <= 1 && e > 0.78; }, 0);   // a ring where the spring wells up
+      s.at(cx, cy + 0.6, ['.w.', 'w.w', '.w.'], { w: W });
+      // the stones: joints across the rim and down the face
+      for (let j = 0; j < 16; j++) {
+        const a = (j + 0.5) * (TAU / 16), c = Math.cos(a), sn = Math.sin(a);
+        s.crease('rockTop', cx + IX * c, cy + IY * sn, cx + RX * c, cy + RY * sn, 2);
+        if (sn > 0.15) s.crease('rock', cx + RX * c, cy + RY * sn + 0.6, cx + RX * c, cy + RY * sn + FH, 2);
+      }
+      // the Greek key, carved in the face's deepest step, following its curve
+      const K7 = keyRows(s.w);
+      for (let px = 0; px < s.w; px++) {
+        let top = -1;
+        for (let py = 0; py < s.h; py++) if (s.m[py * s.w + px] === 'rock') { top = py; break; }
+        if (top < 0) continue;
+        for (let j = 0; j < 7; j++) { const py = top + 1 + j, i = py * s.w + px; if (K7[j][px] === 'k' && s.m[i] === 'rock') s.dot(px, py, MAT.rock[3]); }
+      }
+      return { s: s, fx: cx, fy: cy + RY + FH + 1 };
+    },
+  });
+  /**
+   * A region's frame (world-map.md 5.5): a band 11 art pixels tall, two ink rules round its pattern on its
+   * colour, drawn on g at (x, y), w long, one canvas pixel an art pixel. Greece ('west'): the key on 赭.
+   */
+  function frame(g, x, y, w, region) {
+    if (region !== 'west') return false;
+    g.fillStyle = K; g.fillRect(x, y, w, 1); g.fillRect(x, y + 10, w, 1);
+    g.fillStyle = FRAME_WEST; g.fillRect(x, y + 1, w, 9);
+    const rows = keyRows(w + 8);
+    g.fillStyle = K;
+    rows.forEach((r, j) => { for (let i = 0; i < w; i++) if (r[i + 3] === 'k') g.fillRect(x + i, y + 2 + j, 1, 1); });
+    return true;
+  }
+
   // game px from the point a thing stands on (the middle of its body) down to its feet, at its own size
   const FEET = { swordsman: 32.6, whiteear: 20, spurpig: 17, oxfin: 16, woodsplit: 12, backeye: 34, floodmoan: 60, threehead: 16, chick: 10, gibbon: 20, gibbonup: 26, clearmind: 16, onehorn: 22, songstripe: 38, foal: 12, oldglow: 64, crate: 18, light: 6, gate: 0, library: 0 };
+  Object.assign(FEET, { crumbsnatcher: 17, naphare: 16, puffjaw: 15, sidestep: 14, karkinos: 23, hydra: 60, planetree: 0, spring: 0 });   // 勒拿
   const CODES = Object.keys(FEET);
 
   // ---------------------------------------------------------------- frames and the picture cache
@@ -681,7 +906,8 @@
   function frameOf(code, o) {
     let anim = null, A;
     if (code === 'swordsman') { anim = STILL[o.anim] != null ? o.anim : 'idle'; A = WA.frames(code, anim); A.still = STILL[anim]; }
-    else { A = WA.frames(code) || { frames: 1, fps: 1, loop: true }; A.still = code === 'crate' ? 6 : 0; }
+    else { A = WA.frames(code) || WA.frames(TWIN[code]) || { frames: 1, fps: 1, loop: true }; A.still = code === 'crate' ? 6 : 0; }
+    if (code === 'hydra') anim = 'heads' + hydraHeads(o);   // in the picture's key: each count of heads is its own picture
     const n = A.frames, m = (v) => ((v % n) + n) % n;
     let f;
     if (o.frame != null) f = m(o.frame | 0);
@@ -733,7 +959,7 @@
   /** Draw a thing standing at (x, y): WorldArt.draw's arguments. */
   function draw(ctx, code, x, y, o) {
     o = o || {};
-    const base = WA.SIZE[code] || 100, sc = (o.size || base) / base, t = ctx.getTransform(), u = (o.size || base) / 100;
+    const base = WA.SIZE[code] || WA.SIZE[TWIN[code]] || 100, sc = (o.size || base) / base, t = ctx.getTransform(), u = (o.size || base) / 100;
     if (o.head && code === 'swordsman') {
       const c = sprite(code, o), n = Math.max(1, Math.round((4.2 / U) * sc * resOf(t))), px = x - u, py = y - 25.5 * u;
       blitAt(ctx, c, t.a * px + t.c * py + t.e, t.b * px + t.d * py + t.f, n);
@@ -759,6 +985,10 @@
     stone: C('gray', 'paper', 0.4), stoneD: C('gray', 'key', 0.2), stoneL: C('gray', 'paper', 0.75), pebble: C('gray'), pebbleD: C('gray', 'key', 0.25), pebbleL: C('gray', 'cream', 0.45),
     rowStone: C('gray'), rowStoneD: C('gray', 'key', 0.3), rowStoneL: C('gray', 'cream', 0.35),
   };
+  // </palette-checked>
+  // <palette-checked>
+  // 勒拿's marsh: the same grass; puddles (paper and blue) with a wet bank, trodden mud round them, reeds
+  Object.assign(GC, { puddle: C('paper', 'blue', 0.62), puddleL: C('blue', 'cream', 0.5), mud: C('paper', 'brown', 0.36), mudD: C('paper', 'brown', 0.5), reed: C('brown', 'key', 0.35) });
   // </palette-checked>
   const GRGB = {};
   for (const k in GC) GRGB[k] = rgbOf(GC[k]);
@@ -810,6 +1040,27 @@
       },
     },
   };
+  Object.assign(BKEY, { m: GC.reed });
+  /** 勒拿's marsh (world-map.md 4.2): grass, puddles with a wet bank and a light lip, mud trodden round them, reeds by the water */
+  PLACE.lerna = {
+    at(X, Y, x, y) {
+      const v = vnoise(X / 15, Y / 15, 71) * 0.7 + vnoise(X / 6, Y / 6, 72) * 0.3, n = vnoise(X / 5, Y / 5, 79), ch = (x + y) & 1;
+      if (v < 0.26) {
+        if (v > 0.247) return 'edge';                                    // the wet bank
+        if (v > 0.236) return ch ? 'puddleL' : 'puddle';                 // the lip
+        return hash(x, y, 73) < 0.012 ? 'wave' : 'puddle';
+      }
+      if (v < 0.32) return n > 0.78 || (n > 0.75 && ch) || hash(x, y, 74) < 0.04 ? 'mudD' : 'mud';
+      if (v < 0.33) return ch ? 'grass' : 'mud';
+      return n > 0.8 || (n > 0.77 && ch) ? 'grassL' : n < 0.12 || (n < 0.15 && ch) ? 'grassD' : 'grass';
+    },
+    bit(g, kind, x, y, r) {
+      if (kind === 'puddle') { if (r < 0.35) bitAt(g, x, y, ['.ww.', 'w..w']); return; }   // 水: a ripple
+      if (kind === 'mud' || kind === 'edge') { if (r < 0.7) bitAt(g, x, y, r < 0.35 ? ['.m...m.', '.m.m.m.', '.b.m.b.', '.b.b.b.', 'tb.b.bt', '.b.b.b.', '..bbb..'] : ['.m..', '.m.m', '.b.m', 'tb.b', '.bb.']); return; }   // reeds, their brown heads
+      if (kind === 'grass' && r < 0.35) bitAt(g, x, y, ['..t..', 't.b.t', '.bbb.']);
+      else if (r > 0.92) bitAt(g, x, y, PEBBLE);
+    },
+  };
   const NAMES = Object.keys(GC);
   function ellPx(g, cx, cy, rx, ry, col) {
     g.fillStyle = col;
@@ -850,7 +1101,7 @@
     ctx.drawImage(view, 0, 0, AW, AH, sx, sy, AW * n, AH * n);
     ctx.restore();
   }
-  function ground(ctx, x0, y0, w, h, o) { layGround(ctx, o && o.place === 'wayglow' ? 'wayglow' : 'beckon', x0, y0, w, h); }
+  function ground(ctx, x0, y0, w, h, o) { layGround(ctx, o && (o.place === 'wayglow' || o.place === 'lerna') ? o.place : 'beckon', x0, y0, w, h); }
   function townFloor(ctx, x0, y0, w, h) { layGround(ctx, 'plaza', x0, y0, w, h); }
   let wallPic = null;
   /** Along the top of the plaza, from top down to its foot: the meadow, the way out through the gate, a row of stones. */
@@ -900,10 +1151,11 @@
             }
           }
           else if (code === 'light') { for (let tier = 0; tier < 3; tier++) for (let f = 0; f < 8; f++) queue.push([code, { tier: tier, frame: f }]); }
+          else if (code === 'hydra') { for (const heads of [3, 5, 7, 9]) for (let f = 0; f < 8; f++) queue.push([code, { heads: heads, frame: f, facing: facing }]); }   // it grows two heads each time it comes up
           else for (let f = 0; f < 8; f++) queue.push([code, { frame: f, facing: facing }]);
         }
       }
-      for (let cy = -3; cy < 3; cy++) for (let cx = -4; cx < 4; cx++) queue.push(['@', place, cx, cy]);
+      for (let cy = -3; cy < 3; cy++) for (let cx = -4; cx < 4; cx++) queue.push(['@', codes.includes('hydra') ? 'lerna' : place, cx, cy]);
       queue = queue.concat(legs);   // last: a run starts walking, the fight comes a few seconds later
       const rest = codes.filter((c) => FEET[c] == null);
       mDone = rest.length ? M.warm.call(WA, rest, 0, o) : true;
@@ -920,7 +1172,7 @@
   let asked = false;
   try { asked = new URLSearchParams(root.location.search).get('art') === 'pixel'; } catch (e) { asked = false; }
 
-  const api = { on: false, GRID: G, CODES: CODES, FEET: FEET, draw: draw, ground: ground, townFloor: townFloor, townWall: townWall, sprite: sprite, flowerSpots: flowerSpots,
+  const api = { on: false, GRID: G, CODES: CODES, FEET: FEET, TWIN: TWIN, draw: draw, ground: ground, townFloor: townFloor, townWall: townWall, frame: frame, sprite: sprite, flowerSpots: flowerSpots,
     colours: () => [...used].concat(NAMES.map((k) => GC[k])), stray: () => [...stray], cacheBytes: () => cacheBytes, install: install };
   root.PixelArt = api;
   if (asked) install();
