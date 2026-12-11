@@ -1,6 +1,8 @@
 /*
- * map.js: the map, a page of the book (plan.md 2.3). The gate in town opens it. It is drawn on its
- * own canvas (StageArt.map draws the pictures): the town at the bottom, the mountains over it,
+ * map.js: the map, a page of the book (plan.md 2.3). The gate in town opens it. One region of the
+ * world map is one page (regions.js, world-map.md 1.1): a character's map opens at its home's page.
+ * It is drawn on its own canvas (StageArt.map draws the pictures): the town at the bottom, the
+ * region's mountains over it,
  * the next one a faint outline and the rest blank paper, and every mountain's name under it (？
  * for the outline). The ones you can go to glow, slowly brighter and dimmer (with reduced motion
  * they are framed instead and nothing moves).
@@ -13,12 +15,13 @@
  * a mountain draws it in full ('lit', its boss beside it); a mountain not ready in the game
  * (game-core.js STAGES ready) stays an outline.
  *
- *   PlaceMap.open({ places: [{ id, state: 'open' | 'lit' | 'unwritten', name, boss }], town, pick, label,
+ *   PlaceMap.open({ region, places: [{ id, state: 'open' | 'lit' | 'unwritten', name, boss }], town, pick, label,
  *                   hero: { job, look, gear }, card(place), go(id), close(), still, lock() })
+ *       region: the page (a regions.js id; its places are the ones given);
  *       town: the town's name; card: the inside of a place's card (a node); still: reduced motion;
  *       lock: the big 🔒 for an outline (a node; the emoji when not given)
  *   PlaceMap.key(e)    Enter sets out, Esc closes, arrows pick; true when it took the key
- *   PlaceMap.close()   PlaceMap.isOpen()   PlaceMap.view() (where things are, for the test page)
+ *   PlaceMap.close()   PlaceMap.isOpen()   PlaceMap.view() (the page and where things are, for the test page)
  *
  * Plain script after stage-art.js and before game.js (which owns the screens); sets globalThis.PlaceMap.
  */
@@ -29,19 +32,22 @@
   // can go to), down (what was picked when a press began), L (layout), t0, raf, shake }
   let cur = null;
 
-  // Where things sit, as shares of the screen: the town at the bottom, Beckon Mountain right
-  // above its gate, the next mountain up and to the right. On a tall screen everything sits
-  // higher, so the card fits under the town.
-  const SPOTS = {
-    wide: { town: [0.5, 0.8], beckon: [0.5, 0.5], wayglow: [0.73, 0.22] },
-    tall: { town: [0.5, 0.64], beckon: [0.5, 0.42], wayglow: [0.66, 0.18] },
+  // Where things sit on each region's page, as shares of the screen: the town at the bottom, the
+  // region's first mountain right above its gate, the next one up and to the right. On a tall
+  // screen everything sits higher, so the card fits under the town. A region's block adds its page.
+  const PAGES = {
+    east: { // 山海經
+      wide: { town: [0.5, 0.8], beckon: [0.5, 0.5], wayglow: [0.73, 0.22] },
+      tall: { town: [0.5, 0.64], beckon: [0.5, 0.42], wayglow: [0.66, 0.18] },
+    },
   };
   const STEP = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
   const $ = (id) => doc.getElementById(id);
   const now = () => root.performance.now() / 1000;
 
   function layout() {
-    const w = root.innerWidth, h = root.innerHeight, tall = w < h, set = tall ? SPOTS.tall : SPOTS.wide;
+    const page = PAGES[cur.opts.region] || PAGES.east;
+    const w = root.innerWidth, h = root.innerHeight, tall = w < h, set = tall ? page.tall : page.wide;
     const at = (id) => { const f = set[id] || [0.5, 0.12]; return { x: f[0] * w, y: f[1] * h }; };
     return { w: w, h: h, tall: tall, res: Math.min(2, root.devicePixelRatio || 1), s: Math.max(80, Math.min(200, Math.min(w, h) * 0.26)), town: at('town'), at: at };
   }
@@ -307,6 +313,6 @@
     key: key,
     isOpen: () => !!cur,
     /** Where things are now (CSS pixels): the picked place, where you stand, each place's state and middle. */
-    view: () => (cur ? { sel: cur.sel, at: cur.at, s: cur.L.s, places: cur.opts.places.map((p) => ({ id: p.id, state: p.state, x: p.x, y: p.y })) } : null),
+    view: () => (cur ? { region: cur.opts.region, sel: cur.sel, at: cur.at, s: cur.L.s, places: cur.opts.places.map((p) => ({ id: p.id, state: p.state, x: p.x, y: p.y })) } : null),
   };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

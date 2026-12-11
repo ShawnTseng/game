@@ -3,7 +3,8 @@
  * game.js reads and writes the text kept under KEY.
  *
  * Fields: v, chars (the characters on the desk, at most MAX_CHARS, each with its job, name, look,
- * experience, skill tree, stats, the gear it has on, its sack count and the places it won), charSeq,
+ * home region, experience, skill tree, stats, the gear it has on, its sack count and the places it
+ * won), charSeq,
  * items (every piece of gear, worn or not: items.js), found (which rarities of each piece were
  * ever got, for the book later), book (every beast met, defeated and its charms: book.js; the
  * save's, not one character's), auto (練功 while away: who trains where and the hours used today,
@@ -11,8 +12,9 @@
  * newer version is refused, never overwritten.
  *
  * Versions: 1 block 1 (招搖山); 2 block 2, the book (MIGRATIONS[1] fills it from what a version 1
- * save shows: book.js fromV1); 3 block A, 練功 (MIGRATIONS[2]: nobody training yet). The key stays
- * midnight.save.v1: the version is the save's own v.
+ * save shows: book.js fromV1); 3 block A, 練功 (MIGRATIONS[2]: nobody training yet); 4 block W1, the
+ * world map's regions (MIGRATIONS[3]: every character so far started in the east, at 招搖山). The key
+ * stays midnight.save.v1: the version is the save's own v.
  *
  * The new world (12/6, plan.md 2.17) started over under a new name: the old world's saves are
  * neither read nor converted. Each later block that adds data raises VERSION by one, with its step
@@ -35,7 +37,7 @@
   'use strict';
 
   const KEY = 'midnight.save.v1';
-  const VERSION = 3;
+  const VERSION = 4;
   const MAX_CHARS = 8;
   const MAX_NAME = 12; // a character's name: 1 to 12 characters (Chinese, English letters, digits)
   const RUNS_KEPT = 50;
@@ -48,6 +50,14 @@
   const clone = (x) => JSON.parse(JSON.stringify(x));
   const count = (x) => (typeof x === 'number' && Number.isFinite(x) && x >= 0 ? Math.floor(x) : 0);
   const DAY = /^\d{4}-\d{2}-\d{2}$/;
+  // A character's home: the region it started in (regions.js; world-map.md 2.3). Every character
+  // made before the regions started in the east.
+  const HOME = 'east';
+  const REGION_ID = /^[a-z]{1,24}$/;
+  /** A home as it is kept: a region id (one this build does not know is kept: a later build made it), else the east. */
+  function cleanHome(h) {
+    return typeof h === 'string' && REGION_ID.test(h) ? h : HOME;
+  }
 
   // What a character can look like: the names world-art.js draws (WorldArt.LOOKS; test-skills.mjs
   // checks they match). A look keeps only these; one left out is the job's own.
@@ -65,6 +75,11 @@
     1: function (s) { return Object.assign({}, s, { v: 2, book: Book.fromV1(s) }); },
     // 2 -> 3 (block A, 練功): nobody trains yet, no hours used; everything else as it was.
     2: function (s) { return Object.assign({}, s, { v: 3, auto: Auto.fresh() }); },
+    // 3 -> 4 (block W1, the regions): every character so far started in the east; everything else as it was.
+    3: function (s) {
+      const chars = Array.isArray(s.chars) ? s.chars.map(function (c) { return isObj(c) ? Object.assign({}, c, { home: HOME }) : c; }) : s.chars;
+      return Object.assign({}, s, { v: 4, chars: chars });
+    },
   });
 
   /** A look with only the names world-art.js knows. */
@@ -87,16 +102,16 @@
 
   /**
    * A character. name: what it is called (shown over its head, on its map and in the corner);
-   * exp: experience (its level comes from it); runPts: points earned run by run, the way they came
+   * home: the region it started in (regions.js), never changed; exp: experience (its level comes from it); runPts: points earned run by run, the way they came
    * before levels (used when Skills.LEVELS is off); skills: its tree; attrs: the points put into its
    * stats (素質; its job's start comes from the job, skills.js ATTRS); runs, fullAt, afterFull: runs
    * played, the run its tree filled up, runs since; gear: the pieces it has on (item ids or null);
    * pity: its empty elite sacks in a row, per place (items.js); wins: place id -> runs won there
    * (one is enough to light the place on the map and open the next, plan.md 2.3).
    */
-  function freshChar(id, job, look, name) {
+  function freshChar(id, job, look, name, home) {
     return {
-      id: id, job: job, name: cleanName(name), look: cleanLook(look), exp: 0, runPts: 0, skills: {}, attrs: {}, runs: 0, fullAt: null, afterFull: 0,
+      id: id, job: job, name: cleanName(name), look: cleanLook(look), home: cleanHome(home), exp: 0, runPts: 0, skills: {}, attrs: {}, runs: 0, fullAt: null, afterFull: 0,
       gear: { hand: null, body: null, head: null }, pity: {}, wins: {},
     };
   }
@@ -199,7 +214,7 @@
   }
 
   function normChar(c, id) {
-    const out = freshChar(id, c.job, c.look, c.name);
+    const out = freshChar(id, c.job, c.look, c.name, c.home);
     out.exp = count(c.exp);
     out.runPts = count(c.runPts);
     out.runs = count(c.runs);
@@ -411,10 +426,10 @@
     return save.chars.length < MAX_CHARS;
   }
 
-  /** A new character (changes save): a job, a look and a name; Lv 1, an empty tree. null when the desk is full or the job unknown. */
-  function makeChar(save, job, look, name) {
+  /** A new character (changes save): a job, a look, a name and its home (none: the east); Lv 1, an empty tree. null when the desk is full or the job unknown. */
+  function makeChar(save, job, look, name, home) {
     if (!has(Skills.JOBS, job) || !canMake(save)) return null;
-    const c = freshChar(save.charSeq++, job, look, name);
+    const c = freshChar(save.charSeq++, job, look, name, home);
     save.chars.push(c);
     return c;
   }
@@ -542,6 +557,7 @@
     MAX_CHARS: MAX_CHARS,
     MAX_NAME: MAX_NAME,
     LOOKS: LOOKS,
+    HOME: HOME,
     RUNS_KEPT: RUNS_KEPT,
     CODE_PREFIX: CODE_PREFIX,
     MIGRATIONS: MIGRATIONS,

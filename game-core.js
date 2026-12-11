@@ -284,17 +284,18 @@
   // the place you must win first; level: the level of the gear found there (gear goes by the
   // place, not by the monster); suggest: the character level it is made for, on the map's card;
   // ready: written into the book, so it can open. A place not ready is the faint outline with ？
-  // on the map, whatever was won (a mountain until its own block).
+  // on the map, whatever was won (a mountain until its own block). region: the region of the world
+  // map it is in (regions.js), one page of the map each; a region's first place has no after.
   const STAGES = Object.freeze({
     beckon: Object.freeze({
-      id: 'beckon', after: null, level: 1, suggest: 1, ready: true,
+      id: 'beckon', region: 'east', after: null, level: 1, suggest: 1, ready: true,
       mix: [['whiteear', 0, 10, 0], ['spurpig', 15, 9, 12], ['oxfin', 50, 6, 20], ['woodsplit', 110, 5, 30]],
       ring: { kind: 'snakes', first: 40, every: 45 },
       elite: 'backeye', boss: 'floodmoan', bossNear: false,
       hpMul: 0.92, rateMul: 1,
     }),
     wayglow: Object.freeze({
-      id: 'wayglow', after: 'beckon', level: 2, suggest: 10, ready: true,
+      id: 'wayglow', region: 'east', after: 'beckon', level: 2, suggest: 10, ready: true,
       mix: [['threehead', 0, 10, 0], ['gibbon', 25, 5, 13], ['clearmind', 55, 6, 16], ['onehorn', 110, 5, 30]],
       ring: { kind: 'grove', first: 45, every: 50 },
       elite: 'songstripe', boss: 'oldglow', bossNear: true,
@@ -302,6 +303,10 @@
     }),
   });
   const STAGE_IDS = Object.freeze(Object.keys(STAGES));
+  /** A region's places (regions.js), in the order they open: one page of the map. */
+  function regionPlaces(region) {
+    return STAGE_IDS.filter((id) => STAGES[id].region === region);
+  }
 
   /**
    * How a place shows on the map for a character, from its wins (place id -> runs won there):
@@ -2277,6 +2282,7 @@
     STAGES: STAGES,
     STAGE_IDS: STAGE_IDS,
     placeState: placeState,
+    regionPlaces: regionPlaces,
     placeMonsters: placeMonsters,
     glowSpot: glowSpot,
     onRay: onRay,

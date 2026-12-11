@@ -17,6 +17,7 @@
   const Items = window.Items;
   const Book = window.Book; // the book in the library (book.js, which save.js needs too): who you met, named and recorded, and their charms
   const Auto = window.Auto; // 練功 while you are away (auto.js, which save.js needs too): the runs it plays and the hours it counts
+  const Regions = window.Regions; // the world map's regions (regions.js): a character's home, the guess the maker starts from
   // The skill tree's switch lives in skills.js. Off: no Skills button and runs ignore skills; the
   // characters, their levels and the save stay. The levels switch (Skills.LEVELS) is read by save.js.
   const SKILLS_ON = !!Skills.ON;
@@ -745,7 +746,8 @@
     closeGear();
     menu = 'map';
     ['lobbyUi', 'langBox'].forEach(hide);
-    const places = Core.STAGE_IDS.map((id) => {
+    const region = homeOf(c); // one region a page: the character's home (block W2 adds the world page and the others)
+    const places = Core.regionPlaces(region).map((id) => {
       const S = Core.STAGES[id], met = (m) => Book.step(save, m.from || m.type) >= Book.STEP.met;
       return {
         id: id, state: Core.placeState(id, c.wins), name: S.ready ? t('place.' + id) : '？', boss: S.boss, lv: S.suggest, wins: (c.wins && c.wins[id]) || 0,
@@ -753,17 +755,27 @@
       };
     });
     PlaceMap.open({
-      places: places, town: t('place.town'), pick: mapPick(c), label: t('map.title'), still: reduceMotion, lock: lockMark,
+      region: region, places: places, town: t('place.town'), pick: mapPick(c), label: t('map.title'), still: reduceMotion, lock: lockMark,
       hero: { job: c.job, look: c.look || {}, gear: Items.gearLooks(save, c) }, card: mapCardOf, go: startRun, close: closeMap,
     });
   }
 
   /**
-   * The place the map opens at for a character (and the one whose pictures the town draws ahead): the
-   * newest place it can go to and never went, else where it went last, else the farthest it can go.
+   * The region whose page of the map a character sees: its home (save.js), or the first region
+   * made when this build has no places there (a save from a later build, or one edited by hand).
+   */
+  function homeOf(c) {
+    const home = c && c.home;
+    return Regions.has(home) && Core.regionPlaces(home).some((id) => Core.STAGES[id].ready) ? home : Regions.ready()[0];
+  }
+
+  /**
+   * The place the map opens at for a character (and the one whose pictures the town draws ahead), on
+   * its region's page: the newest place it can go to and never went, else where it went last, else
+   * the farthest it can go.
    */
   function mapPick(c) {
-    const can = Core.STAGE_IDS.filter((id) => Core.placeState(id, c.wins) !== 'unwritten');
+    const can = Core.regionPlaces(homeOf(c)).filter((id) => Core.placeState(id, c.wins) !== 'unwritten');
     const went = new Set(save.runs.filter((r) => r.char === c.id).map((r) => r.stage || 'beckon'));
     const fresh = can.filter((id) => Core.placeState(id, c.wins) === 'open' && !went.has(id)).pop();
     const last = Save.lastStage(save, c.id);
@@ -1215,7 +1227,8 @@
   const LOOK_ROWS = [['sex', 'makeSex'], ['face', 'makeFace'], ['hair', 'makeHair'], ['hairColor', 'makeHairColor'], ['skin', 'makeSkin']];
   let armed = null;         // { id, timer } while a 🗑 waits for its second press
   let figs = [];            // the character pictures on the open screen (see drawFigs)
-  // the character maker: { job, look, touched (a look was picked by hand), named (the name was typed in) }
+  // the character maker: { job, look, touched (a look was picked by hand), named (the name was typed in),
+  // guessed (the region this device's language and time zone point to), home (the region it starts in) }
   let make = null;
 
   function hideScreens() {
@@ -1331,8 +1344,8 @@
   }
 
   /**
-   * The character maker: a job, a look and a name (filled in with a free one, ready to use). It
-   * starts on a job you do not have yet.
+   * The character maker: a home, a job, a look and a name (filled in with a free one, ready to use).
+   * It starts on a job you do not have yet, and on the home guessed for this device.
    */
   function showCreate() {
     loadSave();
@@ -1343,13 +1356,25 @@
     const have = new Set(Save.known(save).map((c) => c.job));
     const next = MAKER_JOBS.find((id) => !have.has(id));
     const job = have.size && next ? next : lastJob;
-    make = { job: job, look: jobLook(job), touched: false, named: false };
+    const guessed = Regions.guess(deviceHints());
+    make = { job: job, look: jobLook(job), touched: false, named: false, guessed: guessed, home: Regions.start(guessed) };
     $('btnMakeBack').classList.toggle('hidden', !Save.known(save).length);
     renderCreate();
     show('createOv');
     gearItems();
     show('langBox');
     sfx('page');
+  }
+
+  /**
+   * What the home guess reads on this device (regions.js guess, world-map.md 2.1): its languages and
+   * its time zone, nothing else. Nothing is sent anywhere and nothing is kept: the save keeps only
+   * the home the player picks.
+   */
+  function deviceHints() {
+    let zone = '';
+    try { zone = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) { /* no time zone: the language alone */ }
+    return { languages: Array.from(navigator.languages || []), language: navigator.language || '', timeZone: zone };
   }
 
   /** The name a new character gets unless another is typed: the first default name no character has yet. */
@@ -1374,6 +1399,11 @@
     nameIn.placeholder = def; // emptied, it still shows the name it will get
     if (!make.named) nameIn.value = def; // in the language shown, until a name is typed
     figs = [{ cv: $('makeFig'), kind: 'stage', drawn: '', src: () => make }];
+    // The row of homes: only the regions made, and only when there are two or more to pick from (world-map.md 2.3).
+    const homes = $('makeHome'), can = Regions.ready();
+    homes.textContent = '';
+    homes.classList.toggle('hidden', can.length < 2);
+    if (can.length > 1) for (const id of can) homes.append(homeEl(id));
     const jobs = $('makeJobs');
     jobs.textContent = '';
     for (const id of MAKER_JOBS) {
@@ -1400,6 +1430,34 @@
     updateCreate();
   }
 
+  /**
+   * A region's card in the maker's row of homes: the boss of its first mountain as a shadow, the
+   * region's name under it, and 📍 by the one guessed for this device (read aloud as guessed).
+   */
+  function homeEl(id) {
+    const name = t('region.' + id), first = Core.regionPlaces(id)[0], guessed = id === make.guessed;
+    const label = guessed ? t('look.guess', { name: name }) : name;
+    const b = el('button', 'pick home');
+    b.type = 'button';
+    b.setAttribute('role', 'radio');
+    b.setAttribute('aria-label', label);
+    b.title = label;
+    b.dataset.home = id;
+    if (first) {
+      const img = pic(Core.STAGES[knownPlace(first)].boss, 'chief', '');
+      if (img.classList) img.classList.add('unmet');
+      b.append(img);
+    }
+    b.append(el('span', 'home-name', name));
+    if (guessed) {
+      const pin = el('span', 'home-pin', '📍');
+      pin.setAttribute('aria-hidden', 'true');
+      b.append(pin);
+    }
+    b.addEventListener('click', () => pickHome(id));
+    return b;
+  }
+
   function pickEl(label, fn) {
     const b = el('button', 'pick');
     b.type = 'button';
@@ -1415,7 +1473,7 @@
   function updateCreate() {
     $('makeJobName').textContent = t('hero.' + make.job + '.name');
     document.querySelectorAll('#createOv .pick').forEach((b) => {
-      const on = b.dataset.job ? b.dataset.job === make.job : make.look[b.dataset.part] === b.dataset.v;
+      const on = b.dataset.job ? b.dataset.job === make.job : b.dataset.home ? b.dataset.home === make.home : make.look[b.dataset.part] === b.dataset.v;
       b.setAttribute('aria-checked', on ? 'true' : 'false');
     });
   }
@@ -1424,6 +1482,12 @@
     if (!make || make.job === job) return;
     make.job = job;
     if (!make.touched) make.look = jobLook(job); // each job comes in its own look until you pick one
+    updateCreate();
+  }
+
+  function pickHome(id) {
+    if (!make || make.home === id || !Regions.ready().includes(id)) return;
+    make.home = id;
     updateCreate();
   }
 
@@ -1436,11 +1500,11 @@
 
   function makeNow() {
     if (!make) return;
-    const job = make.job, look = make.look;
+    const job = make.job, look = make.look, home = Regions.ready().includes(make.home) ? make.home : Regions.ready()[0];
     const name = Save.cleanName($('makeName').value) || defaultName(); // nothing left of it: the default
     let id = 0;
     changeSave((sv) => {
-      const c = Save.makeChar(sv, job, look, name);
+      const c = Save.makeChar(sv, job, look, name, home);
       if (c) id = c.id;
       return !!c;
     });

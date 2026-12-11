@@ -97,6 +97,11 @@
     'look.hair': '髮型',
     'look.hairColor': '髮色',
     'look.skin': '膚色',
+    // the maker's row of homes (world-map.md 2.3): the row and the guessed card are read aloud; a card shows its region's name
+    'look.home': '出發地',
+    'look.guess': '{name}，猜的',
+    'region.east': '山海經',
+    'region.west': '希臘',
 
     'info.demo': '△ 示範版：秘密碼現在是在你的瀏覽器產生，用來示範怎麼核對，還不能防止作者作弊。之後會改由伺服器或區塊鏈產生和保管。',
     'seedWords': '毛筆,墨條,硯台,竹簡,桂枝,金玉,祝餘,迷穀,山路,書頁',
@@ -537,6 +542,10 @@
     'look.hair': 'Hair',
     'look.hairColor': 'Hair color',
     'look.skin': 'Skin',
+    'look.home': 'Home',
+    'look.guess': '{name}, guessed',
+    'region.east': 'Mountains and Seas',
+    'region.west': 'Greece',
 
     'info.demo': '△ Demo build: for now the secret code is made in your browser to show how the check works, so it cannot stop the author from cheating yet. Later a server or a blockchain will make and keep it.',
     'seedWords': 'brush,inkstick,inkstone,bamboo,cassia,jade,sategrass,wayglow,trail,page',
