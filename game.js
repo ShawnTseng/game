@@ -406,7 +406,9 @@
   }
 
   function resize() {
-    dpr = Math.min(2, window.devicePixelRatio || 1);
+    // pixel art (?art=pixel) needs the screen's own pixels: a 3x phone given a 2x canvas stretches it 1.5
+    // times and the pixel edges blur; the drawn art keeps the 2x cap (it costs 2.25 times the pixels at 3x)
+    dpr = Math.min(window.PixelArt && window.PixelArt.on ? 3 : 2, window.devicePixelRatio || 1);
     VW = window.innerWidth;
     VH = window.innerHeight;
     canvas.width = Math.round(VW * dpr);
@@ -1055,7 +1057,7 @@
       World.setRes(dpr); // a run draws at the screen's own resolution
       const c = curChar();
       const codes = warmed ? null : [curJob()].concat(stageCodes(c ? warmPlace : null), ['light', 'crate']);
-      warmed = World.warm(codes, 4, { look: c ? c.look : null }) ? true : 'busy';
+      warmed = World.warm(codes, 4, { look: c ? c.look : null, gear: c ? Items.gearLooks(save, c) : null }) ? true : 'busy'; // as the run will draw you
     } else if (warmedPics !== true) {
       warmedPics = World.warmIcons(warmedPics ? null : runPics(), 3) ? true : 'busy';
     }

@@ -888,16 +888,23 @@
     const end = now() + (ms == null ? 1e9 : ms);
     if (codes) {
       queue = [];
-      const look = o && o.look, place = codes.includes('threehead') || codes.includes('oldglow') ? 'wayglow' : 'beckon';
+      const look = o && o.look, gear = o && o.gear, place = codes.includes('threehead') || codes.includes('oldglow') ? 'wayglow' : 'beckon', legs = [];
       for (const code of codes) {
         if (FEET[code] == null) continue;
         for (const facing of [1, -1]) {
-          if (code === 'swordsman') { for (const anim in STILL) for (let f = 0; f < WA.frames(code, anim).frames; f++) queue.push([code, { anim: anim, frame: f, facing: facing, look: look }]); }
+          if (code === 'swordsman') {
+            for (const anim in STILL) for (let f = 0; f < WA.frames(code, anim).frames; f++) {
+              queue.push([code, { anim: anim, frame: f, facing: facing, look: look, gear: gear }]);
+              // a cut, a hurt or a whirl while running has the running legs under it: each step its own picture
+              if (anim !== 'idle' && anim !== 'walk') for (let st = 0; st < 8; st++) legs.push([code, { anim: anim, frame: f, step: st, facing: facing, look: look, gear: gear }]);
+            }
+          }
           else if (code === 'light') { for (let tier = 0; tier < 3; tier++) for (let f = 0; f < 8; f++) queue.push([code, { tier: tier, frame: f }]); }
           else for (let f = 0; f < 8; f++) queue.push([code, { frame: f, facing: facing }]);
         }
       }
       for (let cy = -3; cy < 3; cy++) for (let cx = -4; cx < 4; cx++) queue.push(['@', place, cx, cy]);
+      queue = queue.concat(legs);   // last: a run starts walking, the fight comes a few seconds later
       const rest = codes.filter((c) => FEET[c] == null);
       mDone = rest.length ? M.warm.call(WA, rest, 0, o) : true;
     }
