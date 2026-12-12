@@ -298,6 +298,8 @@
     // the library's book: a beast in its cell, a charm in its frame, the page's seal; the end's row
     // of charms: the charm in its frame, the beast's head on a card's back and in the frame's corner
     bookBeast: [64, 60, 46], charm: [48, 44, 38], seal: [40, 40, 34], endCharm: [36, 36, 34], endBeast: [34, 34, 32], endWho: [20, 20, 18],
+    // a piece's holes (plan.md 2.9): a charm in a tile's or a card's hole, in the bar's, in the list of charms
+    hole: [16, 16, 14], holeBig: [30, 30, 26], holeRow: [34, 34, 30],
   };
   const NARROW = matchMedia('(max-width: 600px)'), MID = matchMedia('(max-width: 760px)');
   function picPx(where) {
@@ -520,12 +522,13 @@
   let sackFlies = [];       // the sacks on their way to the row under ⏸: { e (the event), tile, el, age, go, x, y }
   let bagFigs = [];         // the bag's picture of you in what you have on
   let bagPick = null;       // the id of the piece picked in the bag
+  let holePick = null;      // the hole whose list of charms is open in the bag: { id (the piece), i }
 
   // UI-only effects. These use Math.random: looks only, never game results.
   let dmgNums = [], booms = [], slashes = [], trails = [], heals = [], puffs = [], frosts = [], pillars = [], rayFlashes = [];
   let drumBeat = -9; // when the War Drum last beat (its head gives, rings go out)
   let cracks = [], calls = [], sparks = [], whirls = []; // the Swordsman's: Ground Slam's cracks, War Drum's call going out, seeds cut in the air, Whirlwind
-  let shakeT = 0, hurtT = 0, bombT = 0, healT = 0;
+  let shakeT = 0, hurtT = 0, bombT = 0, healT = 0, blockT = 0, shieldT = 0; // blockT: the shield took a hit; shieldT: it grew back
   // seconds a cut, a monster's last ink flecks, Freeze's frost, a Light Pillar, a crack, the drum's call, a cut seed and a Whirlwind last
   const LIFE = { slash: 0.22, puff: 0.4, frost: 0.45, pillar: 0.4, crack: 0.55, call: 0.6, spark: 0.3, whirl: 0.5 };
   let pose = null;                 // how your job moves in a run (jobPose)
@@ -582,6 +585,7 @@
   function panelOpen() { return PANELS.some(visible) || visible('askOv') || visible('pickOv') || visible('awayOv'); }
   function closePanels() {
     PANELS.forEach(hide);
+    holePick = null;
     dropAsk();
     plan = null;
     bagFigs = [];
@@ -610,7 +614,8 @@
    * skill tree asks first when its plan is not applied.
    */
   function closeByUser() {
-    if (visible('awayOv')) takeAway();
+    if (holePick && visible('bagOv')) closeHolePick(); // a hole's list of charms first, then the bag
+    else if (visible('awayOv')) takeAway();
     else if (visible('askOv')) dropAsk();
     else if (visible('skillsOv') && planDirty() && !saveLocked) ask('ask.apply', applyPlan, closePanels);
     else closePanels();
@@ -1636,7 +1641,7 @@
     gemsBefore = 0; arrowWait = waveWait = Infinity; // the counted moments start over (countMoments)
     inkFly = []; bookAt = null;
     pose = newPose();
-    shakeT = hurtT = bombT = healT = 0;
+    shakeT = hurtT = bombT = healT = blockT = shieldT = 0;
     slotSig = '';
     hudCache = {};
     keys.clear();
@@ -1716,8 +1721,10 @@
       default:
         // trail and heal: the arrows and the lamp's pulse already sound. The Swordsman's own borrow
         // the sounds of the ways they took over from (第 15 塊): a crack the stars' burst, a cut seed
-        // a hit (his crescents: countMoments); the War Drum has its own
-        if (e.t === 'crack') sound.event('boom');
+        // a hit (his crescents: countMoments); the War Drum has its own. A charm's small shield taking
+        // a hit borrows a Woodsplit Turtle's shell: a knock (12/12, plan.md 2.9)
+        if (e.t === 'block') sound.event('shell');
+        else if (e.t === 'crack') sound.event('boom');
         else if (e.t === 'cut') sound.event('dmg');
         else if (e.t === 'cry') sfx('drum'); // the War Drum going in (its beats: 'drum')
         break;
@@ -1877,6 +1884,8 @@
         case 'cry': calls.push({ x: e.x, y: e.y, r: e.r, age: 0 }); drumBeat = state.time; break;
         case 'drum': drumBeat = state.time; break;
         case 'cut': if (sparks.length < 40) sparks.push({ x: e.x, y: e.y, age: 0 }); break;
+        case 'block': blockT = 0.3; break;
+        case 'shield': shieldT = 0.3; break;
         case 'heal':
           healT = 0.5;
           if (heals.length < 12) heals.push({ dx: (Math.random() - 0.5) * 34, age: 0 });
@@ -2025,6 +2034,8 @@
     age(trails, 0.25);
     age(heals, 0.7);
     healT = Math.max(0, healT - dt);
+    blockT = Math.max(0, blockT - dt);
+    shieldT = Math.max(0, shieldT - dt);
     shakeT = Math.max(0, shakeT - dt);
     hurtT = Math.max(0, hurtT - dt);
     bombT = Math.max(0, bombT - dt);
@@ -2546,6 +2557,20 @@
       ctx.arc(p.x, p.y, 46, 0, Math.PI * 2);
       ctx.fillStyle = g;
       ctx.fill();
+    }
+    // a charm's small shield (plan.md 2.9): a solid ring round you while it holds, thinner as it is
+    // used up; it flashes out when it takes a hit and grows in again when it is back (0.3 s each)
+    if (p.shield > 0 || blockT > 0) {
+      const full = state.mods.shield > 0 ? Math.min(1, p.shield / state.mods.shield) : 0;
+      const grow = shieldT > 0 && !reduceMotion ? 1 - shieldT / 0.3 : 1, out = blockT > 0 && !reduceMotion ? 1 + (0.3 - blockT) * 1.2 : 1;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y - 4, 30 * grow * out, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(38,40,58,' + (blockT > 0 ? (blockT / 0.3) * 0.8 : 0.55).toFixed(3) + ')';
+      ctx.lineWidth = blockT > 0 ? 3 : 1.5 + 2 * full;
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(251,246,234,0.7)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
     }
     const blink = p.inv > 0 && Math.floor(nowSec * 14) % 2 === 0;
     ctx.globalAlpha = blink ? 0.35 : 1;
@@ -4126,6 +4151,7 @@
     }
     // the book: who came, who fell, and each charm drawn as its kind first fell (sealed with the run)
     bookRun = Book.applyRun(save, { stage: st.stage, met: st.met, tally: st.tally, draws: st.charmDraws });
+    if (c) Items.fillHoles(save, c.id); // a charm that came goes into an empty hole of what you have on (UI-PRINCIPLES 1)
     // you were here: 練功's away time starts after this run (hours already waiting are played in town first)
     if (!Auto.due(save.auto, Date.now(), AUTO_HOUR)) Auto.here(save, Date.now());
     writeSave();
@@ -4136,6 +4162,48 @@
 
   // What a piece adds, by its picture (the skill slots' own): attack, health, moving.
   const STAT_PIC = { hand: 'slot.power', body: 'slot.hp', head: 'slot.move' };
+  // What a charm in a hole does (items.js CHARMS), by its picture and its word: moving as a hat's
+  // boot, health back as the level-up's healing heart, the small shield its own.
+  const FX_PIC = { 'player.speed': 'slot.move', 'player.regen': 'stat.heal', 'player.shield': 'hud.shield' };
+  /**
+   * A charm's effect as it shows: its picture and number (+3%, 2／分, 3), its words read aloud; with
+   * words, its picture, words and number (跑速 +3%, 回血 2／分, 小盾 3: the book, which tells a beast's
+   * story and what its charm does, plan.md 2.15).
+   */
+  function fxEl(stat, v, where, cls, words) {
+    const box = el('span', cls || 'fx'), say = t('fx.' + stat, { v: v });
+    if (words) box.append(pic(FX_PIC[stat], where || 'gear', ''), el('span', null, say));
+    else {
+      const n = el('span', null, t('fxn.' + stat, { v: v }));
+      n.setAttribute('aria-hidden', 'true');
+      box.append(pic(FX_PIC[stat], where || 'gear', say), n);
+    }
+    return box;
+  }
+  /** What a charm's name stands for in this build, or null: only CHARMS' own names (a hand-made save could say 'constructor'). */
+  function charmDef(type) { return Object.prototype.hasOwnProperty.call(Items.CHARMS, type) ? Items.CHARMS[type] : null; }
+  /** What a beast's charm does in a hole, as fxEl shows it; null for one this build gives no effect. */
+  function charmFx(type, where, cls, words) {
+    const f = charmDef(type);
+    return f ? fxEl(f.stat, f.v, where, cls, words) : null;
+  }
+  /** A charm's effect in words, to read aloud. */
+  function charmSay(type) {
+    const f = charmDef(type);
+    return f ? t('fx.' + f.stat, { v: f.v }) : '';
+  }
+  /** A piece's holes as small marks (no words): an empty one a dashed ring, a full one its charm's picture. */
+  function holesEl(it, where) {
+    const n = Items.holeCount(it);
+    if (!n) return null;
+    const box = el('span', 'holes');
+    Items.holesOf(it).forEach((type) => {
+      const h = el('span', 'hole' + (type ? ' full' : ''));
+      if (type) h.append(charmDef(type) ? pic('charm.' + type, where || 'hole', t('charm.' + type)) : el('span', 'hole-unknown', '？'));
+      box.append(h);
+    });
+    return box;
+  }
   // A star per rarity (★ 普通 to ★★★★ 傳說, more is rarer), with the frame's shape and the word: never
   // colour alone (Shawn is red-green colour-blind, and 精良's blue and 稀有's purple look alike to him).
   const RARE_MARK = { 1: '★', 2: '★★', 3: '★★★', 4: '★★★★' };
@@ -4188,7 +4256,8 @@
     box.classList.toggle('turning', !!turning);
     box.style.setProperty('--wait', ((wait || 0) / 1000).toFixed(2) + 's');
     const c = runChar && Save.char(save, runChar.id);
-    loot.items.forEach((it, i) => {
+    loot.items.forEach((got, i) => {
+      const it = save.items.find((x) => x.id === got.id) || got; // the save's own: its holes as they are now
       const b = Items.BASES[it.base], st = Items.statOf(it);
       const card = el('div', 'loot-card r' + it.rare);
       card.style.setProperty('--i', String(i));
@@ -4206,6 +4275,8 @@
       const cmp = c ? Items.compare(save, c, it) : 0;
       if (cmp) stat.append(el('span', cmp > 0 ? 'loot-up' : 'loot-down', cmp > 0 ? ' ▲' : ' ▼'));
       front.append(rareEl(it, 'loot-rare'), art, el('span', 'loot-name', t('eq.' + it.base)), stat);
+      const holes = holesEl(it, 'hole'); // its holes: a charm goes in on its own once it is on
+      if (holes) front.append(holes);
       if (c) {
         const isOn = c.gear[b.slot] === it.id;
         const btn = el('button', 'loot-wear' + (isOn ? ' on' : ''), t(isOn ? 'loot.worn' : 'loot.wear'));
@@ -4221,7 +4292,7 @@
 
   /** 穿上: the piece goes on (the one it replaces stays in the bag); every card's ▲ ▼ and button follow. */
   function wearPiece(id) {
-    if (!runChar || !changeSave((s) => Items.wear(s, runChar.id, id))) return;
+    if (!runChar || !changeSave((s) => Items.wear(s, runChar.id, id) && (Items.fillHoles(s, runChar.id), true))) return;
     if (gearChanged()) heroWarm = false; // you look different now: draw you ahead for 再出發
     const focusAt = [...$('lootCards').querySelectorAll('button')].findIndex((b) => b === document.activeElement);
     renderLoot(false, 0);
@@ -4255,8 +4326,9 @@
    * What a beast drops, said as a bestiary says it (owner, 12/9: the chance and the frame alone
    * were not read): its charm in its rarity's frame (empty until got), the charm's name (？ until
    * the beast is named: the name would give the beast's away), its rarity (stars and word, the
-   * frame's colour behind the word), 掉落 25%, and then ✓ 拿到了 (×2 for more: a run still draws it,
-   * for the holes in gear) or how soon the sure one comes.
+   * frame's colour behind the word), what it does in a hole of gear (跑速 +3%: plan.md 2.9, what you
+   * go for), and then 掉落 25% and how soon the sure one comes, or ✓ 拿到了 (a charm is one of a kind:
+   * once got it drops no more, so its chance goes).
    */
   function dropEl(c) {
     const o = c.odds, got = c.got > 0;
@@ -4264,8 +4336,12 @@
     const words = el('div', 'bc-words');
     words.append(el('b', 'bc-cname', c.step >= Book.STEP.named ? t('charm.' + c.type) : '？'));
     const line = el('span', 'bc-line');
-    line.append(rareEl({ rare: o.rare }, 'bc-rare'), el('span', 'bc-pct', t('book.drop', { pct: pctText(o.got, o.total) })));
-    words.append(line, el('span', 'bc-state', got ? t('book.got') + (c.got > 1 ? ' ×' + c.got : '') : sureText(o)));
+    line.append(rareEl({ rare: o.rare }, 'bc-rare'));
+    if (!got) line.append(el('span', 'bc-pct', t('book.drop', { pct: pctText(o.got, o.total) })));
+    words.append(line);
+    const fx = charmFx(c.type, 'gear', 'fx bc-fx', true);
+    if (fx) words.append(fx);
+    words.append(el('span', 'bc-state', got ? t('book.got') : sureText(o)));
     box.append(charmFrame(c.type, o.rare, got, 'charm'), words);
     return box;
   }
@@ -4358,8 +4434,6 @@
     lead.append(title, el('span', 'end-charms-rule', t('book.rule')));
     head.append(lead);
     box.append(head);
-    const had = {}; // what the book holds now (this run's draws are in it)
-    for (const c of Book.page(save, bookRun.page).cells) had[c.type] = c.got;
     const turning = !reduceMotion, wait = turning ? lootWait() : 0;
     box.classList.toggle('turning', turning);
     box.style.setProperty('--wait', (wait / 1000).toFixed(2) + 's');
@@ -4376,9 +4450,9 @@
       const words = el('div', 'cc-words'), name = el('span', 'cc-name');
       name.append(el('b', null, t('charm.' + d.type)), rareEl({ rare: d.rare }, 'cc-rare'));
       words.append(name);
-      // none this time: how soon the sure one comes, or, when the book has it already, that it does
+      // none this time: how soon the sure one comes (a beast whose charm the book has draws no more)
       if (d.got) words.append(el('span', 'cc-state', t('book.got')));
-      else words.append(el('span', 'cc-state', t('book.miss')), el('span', 'cc-sure', had[d.type] > 0 ? t('book.had') : sureText(o)));
+      else words.append(el('span', 'cc-state', t('book.miss')), el('span', 'cc-sure', sureText(o)));
       if (d.first) { // in the words' flow, beside ✓: on a narrow card it never covers the name
         const mark = el('span', 'cc-new');
         mark.append(pic('hud.book', 'tool', ''), t('book.new'));
@@ -4413,12 +4487,15 @@
   function pieceV(slot, v) {
     return '+' + v + (slot === 'body' ? '' : '%');
   }
-  /** ⚔ ♥ 💨: what a run would start with, from the run's own sums (GameCore.heroNumbers), gear included. */
+  /** ⚔ ♥ 💨 (and a charm's healing and shield once one gives them): what a run would start with, from the run's own sums (GameCore.heroNumbers), gear included. */
   function bagNumbers(c) {
     const gear = Book.addTotals(Items.gearTotals(save, c), Book.bonus(save));
     const n = Core.heroNumbers(c.job, SKILLS_ON ? c.skills : null, gear, SKILLS_ON ? c.attrs : null);
     const pct = (v) => '+' + Math.round(v * 10) / 10 + '%';
-    return [['slot.power', pct(n.dmg)], ['slot.hp', String(Math.round(n.hp))], ['slot.move', pct(n.speed)]];
+    const out = [['slot.power', pct(n.dmg)], ['slot.hp', String(Math.round(n.hp))], ['slot.move', pct(n.speed)]];
+    // what only a charm gives (plan.md 2.9), once one does: its picture and number, as the charm shows it
+    for (const k of ['regen', 'shield']) if (n[k] > 0) out.push([FX_PIC['player.' + k], t('fxn.player.' + k, { v: n[k] }), t('fx.player.' + k, { v: n[k] })]);
+    return out;
   }
 
   /**
@@ -4454,12 +4531,14 @@
     if (!c) return;
     const on = Items.worn(save, c), rows = bagRows(c);
     if (bagPick && !save.items.some((it) => it.id === bagPick)) bagPick = null;
+    if (holePick && holePick.id !== bagPick) holePick = null;
     bagFigs = [{ cv: $('bagFig'), kind: 'body', still: true, drawn: '', src: () => curChar() || c }];
     const nums = $('bagNums');
     nums.textContent = '';
-    for (const [code, text] of bagNumbers(c)) {
-      const n = el('span', 'bag-num');
-      n.append(pic(code, 'stat'), el('b', null, text));
+    for (const [code, text, say] of bagNumbers(c)) {
+      const n = el('span', 'bag-num'), b = el('b', null, text);
+      if (say) b.setAttribute('aria-hidden', 'true'); // a charm's: its picture reads it aloud in words
+      n.append(pic(code, 'stat', say), b);
       nums.append(n);
     }
     const slots = $('bagSlots');
@@ -4510,7 +4589,10 @@
     art.append(piecePic(it, 'piece'));
     const v = el('span', 'tile-v');
     v.append(pic(STAT_PIC[b.slot], 'tile', ''), pieceV(b.slot, st.v));
-    frame.append(stars, art, el('span', 'tile-name', t('eq.' + it.base)), v);
+    frame.append(stars, art);
+    const holes = holesEl(it, 'hole');
+    if (holes) frame.append(holes);
+    frame.append(el('span', 'tile-name', t('eq.' + it.base)), v);
     if (!mine) art.append(lockMark());
     btn.append(frame);
     btn.addEventListener('click', () => pickPiece(it.id));
@@ -4520,6 +4602,7 @@
   /** A press on a piece picks it for the bar along the bottom: 穿上 there puts it on, 脫下 takes it off. */
   function pickPiece(id) {
     bagPick = id;
+    holePick = null;
     document.querySelectorAll('#bagOv .bag-tile[data-id]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.id === id ? 'true' : 'false'));
     const c = curChar();
     if (c) renderBagPick(c);
@@ -4554,6 +4637,7 @@
     } else {
       stat.append(' ' + pieceV(b.slot, st.v));
     }
+    renderPickHoles(c, it, mine);
     const btn = $('btnBagWear'), lock = $('pickLock');
     btn.classList.toggle('hidden', !mine);
     lock.classList.toggle('hidden', mine);
@@ -4567,15 +4651,118 @@
   }
 
   /**
+   * The picked piece's holes in the bar (plan.md 2.9; 0 to 2 by its rarity): a full one shows its
+   * charm and what it does (跑速 +3%), an empty one a dashed ring with ＋. Pressing one opens the list
+   * of your charms over the bar (holePick). Another job's piece: the marks only, nothing to press.
+   */
+  function renderPickHoles(c, it, mine) {
+    const box = $('pickHoles');
+    box.textContent = '';
+    const holes = Items.holesOf(it);
+    box.classList.toggle('hidden', !holes.length);
+    const owned = Items.charms(save).length > 0;
+    holes.forEach((type, i) => {
+      const btn = el('button', 'hole-btn' + (type ? ' full' : ''));
+      btn.type = 'button';
+      btn.dataset.hole = String(i);
+      btn.setAttribute('aria-expanded', holePick && holePick.id === it.id && holePick.i === i ? 'true' : 'false');
+      const ring = el('span', 'hole big' + (type ? ' full' : ''));
+      if (type) ring.append(charmDef(type) ? pic('charm.' + type, 'holeBig', '') : el('span', 'hole-unknown', '？'));
+      else ring.append(el('span', 'hole-plus', '＋'));
+      btn.append(ring);
+      const fx = type && charmFx(type, 'gear');
+      if (fx) btn.append(fx);
+      btn.setAttribute('aria-label', type ? (t('charm.' + type) + ' ' + charmSay(type)).trim() : t('hole.empty'));
+      btn.disabled = !mine || saveLocked || (!type && !owned);
+      btn.addEventListener('click', () => toggleHolePick(it.id, i));
+      box.append(btn);
+    });
+    renderHolePick(it);
+  }
+
+  /** A hole pressed: its list of charms opens over the bar (pressed again, it closes). */
+  function toggleHolePick(id, i) {
+    holePick = holePick && holePick.id === id && holePick.i === i ? null : { id: id, i: i };
+    const c = curChar();
+    if (c) renderBagPick(c);
+    const first = holePick ? document.querySelector('#holePick button') : document.querySelector('#pickHoles [data-hole="' + i + '"]');
+    if (first) first.focus();
+  }
+  function closeHolePick() {
+    const was = holePick;
+    holePick = null;
+    const c = curChar();
+    if (c) renderBagPick(c);
+    const back = was && document.querySelector('#pickHoles [data-hole="' + was.i + '"]');
+    if (back) back.focus();
+  }
+
+  /**
+   * The list over the bar for the pressed hole: 拔下 first when it holds one (the charm is as it was),
+   * then every charm you have, the rarest first: its picture in its rarity's frame, its name, what it
+   * does, and where it is now when it is in a piece (that piece's picture: pressed, it moves here).
+   */
+  function renderHolePick(it) {
+    const box = $('holePick');
+    box.textContent = '';
+    const open = !!holePick && holePick.id === it.id;
+    box.classList.toggle('hidden', !open);
+    if (!open) return;
+    box.setAttribute('aria-label', t('hole.list'));
+    const here = Items.holesOf(it)[holePick.i];
+    if (here) {
+      const out = el('button', 'hole-row out', t('hole.pull'));
+      out.type = 'button';
+      out.addEventListener('click', () => holeDo(null));
+      box.append(out);
+    }
+    const list = Items.charms(save).sort((a, b) => (Fair.CHARM_RARE[b] || 0) - (Fair.CHARM_RARE[a] || 0));
+    for (const type of list) {
+      if (type === here) continue;
+      // its frame and what it does (a picture and a number): what you pick by; its name and where it is are read aloud
+      const row = el('button', 'hole-row r' + (Fair.CHARM_RARE[type] || 2));
+      row.type = 'button';
+      row.dataset.charm = type;
+      row.append(charmFrame(type, Fair.CHARM_RARE[type] || 2, true, 'holeRow'), charmFx(type, 'gear', 'fx hole-fx'));
+      const at = Items.charmAt(save, type);
+      if (at) { // in a piece now: that piece's picture
+        const w = el('span', 'hole-at');
+        w.append(piecePic(at.item, 'tile'));
+        row.append(w);
+      }
+      row.setAttribute('aria-label', [t('charm.' + type), charmSay(type), at ? t('eq.' + at.item.base) : ''].filter(Boolean).join('，'));
+      row.addEventListener('click', () => holeDo(type));
+      box.append(row);
+    }
+  }
+
+  /** 插 (type) or 拔下 (null) in the pressed hole; the numbers it changes bump, the list closes. */
+  function holeDo(type) {
+    const h = holePick, c0 = curChar();
+    if (!h || !c0) return;
+    const before = bagNumbers(c0).map((x) => x[1]).join('|');
+    if (!changeSave((s) => (type ? Items.insert(s, h.id, h.i, type) : Items.pull(s, h.id, h.i)))) return;
+    holePick = null;
+    renderBag();
+    const c = curChar(), after = c ? bagNumbers(c).map((x) => x[1]) : [];
+    if (!reduceMotion && after.join('|') !== before) [...$('bagNums').children].forEach((n) => n.classList.add('bump'));
+    const back = document.querySelector('#pickHoles [data-hole="' + h.i + '"]');
+    if (back) back.focus();
+    sfx(type ? 'pick' : 'tick');
+  }
+
+  /**
    * 穿上 or 脫下 for the picked piece: it goes on (the one it replaces goes into the bag) or back
    * into the bag; a number it changed bumps, and the focus follows the piece to where it is now.
+   * Either way the empty holes of what you have on take the charms that do nothing now
+   * (Items.fillHoles): a piece you put on takes over the charms of the one it replaced.
    */
   function bagWear() {
     const id = bagPick, c0 = curChar(), it = id && save.items.find((x) => x.id === id);
     if (!it || !c0) return;
     const slot = Items.BASES[it.base].slot, off = c0.gear[slot] === id;
     const before = bagNumbers(c0).map((x) => x[1]);
-    if (!changeSave((s) => (off ? Items.takeOff(s, curId, slot) : Items.wear(s, curId, id)))) return;
+    if (!changeSave((s) => (off ? Items.takeOff(s, curId, slot) : Items.wear(s, curId, id)) && (Items.fillHoles(s, curId), true))) return;
     gearChanged();
     renderBag();
     const c = curChar(), after = c ? bagNumbers(c).map((x) => x[1]) : before;

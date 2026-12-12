@@ -18,7 +18,8 @@
  *          mountain 1, the next one 2); the place's pieces are its level's, never a monster's (plan.md 2.8)
  *   rare   rarity: 1 普通, 2 精良, 3 稀有, 4 傳說 (everything that drops shares these four, plan.md 2.10)
  *   plus   強化, 0 until that step
- *   holes  one entry per hole, null while empty (a beast's charm goes in later, plan.md 2.9); how many follows the rarity
+ *   holes  one entry per hole, how many by its rarity (HOLES): null while empty, else the beast whose charm
+ *          is in it (CHARMS, plan.md 2.9; a beast this build does not know is kept and adds nothing)
  *   src    where it came from: { how: 'drop', at (local day), char, job, stage, from (the monster
  *          type), run (the save's run number), seal, draw, table }
  *
@@ -28,6 +29,7 @@
  *   chars[].pity  { '<stage>.elite': elite draws in a row that left no sack }; none yet = the first one is sure
  *   found         { base: { r } }: r has bit k-1 set once rarity k of that piece was ever got (the
  *                 collection book, roadmap 10; 強化's stamps join the same entry, roadmap 13)
+ *   book          (book.js's) which charms are got: a charm goes into a hole once its beast's line has got > 0
  *   stats         gearGot (pieces received), gearWorn (穿上 pressed)
  */
 (function (root, factory) {
@@ -92,6 +94,31 @@
   const STAGES = deepFreeze({
     beckon: { lv: 1, elite: 'beckon.elite.2', sure: 'beckon.elite.sure.2', boss: 'beckon.boss.2' },
     wayglow: { lv: 2, elite: 'wayglow.elite.1', sure: 'wayglow.elite.sure.1', boss: 'wayglow.boss.1' },
+  });
+
+  // What a beast's charm (獸身上的東西, plan.md 2.9) does in a hole of a piece you have on: one simple
+  // number from the old book's line (world/facts.md), of three kinds: moving +% (player.speed, as a
+  // hat), health back a minute (player.regen) and a small shield that takes hits first and is full
+  // again a minute after its first hit (player.shield; GameCore.REGEN_EVERY, SHIELD_BACK). Your person
+  // is never knocked back in a run, so 不畏 (「佩之不畏」→ 不被擊退) is a shield for now; 不畏, 不聾, 不惑
+  // and 不迷 as such wait for the mountains whose beasts frighten, roar or lead astray. By rarity
+  // (Fair.CHARM_RARE: a small beast ★★, the elite ★★★, the boss ★★★★): healing and shield 2, 3, 4,
+  // speed 3, 4, 5 (12/12, on the WINRATE seeds of test-sim.mjs). A charm is one of a kind: the book
+  // has it or not (a beast that gave its charm draws no more, book.js), it sits in one hole at a time,
+  // and it is never used up: pulled out, it is as it was. Every source only adds (plan.md 2.8).
+  const CHARMS = deepFreeze({
+    whiteear: { stat: 'player.speed', v: 3 },   // 狌狌「食之善走」
+    spurpig: { stat: 'player.shield', v: 2 },   // 狸力「見則其縣多土功」: earth heaped into a bank
+    oxfin: { stat: 'player.regen', v: 2 },      // 鯥「冬死而夏生，食之無腫疾」
+    woodsplit: { stat: 'player.shield', v: 2 }, // 旋龜 (「佩之不聾」 waits for a mountain that roars): its shell
+    backeye: { stat: 'player.shield', v: 3 },   // 猼訑「佩之不畏」
+    floodmoan: { stat: 'player.regen', v: 4 },  // 長右「見則郡縣大水」: the water rises, and your health with it
+    threehead: { stat: 'player.regen', v: 2 },  // 𪁺𩿧「食之無臥」: it never needs to lie down
+    gibbon: { stat: 'player.regen', v: 2 },     // 白猿: the book says nothing of it; its hill 「多棪木」, whose fruit is eaten (郭璞)
+    clearmind: { stat: 'player.speed', v: 3 },  // 灌灌「佩之不惑」: it goes straight where it means to
+    onehorn: { stat: 'player.shield', v: 2 },   // 兕: the book says nothing of it; nothing pushes it
+    songstripe: { stat: 'player.speed', v: 4 }, // 鹿蜀「佩之宜子孫」: a horse
+    oldglow: { stat: 'player.speed', v: 5 },    // 迷穀「佩之不迷」: never lost, the shortest way
   });
 
   // ---------------------------------------------------------------- pieces
@@ -233,14 +260,101 @@
     return out;
   }
 
-  /** What a character's gear adds, as stat totals for GameCore.createGame({ gear }). */
+  /** What a character's gear adds, the charms in its holes with it, as stat totals for GameCore.createGame({ gear }). */
   function gearTotals(save, c) {
     const out = {}, w = worn(save, c);
     for (const s of SLOTS) {
       const st = w[s] && statOf(w[s]);
       if (st) out[st.stat] = (out[st.stat] || 0) + st.v;
     }
+    for (const type of wornCharms(save, c)) out[CHARMS[type].stat] = (out[CHARMS[type].stat] || 0) + CHARMS[type].v;
     return out;
+  }
+
+  // ---------------------------------------------------------------- holes (plan.md 2.9)
+
+  /** How many holes a piece has: by its rarity (HOLES), 0 for a rarity this build does not know. */
+  function holeCount(it) {
+    return (it && RARITIES.indexOf(it.rare) >= 0) ? HOLES[it.rare - 1] : 0;
+  }
+  /** A piece's holes as they show: holeCount entries, each the beast whose charm is in it or null. */
+  function holesOf(it) {
+    const out = [];
+    for (let i = 0; i < holeCount(it); i++) out.push(it.holes && typeof it.holes[i] === 'string' ? it.holes[i] : null);
+    return out;
+  }
+  /** Whether the save has a beast's charm: one this build knows, got in the book (book.js). */
+  function hasCharm(save, type) {
+    return has(CHARMS, type) && !!save && has(save.book, type) && !!save.book[type] && save.book[type].got > 0;
+  }
+  /** Where a charm sits: { item, i } (the first hole that holds it), or null when it is in none. */
+  function charmAt(save, type) {
+    for (const it of save.items || []) {
+      const h = holesOf(it), i = h.indexOf(type);
+      if (i >= 0) return { item: it, i: i };
+    }
+    return null;
+  }
+  /** Every charm the save has, in CHARMS' order (the book's: place by place, as the map's card shows them). */
+  function charms(save) {
+    return Object.keys(CHARMS).filter(function (type) { return hasCharm(save, type); });
+  }
+  /** The charms in the holes of what a character has on: each kind once, only one the save has. */
+  function wornCharms(save, c) {
+    const w = worn(save, c), out = [];
+    for (const s of SLOTS) {
+      for (const type of w[s] ? holesOf(w[s]) : []) if (type && hasCharm(save, type) && out.indexOf(type) < 0) out.push(type);
+    }
+    return out;
+  }
+
+  /**
+   * 插: a charm the save has into hole i of a piece (changes save). It leaves the hole it was in
+   * (one charm, one hole), and whatever was in this hole is out, as it was. False when it cannot.
+   */
+  function insert(save, itemId, i, type) {
+    const it = findItem(save, itemId);
+    if (!it || !Number.isInteger(i) || i < 0 || i >= holeCount(it) || !hasCharm(save, type)) return false;
+    for (const o of save.items) {
+      if (!Array.isArray(o.holes)) continue;
+      for (let k = 0; k < o.holes.length; k++) if (o.holes[k] === type) o.holes[k] = null;
+    }
+    while (it.holes.length < holeCount(it)) it.holes.push(null);
+    it.holes[i] = type;
+    return true;
+  }
+  /** 拔: hole i of a piece empty again (changes save); the charm is as it was. False when it held nothing. */
+  function pull(save, itemId, i) {
+    const it = findItem(save, itemId);
+    if (!it || !Number.isInteger(i) || i < 0 || i >= holeCount(it) || !Array.isArray(it.holes) || it.holes[i] == null) return false;
+    it.holes[i] = null;
+    return true;
+  }
+
+  /**
+   * The empty holes of what a character has on take charms that do nothing now (changes save): one in
+   * no hole, or in a piece nobody has on; the rarest first, then CHARMS' order. A charm in what another
+   * character has on stays. Called when what you have on changes and when a charm comes (UI-PRINCIPLES
+   * 1: what the system can do itself, it does), so a piece you put on takes over the charms of the one
+   * it replaced. Returns how many went in.
+   */
+  function fillHoles(save, charId) {
+    const c = charOf(save, charId);
+    if (!c) return 0;
+    const on = wornIds(save), w = worn(save, c);
+    const idle = charms(save).filter(function (type) { const at = charmAt(save, type); return !at || !on.has(at.item.id); })
+      .sort(function (a, b) { return (Fair.CHARM_RARE[b] || 0) - (Fair.CHARM_RARE[a] || 0); }); // stable: CHARMS' order within a rarity
+    let n = 0;
+    for (const s of SLOTS) {
+      const it = w[s];
+      if (!it) continue;
+      holesOf(it).forEach(function (type, i) {
+        if (type || !idle.length) return;
+        insert(save, it.id, i, idle.shift());
+        n++;
+      });
+    }
+    return n;
   }
 
   /** How a character looks in its gear: { hand, body, head } look names for world-art.js, or null. */
@@ -379,6 +493,7 @@
     BAG_MAX: BAG_MAX,
     BAG_ORDER: BAG_ORDER,
     STATS: STATS,
+    CHARMS: CHARMS,
     BASES: BASES,
     STAGES: STAGES,
     statOf: statOf,
@@ -392,6 +507,15 @@
     openSacks: openSacks,
     worn: worn,
     gearTotals: gearTotals,
+    holeCount: holeCount,
+    holesOf: holesOf,
+    hasCharm: hasCharm,
+    charmAt: charmAt,
+    charms: charms,
+    wornCharms: wornCharms,
+    insert: insert,
+    pull: pull,
+    fillHoles: fillHoles,
     gearLooks: gearLooks,
     compare: compare,
     bag: bag,

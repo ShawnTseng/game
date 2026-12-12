@@ -378,9 +378,19 @@
     mods.hp = tot['player.hp'] || 0;
     mods.speed = pct('player.speed');
     mods.pickup = pct('player.pickup');
+    mods.regen = Math.max(0, tot['player.regen'] || 0);
+    mods.shield = Math.max(0, tot['player.shield'] || 0);
     return Object.freeze(mods);
   }
   const NO_MODS = skillMods({});
+
+  // What only a beast's charm in a hole of gear adds (items.js CHARMS, plan.md 2.9), never a skill:
+  // player.regen heals that much health every minute; player.shield is a small shield of that much
+  // health, taken off a hit before your health, and full again SHIELD_BACK seconds after it was
+  // first hit. Neither draws a number, and at 0 neither runs, so a run without them plays as before.
+  const GEAR_STATS = Object.freeze(SKILL_STATS.concat(['player.regen', 'player.shield']));
+  const REGEN_EVERY = 60;   // seconds: player.regen is the health healed in this long
+  const SHIELD_BACK = 60;   // seconds after the shield first took a hit until it is full again
 
   /** The run's sack rules (items.js lootRules), its tables checked against Fair.LOOT_TABLES; null without them. */
   function cleanLoot(L) {
@@ -413,7 +423,7 @@
   function cleanGear(gear) {
     const out = {};
     if (!gear || typeof gear !== 'object') return out;
-    for (const k of SKILL_STATS) {
+    for (const k of GEAR_STATS) {
       const v = gear[k];
       if (typeof v === 'number' && Number.isFinite(v) && v !== 0) out[k] = v;
     }
@@ -434,13 +444,17 @@
 
   /**
    * What a hero starts a run with, as the bag shows it (items.md: the numbers people see come from
-   * the run's own sums, gear included): { dmg: its own attack +%, hp: max HP, speed: moving +% }.
+   * the run's own sums, gear included): { dmg: its own attack +%, hp: max HP, speed: moving +%,
+   * regen: health healed every REGEN_EVERY s, shield: the small shield's health }.
    * skills, gear and attrs (the points put into stats) as createGame takes them.
    */
   function heroNumbers(heroId, skills, gear, attrs) {
     const hero = HEROES.find(function (h) { return h.id === heroId; }) || HEROES[0];
     const tot = statTotals(hero, Skills.ON && skills ? Skills.clean(hero.id, skills) : {}, cleanGear(gear), Skills.cleanAttrs(attrs));
-    return { dmg: tot[hero.weapon + '.dmg'] || 0, hp: PLAYER_HP + (tot['player.hp'] || 0), speed: tot['player.speed'] || 0 };
+    return {
+      dmg: tot[hero.weapon + '.dmg'] || 0, hp: PLAYER_HP + (tot['player.hp'] || 0), speed: tot['player.speed'] || 0,
+      regen: tot['player.regen'] || 0, shield: tot['player.shield'] || 0,
+    };
   }
 
   // Each job's own skill (skills.js ACTIVE, read with Skills.val): whirl, freeze and pillar go off
@@ -561,6 +575,7 @@
       lead: ownLv > 0 ? 'm:' + own : null,
       player: {
         x: 0, y: 0, r: PLAYER_R, hp: PLAYER_HP + mods.hp, maxHp: PLAYER_HP + mods.hp, inv: 0,
+        shield: mods.shield, shieldT: 0, regenAcc: 0, // a charm's shield (full at the start) and healing (charmStep)
         level: 1, xp: 0, xpNext: xpNeed(1),
         weapons: weapons,
         passives: passives,
@@ -888,6 +903,32 @@
     if (p.inv > 0) p.inv = Math.max(0, p.inv - DT);
   }
 
+  /**
+   * What a charm does as time goes (mods.regen, mods.shield; nothing at 0): health back, a point at a
+   * time, regen points every REGEN_EVERY s while you are hurt; the shield full again once its time is up.
+   */
+  function charmStep(st) {
+    const p = st.player, m = st.mods;
+    if (m.regen > 0 && p.hp < p.maxHp) {
+      p.regenAcc += (m.regen / REGEN_EVERY) * DT;
+      if (p.regenAcc >= 1) {
+        const before = p.hp;
+        p.hp = Math.min(p.maxHp, p.hp + 1);
+        p.regenAcc -= 1;
+        st.stats.healed += p.hp - before;
+        pushEvent(st, { t: 'heal', v: p.hp - before });
+      }
+    }
+    if (p.shieldT > 0) {
+      p.shieldT -= DT;
+      if (p.shieldT <= 0) {
+        p.shieldT = 0;
+        p.shield = m.shield;
+        pushEvent(st, { t: 'shield' });
+      }
+    }
+  }
+
   const WIGGLE_W = (Math.PI * 2) / MOVE.wiggle.period;
 
   /** A white gibbon's fruit (棪, red like a crab apple), thrown at where you stand now. */
@@ -1076,6 +1117,14 @@
     if (p.inv > 0 || st.phase !== 'play') return;
     p.inv = INVULN;
     st.stats.hits++;
+    if (p.shield > 0) { // a charm's shield takes the hit first; it is full again SHIELD_BACK s after its first hit
+      const took = Math.min(p.shield, amount);
+      p.shield -= took;
+      amount -= took;
+      if (!(p.shieldT > 0)) p.shieldT = SHIELD_BACK;
+      pushEvent(st, { t: 'block', v: took, left: p.shield });
+      if (amount <= 0) return;
+    }
     pushEvent(st, { t: 'hurt', v: amount });
     if (st.god) return;
     if (src) st.taken[src] = (st.taken[src] || 0) + Math.min(amount, p.hp); // only the health it really took
@@ -2243,6 +2292,7 @@
     st.tick++;
     st.time = st.tick / TICKS_PER_SEC;
     movePlayer(st, input);
+    charmStep(st);
     spawnStep(st);
     moveEnemies(st);
     buildGrid(st);
@@ -2294,6 +2344,9 @@
     HEAL_FALLBACK: HEAL_FALLBACK,
     PLAYER_HP: PLAYER_HP,
     SKILL_STATS: SKILL_STATS,
+    GEAR_STATS: GEAR_STATS,
+    REGEN_EVERY: REGEN_EVERY,
+    SHIELD_BACK: SHIELD_BACK,
     ACTIVE_SKILLS: ACTIVE_SKILLS,
     DEALT_BY: DEALT_BY,
     skillMods: skillMods,

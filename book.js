@@ -9,13 +9,14 @@
  * A page whose beasts are all recorded gives every character a little more health (PAGE_BONUS),
  * at most BONUS_CAP from the whole book; the page shows it, got or not.
  *
- * The charms: a run draws once for every kind of beast it defeated, as the first one falls
- * (GameCore.drawCharmFor, Fair.drawCharm, sealed with the run like every draw). The odds are
+ * The charms: a run draws once for every kind of beast it defeated whose charm the book does not
+ * have yet, as the first one falls (GameCore.drawCharmFor, Fair.drawCharm, sealed with the run
+ * like every draw): a charm is one of a kind, so a beast that gave it draws no more. The odds are
  * public (Fair.CHARM_ODDS by rarity, the edition on the page); misses in a row are counted per
  * beast, and after sureAfter of them the next draw uses the beast's sure table: the
  * (sureAfter + 1)-th draw at the latest brings it. The rarity goes by the beast: a small beast
- * ★★, the elite ★★★, the boss ★★★★ (Fair.CHARM_RARE). What a charm does comes with the holes in
- * gear (plan.md block 4); until then it is collected and shown.
+ * ★★, the elite ★★★, the boss ★★★★ (Fair.CHARM_RARE). What a charm does in a hole of gear is
+ * items.js's (CHARMS, plan.md 2.9).
  *
  * The book is the save's, not one character's: every character writes in it (as with the record),
  * and its bonus is every character's. Pure logic: no DOM and no words (i18n.js: book.*, charm.*,
@@ -104,14 +105,18 @@
     return { rare: rare, got: o.got, total: o.got + o.none, sureAfter: o.sureAfter, miss: Math.min(miss, o.sureAfter), usual: usual, sure: sure, next: miss >= o.sureAfter ? sure : usual };
   }
 
-  /** The tables a run at a place draws its charms from (createGame's charms): beast -> table; null when the place has no page. */
+  /**
+   * The tables a run at a place draws its charms from (createGame's charms): beast -> table, for
+   * every beast whose charm the book does not have yet (one of a kind: plan.md 2.9); null when the
+   * place has no page.
+   */
   function charmRules(save, stage) {
     const P = pageOf(stage);
     if (!P) return null;
     const out = {};
     for (const type of P.beasts) {
       const o = odds(save, type);
-      if (o) out[type] = o.next;
+      if (o && line(save, type).got === 0) out[type] = o.next;
     }
     return out;
   }

@@ -1,10 +1,12 @@
 /*
- * pixel-art.js: 餘山 in pixels (art-bible v3.0 section 0, world-map.md 5), first part (P1 to P3):
- * the pixel pen, the Swordsman (man and woman, every action), 招搖山's and 迷穀林's beasts, the ink drop
- * and the chest, both places' ground and the town (plaza, gate, library).
- * Only with ?art=pixel in the address (owner tries it there first): WorldArt.draw, ground, townFloor
- * and townWall then draw these in pixels; everything else (effects, small pictures, the map, the
- * results, the book: P4) stays art style M until it is redrawn. Without it nothing changes.
+ * pixel-art.js: 餘山 in pixels (art-bible v3.0 section 0, world-map.md 5), P1 to P3: the pixel pen, the
+ * Swordsman (man and woman, every action), 招搖山's and 迷穀林's beasts, the ink drop and the chest, both
+ * places' ground and the town (plaza, gate, library); P4's first part (what a run shows): the Swordsman's
+ * effects and the field's, and the small pictures a run shows (16 and 24 art pixels).
+ * Only with ?art=pixel in the address (owner tries it there first): WorldArt.draw, ground, townFloor,
+ * townWall, icon, iconURL, warmIcons and the run's effects (WorldArt's, JobArt's and StageArt's) then
+ * draw in pixels; everything else (the other jobs' effects, the other small pictures, the map, the
+ * results, the book: P4's second part) stays art style M until it is redrawn. Without it nothing changes.
  *
  * The pen: every picture is drawn on a small grid (one art pixel = 2 game px at a thing's own size; 12/11
  * the owner chose this over the first 3 for more detail), lit from the upper left, one ink outline round it,
@@ -23,6 +25,10 @@
  *   PixelArt.frame(g, x, y, w, region)  a region's frame, 11 art pixels tall (Greece, 'west': the key on 赭)
  *   PixelArt.TWIN                勒拿's beasts (block G1, drawn but not in the game yet) and the 招搖山 beast whose
  *                                moves, frames and size each one takes; 九頭蛇 takes o.heads (3, 5, 7 or 9)
+ *   PixelArt.iconPic(code, px), icon, iconURL, ICONS   the small pictures drawn so far (a canvas px device px square)
+ *   PixelArt.fx, stageFx         the run's effects (WorldArt's and JobArt's arguments; StageArt's)
+ *   PixelArt.made(reset)         how many pictures were painted, the first 400 keys (to count what a run paints live)
+ *   PixelArt.clash()             icon material names refused because a beast or a person had them (should be none)
  *   PixelArt.colours()           every colour the pen has used so far
  *   PixelArt.stray()             colours written to a picture that the pen never mixed (should be none)
  */
@@ -108,14 +114,15 @@
 
   // ---------------------------------------------------------------- a sprite: shapes in units on the art grid
   // w, h in units; ox, oy: where (0, 0) of the drawing sits, in units (so a figure can be moved a little)
-  function Sprite(w, h, ox, oy) { this.w = Math.ceil(w * U); this.h = Math.ceil(h * U); this.ox = ox || 0; this.oy = oy || 0; this.n = 0; const N = this.w * this.h; this.m = new Array(N).fill(null); this.o = new Int32Array(N); this.ln = new Uint8Array(N); this.fx = new Array(N).fill(null); }
+  // u: art pixels a unit, U unless given (the small pictures draw one drawing at 1 and at 1.5: on 16 and 24 art pixels)
+  function Sprite(w, h, ox, oy, u) { this.u = u || U; this.w = Math.ceil(w * this.u); this.h = Math.ceil(h * this.u); this.ox = ox || 0; this.oy = oy || 0; this.n = 0; const N = this.w * this.h; this.m = new Array(N).fill(null); this.o = new Int32Array(N); this.ln = new Uint8Array(N); this.fx = new Array(N).fill(null); }
   const SP = Sprite.prototype;
   /** The middle of an art pixel, in units of the drawing. */
-  SP.bx = function (x) { return (x + 0.5) / U - this.ox; };
-  SP.by = function (y) { return (y + 0.5) / U - this.oy; };
+  SP.bx = function (x) { return (x + 0.5) / this.u - this.ox; };
+  SP.by = function (y) { return (y + 0.5) / this.u - this.oy; };
   /** The art pixel that holds the point (x, y) of the drawing. */
-  SP.cx = function (x) { return Math.floor((x + this.ox) * U); };
-  SP.cy = function (y) { return Math.floor((y + this.oy) * U); };
+  SP.cx = function (x) { return Math.floor((x + this.ox) * this.u); };
+  SP.cy = function (y) { return Math.floor((y + this.oy) * this.u); };
   SP.fill = function (test, m, opt) {
     const line = !(opt && opt.line === false); this.n++;
     for (let y = 0; y < this.h; y++) for (let x = 0; x < this.w; x++) {
@@ -159,7 +166,7 @@
   };
   /** A fold, crease or grain line one art pixel wide across a material. */
   SP.crease = function (m, x0, y0, x1, y1, k, w) {
-    const r = (w || 0.5) / U;
+    const r = (w || 0.5) / this.u;
     return this.tint(m, (x, y) => segD(x, y, x0, y0, x1, y1) <= r, k);
   };
   /** The lowest art pixel of a material's legs (below y): a hoof or a sole, a step darker. */
@@ -169,7 +176,7 @@
   };
   /** The same drawing facing the other way, before it is lit: the light stays at the upper left. */
   SP.mirror = function () {
-    const s = Object.create(SP); Object.assign(s, { w: this.w, h: this.h, ox: 0, oy: 0, n: this.n, m: new Array(this.w * this.h), o: new Int32Array(this.w * this.h), ln: new Uint8Array(this.w * this.h), fx: new Array(this.w * this.h) });
+    const s = Object.create(SP); Object.assign(s, { u: this.u, w: this.w, h: this.h, ox: 0, oy: 0, n: this.n, m: new Array(this.w * this.h), o: new Int32Array(this.w * this.h), ln: new Uint8Array(this.w * this.h), fx: new Array(this.w * this.h) });
     for (let y = 0; y < this.h; y++) for (let x = 0; x < this.w; x++) { const i = y * this.w + x, j = y * this.w + (this.w - 1 - x); s.m[j] = this.m[i]; s.o[j] = this.o[i]; s.ln[j] = this.ln[i]; s.fx[j] = this.fx[i]; }
     return s;
   };
@@ -910,7 +917,7 @@
 
   // ---------------------------------------------------------------- frames and the picture cache
   // kept by size, not by count: a phone keeps at most CACHE_BYTES of small pictures, the oldest used go first
-  const cache = new Map(), CACHE_BYTES = 24 * 1024 * 1024;
+  const cache = new Map(), CACHE_BYTES = 24 * 1024 * 1024, made = { n: 0, keys: [] };   // made: pictures painted (PixelArt.made)
   let cacheBytes = 0;
   const bytesOf = (c) => c.width * c.height * 4;
   function frameOf(code, o) {
@@ -935,6 +942,7 @@
     const key = code + '|' + (fr.anim || '') + '|' + fr.f + '|' + (step == null ? '' : step) + '|' + (code === 'swordsman' ? [L.sex, L.face, L.hair, L.hairColor, L.skin, Gr.hand, Gr.body, Gr.head, o.head ? 1 : 0, o.unarmed ? 1 : 0].join(',') : code === 'light' ? (o.tier | 0) : '') + (left ? '|L' : '') + (o.flash ? '|f' : '');
     let c = cache.get(key);
     if (c) { cache.delete(key); cache.set(key, c); return c; }
+    made.n++; if (made.keys.length < 400) made.keys.push(key);
     const b = code === 'swordsman' ? person(o, fr.anim, fr.f, step) : BEAST[code](fr.f, o);
     const s = left ? b.s.mirror() : b.s, fx = left ? b.s.w - b.fx * U : b.fx * U;
     c = render(s, fx, b.fy * U, o.head || !b.sh ? null : [b.sh[0] * U, b.sh[1] * U], Math.max(o.flash ? 0.8 : 0, b.flash || 0));
@@ -1004,7 +1012,7 @@
   for (const k in GC) GRGB[k] = rgbOf(GC[k]);
   /** Art pixels placed by hand on a ground picture, the bottom middle at (x, y). */
   const bitAt = (g, x, y, rows) => rows.forEach((row, dy) => { for (let dx = 0; dx < row.length; dx++) { const col = row[dx]; if (col === '.') continue; g.fillStyle = BKEY[col]; g.fillRect(x + dx - (row.length >> 1), y + dy - rows.length + 1, 1, 1); } });
-  const BKEY = { w: GC.wave, d: GC.seaD, b: GC.blade, t: GC.tip, l: GC.pebbleL, p: GC.pebble, q: GC.pebbleD, g: GC.leafG, r: GC.leafB, c: GC.petal, s: GC.sandD };
+  const BKEY = { w: GC.wave, b: GC.blade, t: GC.tip, l: GC.pebbleL, p: GC.pebble, q: GC.pebbleD, g: GC.leafG, r: GC.leafB, c: GC.petal, s: GC.sandD };
   const PEBBLE = ['.lp', 'lpq', '.qq'];
   // at(X, Y, x, y): what lies at (X, Y) units, (x, y) its art pixel (for checkered steps at the edges)
   const PLACE = {
@@ -1141,8 +1149,773 @@
     ctx.restore();
   }
 
+  // ---------------------------------------------------------------- small pictures (P4 first part: what a run shows; art-bible 0.9)
+  // Each is one drawing in a box of 16 x 16 units, kept 1 unit off its edges (the ink outline goes round it,
+  // inside the box): drawn with a unit of 1.5 art pixels it is the 24 art-pixel picture, with 1 the 16 one
+  // (sm: the small one, where a detail of one art pixel would be lost). A small picture s CSS px square at
+  // res device px per CSS px takes the grid that fills it best with whole screen pixels (iconGrid), so it is
+  // as sharp as everything else. Codes without a pixel drawing yet stay art style M (the second part of P4).
+  // <palette-checked>
+  // their own materials, flat (q.<ink>; q2: the same ink laid over q, a deep line between them; i.: the rest). A name
+  // already taken is refused and kept in clash (12/12: an icon's 'water' had repainted 九頭蛇's pool and the spring)
+  const clash = [], own = (k, r) => { if (MAT[k]) clash.push(k); else { MAT[k] = r; FLAT.add(k); } };
+  for (const k in IK) { own('q.' + k, R[k]); own('q2.' + k, R[k]); }
+  own('i.dirt', [C('paper', 'ochre', 0.25), C('paper', 'ochre', 0.5), C('ochre'), C('ochre', 'key', 0.3)]);
+  own('i.iron', [C('gray', 'cream', 0.35), C('gray', 'key', 0.2), C('gray', 'key', 0.4), C('gray', 'key', 0.6)]);
+  own('i.sky', [C('blue', 'cream', 0.7), C('blue', 'cream', 0.45), C('blue'), C('blue', 'key', 0.3)]);
+  own('i.print', R.dark); own('i.water', [C('blue', 'cream', 0.45), C('blue'), C('blue', 'key', 0.22), C('blue', 'key', 0.5)]);
+  const BLUEL = C('blue', 'cream', 0.55), GRAYD = C('gray', 'key', 0.35), BLUED = C('blue', 'key', 0.35);
+  // </palette-checked>
+  /** A line of bare art pixels (no outline round it) between two points of the drawing. */
+  function bare(s, x0, y0, x1, y1, col) {
+    let a = s.cx(x0), b = s.cy(y0); const c = s.cx(x1), d = s.cy(y1), dx = Math.abs(c - a), dy = -Math.abs(d - b), sx = a < c ? 1 : -1, sy = b < d ? 1 : -1; let e = dx + dy;
+    for (;;) { s.dot(a, b, col, true); if (a === c && b === d) break; const e2 = 2 * e; if (e2 >= dy) { e += dy; a += sx; } if (e2 <= dx) { e += dx; b += sy; } }
+    return s;
+  }
+  /** A polyline of bare art pixels. */
+  const bares = (s, P, col) => { for (let i = 1; i < P.length; i++) bare(s, P[i - 1][0], P[i - 1][1], P[i][0], P[i][1], col); return s; };
+  /** Points along a circle's arc (units). */
+  const arcPts = (cx, cy, r, a0, a1, n) => { const p = []; for (let i = 0; i <= n; i++) { const a = a0 + ((a1 - a0) * i) / n; p.push([cx + Math.cos(a) * r, cy + Math.sin(a) * r]); } return p; };
+  /** A chain of round strokes through the points (a thick line with an outline). */
+  const chain = (s, P, r, m, opt) => { for (let i = 1; i < P.length; i++) s.seg(P[i - 1][0], P[i - 1][1], P[i][0], P[i][1], r, m, opt); return s; };
+  /** A star of n points round (cx, cy): R out, r in, turned rot. */
+  const starPts = (cx, cy, R, r, n, rot) => { const p = []; for (let i = 0; i < n * 2; i++) { const a = rot + (i / (n * 2)) * TAU - Math.PI / 2, q = i % 2 ? r : R; p.push([cx + Math.cos(a) * q, cy + Math.sin(a) * q]); } return p; };
+  /** A heart (units): its middle (cx, cy), f units a step of the curve (about 2.3 f across and tall). */
+  const heartAt = (cx, cy, f) => (x, y) => { const X = (x - cx) / f, Y = -(y - cy) / f + 0.12; return (X * X + Y * Y - 1) ** 3 - X * X * Y * Y * Y <= 0; };
+  /** A sword lying from (x0, y0) (the pommel) to (x1, y1) (the point): grip, guard and blade. */
+  function swordAt(s, x0, y0, x1, y1, sm) {
+    const L = Math.hypot(x1 - x0, y1 - y0), ux = (x1 - x0) / L, uy = (y1 - y0) / L, at = (d) => [x0 + ux * d, y0 + uy * d], g = at(L * 0.3), h = at(L * 0.12);
+    s.seg(at(L * 0.33)[0], at(L * 0.33)[1], at(L - 1)[0], at(L - 1)[1], sm ? 0.75 : 0.95, 'blade');
+    s.poly([[at(L - 1.6)[0] - uy * 0.95, at(L - 1.6)[1] + ux * 0.95], [x1, y1], [at(L - 1.6)[0] + uy * 0.95, at(L - 1.6)[1] - ux * 0.95]], 'blade');
+    s.seg(h[0], h[1], g[0], g[1], 0.7, 'hilt');
+    s.seg(g[0] - uy * 2.2, g[1] + ux * 2.2, g[0] + uy * 2.2, g[1] - ux * 2.2, 0.7, 'guard');
+    s.ell(x0 + ux * 0.6, y0 + uy * 0.6, 0.95, 0.95, 'brass');
+    if (!sm) s.crease('blade', at(L * 0.4)[0] - uy * 0.25, at(L * 0.4)[1] + ux * 0.25, at(L - 2.5)[0] - uy * 0.25, at(L - 2.5)[1] + ux * 0.25, 0, 0.4);   // the edge catching the light
+    return s;
+  }
+  /** A crescent bulging toward the angle a: the circle (cx, cy, r) with the same circle moved back by w cut out of it. */
+  const crescent = (cx, cy, r, w, a) => (x, y) => ((x - cx) ** 2 + (y - cy) ** 2 <= r * r) && ((x - cx + Math.cos(a) * w) ** 2 + (y - cy + Math.sin(a) * w) ** 2 > r * r);
+  const ICONP = {
+    /** 斬 the Swordsman's cut: his sword, point up and to the right, a crescent swept behind it */
+    slash(s, sm) {
+      s.fill(crescent(9.5, 7.5, 5.8, 2.2, -Math.PI / 4), 'q.cream');
+      s.tint('q.cream', (x, y) => (x - 9.5 + 1.6) ** 2 + (y - 7.5 - 1.6) ** 2 < 4.7 ** 2, BLUEL);
+      return swordAt(s, 2.4, 13.6, 13.4, 2.6, sm);
+    },
+    /** 劍氣 Sword Wave: a crescent flying up and to the right, two speed lines behind it */
+    wave(s, sm) {
+      bare(s, 1.6, 8.6, 4.4, 5.8, K); bare(s, 5.4, 14.4, 8.2, 11.6, K); if (!sm) bare(s, 2.2, 12.4, 3.6, 11, K);
+      s.fill(crescent(7.4, 8.6, 6.3, 2.6, -Math.PI / 4), 'slash');
+      return s.tint('slash', (x, y) => (x - 7.4 + 2) ** 2 + (y - 8.6 - 2) ** 2 < 6 ** 2, BLUEL);
+    },
+    /** 地裂 Ground Slam: the ground split by a crack, stones jumping out of it */
+    slam(s, sm) {
+      s.ell(8, 12, 6.8, 2.7, 'i.dirt');
+      bares(s, [[1.8, 12.2], [4, 11.2], [6, 13], [8.2, 11.4], [10.2, 13], [12.4, 11.4], [14.2, 12.2]], K);
+      s.ell(4, 6.6, 1.7, 1.4, 'rock').ell(8.6, 3.4, 2, 1.7, 'rock').ell(12.4, 6.4, 1.5, 1.3, 'rock');
+      if (!sm) { bare(s, 4.4, 9, 4.2, 8.4, K); bare(s, 8.6, 6.4, 8.6, 5.6, K); bare(s, 12, 8.8, 12.2, 8.2, K); }   // where they jumped from
+      return s;
+    },
+    /** 戰鼓 War Drum: a drum on its legs, his blue pennant behind it, its beat going out to the right */
+    cry(s, sm) {
+      s.seg(3.2, 13.6, 2.8, 1.8, 0.45, 'hilt').poly([[3, 1.6], [8, 2.4], [6, 3.8], [8, 5.2], [3, 5]], 'q.blue');
+      for (const lx of [5.4, 8, 10.6]) s.seg(lx, 12, lx + (lx - 8) * 0.15, 14.2, 0.5, 'hilt');
+      s.poly([[4.2, 6.6], [11.8, 6.6], [12.6, 9.4], [11.6, 12.8], [4.4, 12.8], [3.4, 9.4]], 'wood');
+      s.tint('wood', (x, y) => Math.abs(y - 8.2) < 0.4 || Math.abs(y - 11.6) < 0.4, OCH);
+      s.ell(8, 6.6, 4, 1.4, 'q.cream');
+      for (const r of sm ? [6.4] : [6.2, 7.4]) bares(s, arcPts(8, 9, r, -0.75, 0.75, 8).filter((p) => p[0] > 12.6), K);
+      return s;
+    },
+    /** 旋風斬 Whirlwind: one sweep turning in on itself, blue, round a cream middle */
+    'slot.whirl'(s, sm) {
+      const p = []; for (let i = 0; i <= 30; i++) { const k = i / 30, a = -Math.PI / 2 + k * TAU * 1.45, r = 1.6 + 5 * k; p.push([8 + Math.cos(a) * r, 8 + Math.sin(a) * r]); }
+      chain(s, p, sm ? 0.6 : 0.75, 'i.sky');
+      return s.ell(8, 8, 1.3, 1.3, 'q.cream');
+    },
+    /** 魚湯 fish stew: a bowl, a tail sticking out, steam */
+    stew(s, sm) {
+      s.seg(5, 5.4, 4.2, 3.6, 0.45, 'q.cream').seg(4.2, 3.6, 5, 1.6, 0.45, 'q.cream');
+      if (!sm) s.seg(8, 5, 7.4, 3.4, 0.45, 'q2.cream').seg(7.4, 3.4, 8, 1.8, 0.45, 'q2.cream');
+      s.poly([[10, 7], [10.8, 4.4], [9.6, 2.4], [11.6, 3.4], [13.4, 2.2], [12.6, 4.4], [11.8, 7.2]], 'q.gray');
+      s.fill((x, y) => y >= 7.2 && ((x - 8) / 6.6) ** 2 + ((y - 7.2) / 5.4) ** 2 <= 1, 'q2.cream').ell(8, 7.2, 6.6, 1.8, 'q2.cream').ell(8, 7.3, 5.4, 1.1, 'q.ochre');
+      s.tint('q2.cream', (x, y) => y > 9 && Math.abs(y - (10.6 + ((x - 8) / 6.6) ** 2 * -0.8)) < 0.45, MAT['q.blue'][2]);
+      return s.ell(8, 13.2, 2.4, 0.8, 'q.cream');
+    },
+    /** 順風 tailwind: gusts curling at their ends */
+    tailwind(s, sm) {
+      const gust = (y, x0, x1, up, r) => { chain(s, [[x0, y], [x1, y]], 0.55, 'i.sky'); chain(s, arcPts(x1, y + (up ? -r : r), r, up ? Math.PI / 2 : -Math.PI / 2, up ? -Math.PI * 0.9 : Math.PI * 0.9, 8), 0.55, 'i.sky'); };
+      gust(5.2, 1.6, 9, true, 1.6); gust(8.6, 3.6, 11.6, false, 1.6); if (!sm) gust(11.8, 1.6, 6.8, false, 1.2); else chain(s, [[1.6, 12.2], [7, 12.2]], 0.55, 'i.sky');
+      return s;
+    },
+    /** 勇氣 courage: an arm flexing, a striped sleeve */
+    courage(s, sm) {
+      if (!sm) for (const [a, b, c, d] of [[3.4, 5.4, 2.6, 3.8], [5.6, 4.6, 5.6, 3], [7.8, 5.4, 8.6, 3.8]]) bare(s, a, b, c, d, K);
+      s.seg(2.6, 11.6, 8.6, 11.4, 1.7, 'skin.tan').ell(6.2, 9.8, 2.8, 2.1, 'skin.tan');
+      s.seg(9, 11.2, 11, 5.8, 1.5, 'skin2.tan').ell(11.6, 4.6, 2, 1.8, 'skin2.tan');
+      s.rect(1, 9, 2.6, 5, 'q.cream');
+      return s.tint('q.cream', (x, y) => Math.abs(y - 10.4) < 0.45 || Math.abs(y - 12.6) < 0.45, MAT['q.blue'][2]);
+    },
+    /** 磁石 lodestone: a horseshoe magnet pulling two glimmers */
+    lodestone(s, sm) {
+      const inU = (x, y) => { const d = Math.hypot(x - 8, y - 9); return (y >= 9 && d <= 5.6 && d >= 2.6) || (y < 9 && y >= 4.6 && ((x >= 2.4 && x <= 5.4) || (x >= 10.6 && x <= 13.6))); };
+      s.fill(inU, 'i.iron');
+      s.rect(2.4, 4.6, 3, 1.8, 'q.per').rect(10.6, 4.6, 3, 1.8, 'q.cream');
+      for (const [x, y] of sm ? [[5.2, 2], [11, 2]] : [[5, 2.2], [11.2, 1.8]]) s.at(x, y, ['.o.', 'owo', '.o.'], { o: OCH, w: W }, true);
+      return s;
+    },
+    /** 祝餘 heal: a bunch of leaves, three small blue flowers */
+    heal(s, sm) {
+      for (let k = 0; k < 5; k++) { const x0 = 6.6 + k * 0.7, x1 = 3 + k * 2.5, top = 5.4 + (k % 2) * 1.6; s.poly([[x0 - 0.5, 14.4], [x0 + 0.5, 14.4], [x1 + 0.6, top + 1.6], [x1, top], [x1 - 0.6, top + 1.6]], k % 2 ? 'leaf2' : 'leaf'); }
+      for (const [x, y] of [[4, 4.6], [8.2, 3], [12, 4.8]]) { s.ell(x, y, 1.6, 1.5, 'q.blue'); s.at(x, y - 0.4, ['o'], { o: OCH }); }
+      return s;
+    },
+    /** 迷穀花 vacuum: the 迷穀's flower, four petals, light between them, a leaf and its stem */
+    vacuum(s, sm) {
+      for (let i = 0; i < 4; i++) { const a = (i / 4) * TAU + Math.PI / 4; bare(s, 8 + Math.cos(a) * 4.6, 6.4 + Math.sin(a) * 4.6, 8 + Math.cos(a) * 6.6, 6.4 + Math.sin(a) * 6.6, OCH); }
+      s.seg(8, 9, 7, 14.6, 0.45, 'hilt').poly([[8.2, 10.6], [12.6, 12], [13.6, 14.4], [10.4, 13.8]], 'leaf');
+      for (let i = 0; i < 4; i++) { const a = (i / 4) * TAU; s.ell(8 + Math.cos(a) * 2.1, 6.4 + Math.sin(a) * 2.1, 1.9, 1.9, i % 2 ? 'q2.cream' : 'q.cream'); }
+      return s.ell(8, 6.4, 1.1, 1.1, 'q.ochre');
+    },
+    /** 一陣大水 the flood: a wave rearing up and curling over */
+    bomb(s, sm) {
+      const P = (q) => q.map(([x, y]) => [8 + x * 0.15, 8 + y * 0.15]);
+      s.poly(P([[-44, 36], [-40, 6], [-26, -22], [-4, -38], [20, -38], [36, -26], [38, -10], [26, -6], [18, -16], [6, -14], [-2, 2], [4, 20], [24, 30], [44, 36]]), 'i.water');
+      bares(s, P([[-30, 12], [-20, -12], [-2, -28], [20, -28]]), W);
+      if (!sm) { s.at(4.2, 12, ['.kk.', 'k..k'], EK); s.at(10.6, 13, ['.kk.', 'k..k'], EK); }
+      return s;
+    },
+    /** 金玉 legend: a gold ingot and a jade disc */
+    legend(s, sm) {
+      s.fill((x, y) => { const d = Math.hypot(x - 10.2, y - 6); return d <= 4.6 && d > (sm ? 1.3 : 1.5); }, 'q.green');
+      if (!sm) for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU; s.at(10.2 + Math.cos(a) * 3, 6 + Math.sin(a) * 3, ['d'], { d: MAT['q.green'][2] }); }
+      s.poly([[1, 10.6], [2.6, 9.6], [4.8, 10.6], [7, 9.6], [8.6, 10.6], [7.4, 14.2], [2.4, 14.2]], 'q.ochre').ell(4.8, 10.2, 1.7, 0.9, 'q2.ochre');
+      return bare(s, 2.6, 12.2, 3.8, 11.6, W);
+    },
+    /** 力 power, damage on a card: a hit bursting */
+    'slot.power'(s, sm) { return s.poly(starPts(8, 8, 6.6, 3.6, 9, 0.12), 'q.per').poly(starPts(8, 8, 3.6, 1.9, 7, 0.45), 'q.ochre'); },
+    /** 大 size: a ring, arrows pushing out both ways */
+    'slot.area'(s, sm) {
+      s.fill((x, y) => { const d = Math.hypot(x - 8, y - 8); return d <= 3.3 && d >= 1.6; }, 'q.cream');
+      for (const d of [1, -1]) s.poly([[8 + d * 6.6, 8], [8 + d * 4.4, 5.6], [8 + d * 4.4, 7.1], [8 + d * 3.6, 7.1], [8 + d * 3.6, 8.9], [8 + d * 4.4, 8.9], [8 + d * 4.4, 10.4]], 'q.ochre');
+      return s;
+    },
+    /** 時 time: a pocket watch */
+    'stat.cd'(s, sm) {
+      s.ell(8, 3, 1.3, 1.1, 'q.ochre').rect(7.2, 3.4, 1.6, 1.6, 'q2.ochre');
+      s.ell(8, 9.2, 5.6, 5.6, 'q.ochre').ell(8, 9.2, 4.1, 4.1, 'q.cream');
+      const c = s.cx(8), r = s.cy(9.2);
+      if (sm) { bare(s, 8, 9.2, 8, 6.6, K); bare(s, 8, 9.2, 9.8, 8.2, K); }
+      else { bare(s, 8, 9.2, 8, 6, K); bare(s, 8, 9.2, 10.2, 8, K); for (const [dx, dy] of [[0, -5], [5, 0], [0, 5], [-5, 0]]) s.dot(c + dx, r + dy, K); }
+      return s;
+    },
+    /** ♥ health: a persimmon heart, a glint at its top left */
+    'hud.heart'(s, sm) { s.fill(heartAt(8, 8.3, 5.6), 'q.per'); return s.at(4.8, 4.6, sm ? ['w'] : ['.w', 'w.'], EK); },
+    /** 穿 through: an arrow passing clean through a beast of the sea */
+    'stat.pierce'(s, sm) {
+      s.seg(1.8, 12.4, 13, 4.6, 0.5, 'wood');
+      s.ell(7.4, 8.8, 3.8, 3.4, 'i.print');
+      for (const ex of [6, 8.8]) s.at(ex, 7.4, sm ? ['w'] : ['w', 'k'], EK);
+      s.poly([[14.8, 3.4], [11.4, 3.8], [13, 6.4]], 'blade').poly([[1.2, 12.8], [1, 10.8], [2.6, 11.6], [3, 13.6]], 'q.cream');
+      return s;
+    },
+    /** ⏸ pause: a round button with two bars */
+    'hud.pause'(s, sm) { return s.ell(8, 8, 6.6, 6.6, 'q.cream').rect(5.4, 4.8, 1.8, 6.4, 'q.key', { line: false }).rect(8.8, 4.8, 1.8, 6.4, 'q.key', { line: false }); },
+    /** ⏱ time left: a sun with eight short rays */
+    'hud.sun'(s, sm) {
+      for (let i = 0; i < 8; i++) { const a = (i / 8) * TAU; bare(s, 8 + Math.cos(a) * 5, 8 + Math.sin(a) * 5, 8 + Math.cos(a) * 6.8, 8 + Math.sin(a) * 6.8, K); }
+      return s.ell(8, 8, 3.6, 3.6, 'q.ochre');
+    },
+    /** 💀 beaten: a paw print */
+    'hud.paw'(s, sm) {
+      s.ell(8, 10.4, 3.6, 3, 'q.hair');
+      for (const [dx, dy] of [[-4.6, -2.4], [-1.8, -5.2], [1.8, -5.2], [4.6, -2.4]]) s.ell(8 + dx, 8.6 + dy, 1.3, 1.6, 'q.hair');
+      return s;
+    },
+    /** the small book of a run, the ink drops fly into */
+    'hud.book'(s, sm) {
+      s.poly([[1.4, 5.6], [14.6, 5.6], [14.6, 12.6], [8, 13.6], [1.4, 12.6]], 'q.blue');
+      s.poly([[8, 4.4], [4.4, 3.6], [1.6, 4.4], [1.6, 11.6], [4.4, 10.8], [8, 11.8]], 'q.cream').poly([[8, 4.4], [11.6, 3.6], [14.4, 4.4], [14.4, 11.6], [11.6, 10.8], [8, 11.8]], 'q2.cream');
+      if (!sm) for (const y of [6.4, 8.4]) { bare(s, 2.8, y, 6.6, y + 0.4, GRAYD); bare(s, 9.4, y + 0.4, 13.2, y, GRAYD); }
+      return s;
+    },
+    /** 🎲 draw again: a die */
+    'hud.die'(s, sm) {
+      s.poly([[1.6, 5], [8, 2.2], [14.4, 5], [8, 7.8]], 'q.cream').poly([[1.6, 5], [8, 7.8], [8, 14.4], [1.6, 11.6]], 'q2.cream').poly([[8, 7.8], [14.4, 5], [14.4, 11.6], [8, 14.4]], 'q.gray');
+      s.at(8, 4.4, ['k'], EK); for (const [x, y] of [[3.4, 8.4], [6, 11.4]]) s.at(x, y, ['k'], EK); for (const [x, y] of [[10, 8.6], [12.6, 10], [10.2, 12]]) s.at(x, y, ['k'], EK);
+      return s;
+    },
+    /** 🚫 leave it out: a card crossed out */
+    'hud.nope'(s, sm) { s.rect(3.4, 1.6, 9.2, 12.8, 'q.cream'); bare(s, 2.4, 3, 13.6, 13, K); bare(s, 13.6, 3, 2.4, 13, K); if (!sm) { bare(s, 2.8, 3, 13.8, 13, K); bare(s, 13.2, 3, 2.2, 13, K); } return s; },
+    /** 📌 keep it first: a bamboo pin stuck in a card */
+    'hud.pin'(s, sm) { s.rect(2.4, 3.4, 9.2, 11.2, 'q.cream'); s.seg(6.6, 10, 12.6, 3, 0.55, 'hilt'); return s.ell(12.8, 2.8, 1.4, 1.4, 'q.ochre'); },
+    /** an ink drop (the level-up's title): a drop with a glint */
+    light(s, sm) {
+      s.ell(8, 10, 4.4, 4.4, 'ink').poly([[8, 1.4], [4.2, 8.4], [11.8, 8.4]], 'ink');
+      return s.at(6.4, 8.4, sm ? ['w'] : ['w.', 'ww'], EK);
+    },
+    /** the chest an elite leaves (the chest's title) */
+    crate(s, sm) {
+      s.rect(1.6, 6.8, 12.8, 7.4, 'wood').rect(1.6, 3, 12.8, 3.8, 'wood2');
+      if (!sm) s.tint('wood', (x, y, px, py) => py % 3 === 0, 2).tint('wood2', (x, y, px, py) => py % 3 === 1, 2);
+      s.rect(3.6, 3, 1.6, 11.2, 'brass', { line: false }).rect(10.8, 3, 1.6, 11.2, 'brass', { line: false });
+      s.rect(6.8, 6, 2.4, 3, 'brass2').at(8, 7, ['k'], EK);
+      return s.at(12.4, 3.6, ['w.', '.w'], EK, true);
+    },
+    /** the sack an elite or the boss leaves: a cloth sack tied at its neck */
+    sack(s, sm) {
+      s.poly([[6.6, 5.6], [5, 3], [6.4, 3.4], [7.4, 2], [8.4, 3.2], [9.6, 2], [10.4, 3.4], [11.4, 3], [9.6, 5.6]], 'q2.ochre');
+      s.fill((x, y) => y >= 5 && ((x - 8) / 6.2) ** 2 + ((y - 10.4) / 4.6) ** 2 <= 1 && (y > 7 || Math.abs(x - 8) < 1.8 + (y - 5) * 1.6), 'q.ochre');
+      s.rect(6.2, 5.2, 3.6, 1, 'q.brown', { line: false });
+      if (!sm) s.crease('q.ochre', 5, 9, 4.4, 12.4, 2, 0.4).crease('q.ochre', 11, 9, 11.6, 12.4, 2, 0.4);
+      return s;
+    },
+  };
+  // the same picture, the same thing (world-art.js's table): the slots and a card's numbers share them
+  Object.assign(ICONP, { heal30: ICONP.heal, 'slot.pickup': ICONP.lodestone, 'stat.dmg': ICONP['slot.power'], 'stat.arc': ICONP['slot.area'], 'stat.blast': ICONP['slot.area'],
+    'stat.radius': ICONP['slot.area'], 'stat.heal': ICONP['hud.heart'], 'stat.stop': ICONP['hud.pause'], 'stat.dur': ICONP['hud.sun'], 'hud.whirl': ICONP['slot.whirl'] });
+  const ICON_CODES = Object.keys(ICONP);
+  // the boss's bar (its head): the beast's own picture round its head, [x, y, side] in art px of frame 0 facing right:
+  // the square must show side across; a bigger square shows more round it at the same whole screen pixels
+  const HEAD = { floodmoan: [41, 26, 54], oldglow: [51, 62, 56] };
+  const iconArt = new Map();
+  /** One small picture on its grid: cells art pixels square, the outline inside. */
+  function iconCanvas(code, cells) {
+    const key = code + '|' + cells;
+    let c = iconArt.get(key);
+    if (c) return c;
+    c = canvasOf(cells, cells);
+    const s = new Sprite(16, 16, 0, 0, cells / 16);
+    ICONP[code](s, cells === 16);
+    c.getContext('2d').drawImage(render(s, 0, 0, null, 0), -1, -1);
+    iconArt.set(key, c);
+    return c;
+  }
+  /** Which grid a picture px device pixels square takes, and how many screen pixels an art pixel: the 24 grid from 48 px up, else the 16 (the 24 at one pixel where the 16 would only fit once). */
+  function iconGrid(px) {
+    if (px >= 48) return [24, Math.floor(px / 24)];
+    const n = Math.floor(px / 16);
+    return n >= 2 || px < 24 ? [16, Math.max(1, n)] : [24, 1];
+  }
+  const iconPics = new Map();
+  /** The small picture of a code px device pixels square (a canvas), or null when it has no pixel drawing. */
+  function iconPic(code, px) {
+    if (!ICONP[code] && !HEAD[code]) return null;
+    const key = code + '|' + px;
+    let c = iconPics.get(key);
+    if (c) return c;
+    c = canvasOf(px, px);
+    const g = c.getContext('2d');
+    g.imageSmoothingEnabled = false;
+    if (HEAD[code]) {
+      const [hx, hy, m] = HEAD[code], p = sprite(code, { frame: 0 }), n = Math.floor(px / m);
+      if (n >= 1) { const side = Math.floor(px / n), o = Math.floor((px - side * n) / 2); g.drawImage(p, Math.round(hx + 1 - side / 2), Math.round(hy + 1 - side / 2), side, side, o, o, side * n, side * n); }
+      else { g.imageSmoothingEnabled = true; g.drawImage(p, hx + 1 - m / 2, hy + 1 - m / 2, m, m, 0, 0, px, px); }   // smaller than the head: a soft shrink (a 17 px row at one device px a CSS px)
+    } else {
+      const [cells, n] = iconGrid(px), a = iconCanvas(code, cells), d = Math.min(px, cells * n), o = Math.floor((px - d) / 2);
+      g.drawImage(a, o, o, d, d);
+    }
+    iconPics.set(key, c);
+    return c;
+  }
+  const iconUrls = new Map();
+  const pageRes = () => (typeof root.devicePixelRatio === 'number' ? Math.min(3, Math.max(1, root.devicePixelRatio)) : 1);
+  /** WorldArt.iconURL's: the same picture as an image address (size CSS px, res device px per CSS px: the screen's, up to 3, so the page shows it pixel for pixel). */
+  function iconURL(code, size, res) {
+    if (!ICONP[code] && !HEAD[code]) return M.iconURL.call(WA, code, size, res);
+    const px = Math.max(8, Math.round(size * (res || pageRes()))), key = code + '|' + px;
+    let url = iconUrls.get(key);
+    if (url == null) { url = iconPic(code, px).toDataURL('image/png'); iconUrls.set(key, url); }
+    return url;
+  }
+  /** WorldArt.icon's: a small picture centred on (x, y), size units across, on whole screen pixels of the current transform. */
+  function icon(ctx, code, x, y, size) {
+    if (!ICONP[code] && !HEAD[code]) return M.icon.call(WA, ctx, code, x, y, size);
+    const s = size || 24, t = ctx.getTransform(), px = Math.max(8, Math.round(s * resOf(t))), c = iconPic(code, px);
+    const dx = Math.round(t.a * x + t.c * y + t.e - px / 2), dy = Math.round(t.b * x + t.d * y + t.f - px / 2);
+    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = false; ctx.drawImage(c, dx, dy); ctx.restore();
+    return true;
+  }
+  const iconQueue = [];
+  /**
+   * WorldArt.warmIcons's: the page's small pictures made ahead (pairs [code, size]); call again until true. The
+   * game leaves JobArt's out (it draws its own when asked): the Swordsman's other attacks show where his first
+   * one does, so they are made at its sizes too.
+   */
+  function warmIcons(pairs, ms) {
+    if (pairs) {
+      iconQueue.length = 0;
+      for (const p of pairs) { iconQueue.push(p); if (p[0] === 'slash') for (const c of ['wave', 'slam', 'cry']) iconQueue.push([c, p[1]]); }
+    }
+    const end = now() + (ms == null ? 1e9 : ms);
+    while (iconQueue.length && now() < end) { const p = iconQueue.shift(); iconURL(p[0], p[1]); }
+    return iconQueue.length === 0;
+  }
+
+  // ---------------------------------------------------------------- effects in a run (P4 first part)
+  // The calls are WorldArt.fx's, JobArt.fx's (the Swordsman's) and StageArt.fx's, with the same arguments.
+  // An effect is painted art pixel by art pixel where it is, every frame, on the grid of the place it
+  // stands (whole screen pixels from its own point, n screen pixels an art pixel, as the beasts): a row of
+  // one colour is one rectangle, nothing is kept. The few that are things (長右's drop, 白猿's fruit, the
+  // drum, a leaf of 祝餘) are small pictures like the beasts, painted ahead in the town.
+  // What hurts you is persimmon with points or turning dashes (art-bible 0.3); a wash under something is
+  // its ink seen through (as the shadow); a thing going away breaks up pixel by pixel (BAYER) instead of fading.
+  // <palette-checked>
+  const FXC = { cream: W, blueL: BLUEL, blue: C('blue'), blueD: BLUED, per: PER, ochre: OCH, key: K, gray: C('gray'), grayL: C('gray', 'cream', 0.45), lilac: C('lilac') };
+  // </palette-checked>
+  const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+  /** Whether the art pixel (i, j) stays when a thing is only q there (0..1): an ordered dither. */
+  const keeps = (i, j, q) => q >= 1 || BAYER[((j & 3) << 2) | (i & 3)] < q * 16;
+  /** The art grid at a world point: n screen pixels an art pixel, k game px an art pixel, (ox, oy) the point's screen pixel. */
+  function gridAt(ctx, x, y) {
+    const t = ctx.getTransform(), res = resOf(t), n = Math.max(1, Math.round(G * res));
+    return { n: n, k: n / res, ox: Math.round(t.a * x + t.c * y + t.e), oy: Math.round(t.b * x + t.d * y + t.f), W: ctx.canvas ? ctx.canvas.width : 1e9, H: ctx.canvas ? ctx.canvas.height : 1e9 };
+  }
+  const off = (q, rx, ry) => q.ox + rx * q.n < 0 || q.oy + ry * q.n < 0 || q.ox - rx * q.n > q.W || q.oy - ry * q.n > q.H;
+  /** Fill runs [i, j, length] of art pixels (from the grid's point), colour by colour, on whole screen pixels. */
+  function fillRuns(ctx, q, by) {
+    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
+    for (const [c, L] of by) { ctx.fillStyle = c; for (let p = 0; p < L.length; p += 3) ctx.fillRect(q.ox + L[p] * q.n, q.oy + L[p + 1] * q.n, L[p + 2] * q.n, q.n); }
+    ctx.restore();
+  }
+  let fxA = [];
+  const OUTL = 1;
+  /**
+   * Paint round the grid point, out to rx, ry art pixels: draw(P) sets art pixels through P (set, test, disc,
+   * seg, poly: i, j in art pixels from the point, y down); line: one ink pixel round what it set; fade
+   * (0..1): what is left of it, outline and all, as it breaks up (BAYER).
+   */
+  function paintPx(ctx, q, rx, ry, draw, line, fade) {
+    rx = Math.ceil(rx) + 1; ry = Math.ceil(ry) + 1;
+    if (off(q, rx, ry)) return;
+    const w = 2 * rx + 1, h = 2 * ry + 1, N = w * h;
+    if (fxA.length < N) fxA = new Array(N).fill(null);   // kept clear between calls: each call clears what it touched
+    const a = fxA;
+    // only what is on the canvas, and only where something was set (lo..hi: the touched box, art pixels from the point)
+    const ci0 = Math.max(-rx, Math.floor(-q.ox / q.n) - 2), ci1 = Math.min(rx, Math.ceil((q.W - q.ox) / q.n) + 1), cj0 = Math.max(-ry, Math.floor(-q.oy / q.n) - 2), cj1 = Math.min(ry, Math.ceil((q.H - q.oy) / q.n) + 1);
+    let lo = 1e9, hi = -1e9, top = 1e9, bot = -1e9;
+    const touch = (i, j) => { if (i < lo) lo = i; if (i > hi) hi = i; if (j < top) top = j; if (j > bot) bot = j; };
+    const set = (i, j, c) => { if (i >= ci0 && j >= cj0 && i <= ci1 && j <= cj1) { a[(j + ry) * w + i + rx] = c; touch(i, j); } };
+    const box = (x0, y0, x1, y1, f) => {
+      const i0 = Math.max(ci0, Math.floor(x0)), i1 = Math.min(ci1, Math.ceil(x1)), j0 = Math.max(cj0, Math.floor(y0)), j1 = Math.min(cj1, Math.ceil(y1));
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const c = f(i + 0.5, j + 0.5, i, j); if (c) { a[(j + ry) * w + i + rx] = c === -1 ? null : c; touch(i, j); } }
+    };
+    const P = {
+      set: set,
+      /** f(x, y, i, j) at each art pixel's middle in the box: a colour, or -1 to clear it */
+      test: (f, x0, y0, x1, y1) => box(x0 == null ? -rx : x0, y0 == null ? -ry : y0, x1 == null ? rx : x1, y1 == null ? ry : y1, f),
+      disc: (cx, cy, r, c, ry2) => { const r2 = ry2 || r; box(cx - r - 1, cy - r2 - 1, cx + r, cy + r2, (x, y) => (((x - cx) / r) ** 2 + ((y - cy) / r2) ** 2 <= 1 ? c : null)); },
+      seg: (x0, y0, x1, y1, r, c) => box(Math.min(x0, x1) - r - 1, Math.min(y0, y1) - r - 1, Math.max(x0, x1) + r, Math.max(y0, y1) + r, (x, y) => (segD(x, y, x0, y0, x1, y1) <= r ? c : null)),
+      poly: (Q, c) => { let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (const [x, y] of Q) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); } box(x0 - 1, y0 - 1, x1, y1, (x, y) => (inPoly(Q, x, y) ? c : null)); },
+    };
+    draw(P);
+    if (hi < lo) return;
+    // the outline can stand one pixel outside what was set
+    const I0 = Math.max(-rx, lo - 1) + rx, I1 = Math.min(rx, hi + 1) + rx, J0 = Math.max(-ry, top - 1) + ry, J1 = Math.min(ry, bot + 1) + ry;
+    if (line) for (let j = J0; j <= J1; j++) for (let i = I0; i <= I1; i++) {
+      const p = j * w + i; if (a[p]) continue;
+      if ((i > 0 && typeof a[p - 1] === 'string') || (i < w - 1 && typeof a[p + 1] === 'string') || (j > 0 && typeof a[p - w] === 'string') || (j < h - 1 && typeof a[p + w] === 'string')) a[p] = OUTL;
+    }
+    if (fade != null && fade < 1) for (let j = J0; j <= J1; j++) for (let i = I0; i <= I1; i++) if (!keeps(i - rx, j - ry, fade)) a[j * w + i] = null;
+    const by = new Map();
+    for (let j = J0; j <= J1; j++) for (let i = I0; i <= I1;) {
+      let c = a[j * w + i]; if (!c) { i++; continue; }
+      let e = i + 1; while (e <= I1 && a[j * w + e] === c) e++;
+      if (c === OUTL) c = LINE;
+      let L = by.get(c); if (!L) by.set(c, (L = []));
+      L.push(i - rx, j - ry, e - i); i = e;
+    }
+    for (let j = J0; j <= J1; j++) a.fill(null, j * w + I0, j * w + I1 + 1);
+    fillRuns(ctx, q, by);
+  }
+  /** Single art pixels (i, j, colour) from the grid point, no outline: thin rings, dashes, marks. */
+  function dotsPx(ctx, q, list) {
+    const by = new Map();
+    for (let p = 0; p < list.length; p += 3) { const c = list[p + 2]; let L = by.get(c); if (!L) by.set(c, (L = [])); L.push(list[p], list[p + 1], 1); }
+    fillRuns(ctx, q, by);
+  }
+  /** The art pixels of an ellipse's edge, th thick (rx, ry, th in art pixels): each(i, j, angle) for every one. */
+  function ringPx(rx, ry, th, each) {
+    const ri = Math.max(0.01, rx - th), rj = Math.max(0.01, ry - th * (ry / rx));
+    for (let j = -Math.ceil(ry) - 1; j <= Math.ceil(ry); j++) {
+      const y = j + 0.5, o = 1 - (y / ry) ** 2; if (o < 0) continue;
+      const xo = rx * Math.sqrt(o), ii = 1 - (y / rj) ** 2, xi = ii > 0 ? ri * Math.sqrt(ii) : -1;
+      for (const s of [-1, 1]) for (let i = Math.floor(s < 0 ? -xo - 1 : Math.max(0, xi) - 1); i <= Math.ceil(s < 0 ? Math.min(0, -xi) : xo); i++) {
+        const x = i + 0.5; if ((s < 0) !== (x < 0)) continue;
+        if ((x / rx) ** 2 + (y / ry) ** 2 <= 1 && (x / ri) ** 2 + (y / rj) ** 2 > 1) each(i, j, Math.atan2(y / ry, x / rx));
+      }
+    }
+  }
+  /** Rows of a filled ellipse as runs, one colour, seen through at a. */
+  function washEll(ctx, q, rx, ry, col, a) {
+    if (a <= 0 || off(q, rx + 1, ry + 1)) return;
+    const L = [];
+    for (let j = -Math.ceil(ry); j < Math.ceil(ry); j++) { const o = 1 - ((j + 0.5) / ry) ** 2; if (o <= 0) continue; const hw = rx * Math.sqrt(o), i0 = Math.round(-hw), i1 = Math.round(hw); if (i1 > i0) L.push(i0, j, i1 - i0); }
+    ctx.save(); ctx.globalAlpha *= a; fillRuns(ctx, q, new Map([[col, L]])); ctx.restore();
+  }
+  /** Rows of a band from the grid point along (ux, uy): from u0 to u1 along it, half width hw across (art pixels), one colour seen through at a. */
+  function washBand(ctx, q, ux, uy, u0, u1, hw, col, a) {
+    if (a <= 0) return;
+    const C4 = [[u0, -hw], [u1, -hw], [u1, hw], [u0, hw]].map(([u, v]) => [ux * u - uy * v, uy * u + ux * v]);
+    let y0 = 1e9, y1 = -1e9; for (const p of C4) { y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); }
+    y0 = Math.max(y0, (-q.oy) / q.n - 1); y1 = Math.min(y1, (q.H - q.oy) / q.n + 1);
+    const L = [], xs = [];
+    for (let j = Math.floor(y0); j < Math.ceil(y1); j++) {
+      const y = j + 0.5; xs.length = 0;
+      for (let e = 0; e < 4; e++) { const A = C4[e], B = C4[(e + 1) % 4]; if ((A[1] > y) !== (B[1] > y)) xs.push(A[0] + ((B[0] - A[0]) * (y - A[1])) / (B[1] - A[1])); }
+      if (xs.length < 2) continue;
+      const i0 = Math.round(Math.min(xs[0], xs[1])), i1 = Math.round(Math.max(xs[0], xs[1]));
+      if (i1 > i0) L.push(i0, j, i1 - i0);
+    }
+    ctx.save(); ctx.globalAlpha *= a; fillRuns(ctx, q, new Map([[col, L]])); ctx.restore();
+  }
+  /** 水: a curl of water (4 art pixels), its left at (i, j). */
+  const curlAt = (list, i, j, c) => { for (const [di, dj] of [[1, 0], [2, 0], [0, 1], [3, 1], [3, 2]]) list.push(i + di, j + dj, c); };
+  /** Persimmon teeth pointing out of an ellipse's edge (art pixels), n of them turned by turn: what hurts you. */
+  function teethPx(ctx, q, rx, ry, n, turn, len) {
+    for (let i = 0; i < n; i++) {
+      const a = ((i + 0.5) / n) * TAU + turn, nx = Math.cos(a), ny = Math.sin(a) * (ry / rx), L = Math.hypot(nx, ny);
+      toothPx(ctx, q, Math.cos(a) * rx, Math.sin(a) * ry, nx / L, ny / L, len, 2.2);
+    }
+  }
+  /** One persimmon tooth standing on the art point (cx, cy) of the grid, pointing (ux, uy), len long, half wide: painted on its own small patch. */
+  function toothPx(ctx, q, cx, cy, ux, uy, len, half) {
+    const i = Math.round(cx), j = Math.round(cy), fx = cx - i, fy = cy - j, q2 = Object.assign({}, q, { ox: q.ox + i * q.n, oy: q.oy + j * q.n });
+    paintPx(ctx, q2, len + 2, len + 2, (P) => P.poly([[fx + ux * len, fy + uy * len], [fx - uy * half, fy + ux * half], [fx + uy * half, fy - ux * half]], FXC.per), true);
+  }
+  /** A ring that hurts: n ink dashes turning with t round the edge, and persimmon teeth pointing out (StageArt's dangerRing). */
+  function dangerPx(ctx, q, rx, ry, t, teeth, turnK) {
+    const n = 24, turn = (t * (turnK || 0.5)) % (TAU / n), list = [];
+    ringPx(rx, ry, 1.2, (i, j, a) => { const u = ((((a - turn) / TAU) * n) % 1 + 1) % 1; if (u < 0.55) list.push(i, j, FXC.key); });
+    dotsPx(ctx, q, list);
+    teethPx(ctx, q, rx, ry, teeth || 10, -turn, 4.5);
+  }
+
+  const FX = {
+    /** The Swordsman's cut: a crescent swept round him with notches in its edge, thick where the sword is, breaking up as it goes */
+    slash(ctx, x, y, angle, radius, k, arc, dir) {
+      const span = arc || Math.PI, d = dir < 0 ? -1 : 1, f = Math.min(5, Math.floor(k * 6)), kk = (f + 0.5) / 6;
+      const sweep = Math.min(1, kk * 2.2), fade = 1 - Math.max(0, (kk - 0.45) / 0.55);
+      if (fade <= 0) return;
+      const q = gridAt(ctx, x, y), r1 = (radius * 0.84 + Math.max(6, radius * 0.3) / 2) / q.k, T = Math.max(6, radius * 0.3) / q.k + 1, a0 = angle - (d * span) / 2, sw = span * sweep;
+      // the swept band's own box (sampled along the sweep), not the whole circle round him
+      let bx0 = 1e9, by0 = 1e9, bx1 = -1e9, by1 = -1e9;
+      for (let i = 0; i <= 16; i++) { const b = a0 + (d * sw * i) / 16; for (const r of [r1, r1 - T]) { const px = Math.cos(b) * r, py = Math.sin(b) * r; if (px < bx0) bx0 = px; if (px > bx1) bx1 = px; if (py < by0) by0 = py; if (py > by1) by1 = py; } }
+      const pad = 1 + (r1 * sw) / 16 * 0.15;
+      paintPx(ctx, q, r1 + 1, r1 + 1, (P) => P.test((px, py, i, j) => {
+        const r = Math.hypot(px, py); if (r > r1 || r < r1 - T) return null;
+        let rel = (d * (Math.atan2(py, px) - a0)) % TAU; if (rel < 0) rel += TAU; if (rel > sw) return null;
+        const u = rel / sw, inner = r1 - T * (0.3 + 0.7 * Math.min(1, u * 1.4));
+        if (r < inner) return null;
+        if (r > r1 - 1 && Math.floor(rel * r1 / 3) % 4 === 3) return null;   // a notch in its back edge
+        return r < inner + 1.2 ? FXC.blueL : FXC.cream;
+      }, bx0 - pad, by0 - pad, bx1 + pad, by1 + pad), true, fade);
+    },
+    /** Sword Wave: a crescent as wide as it cuts (half its half width), flying; fainter ones behind once it is off */
+    wave(ctx, x, y, angle, trail, half) {
+      const q = gridAt(ctx, x, y), R = (half || 15) / q.k, gap = R * 0.5, ghosts = trail > (half || 15) * 1.2 ? 2 : trail > (half || 15) * 0.6 ? 1 : 0;
+      const ca = Math.cos(angle), sa = Math.sin(angle), cx = -0.7 * R, Rr = 1.05 * R, wd = Math.max(4 / q.k, 0.5 * R);
+      const ext = Rr + 0.7 * R + ghosts * gap + 2;
+      for (let g = ghosts; g >= 0; g--) {
+        // the crescent's own box: along the way it flies from its inner edge's ends to its front, across as wide as it is
+        const a0 = cx - g * gap + (Rr - wd) * 0.45, a1 = cx - g * gap + Rr, v = Rr * 0.9, C4 = [[a0, -v], [a1, -v], [a1, v], [a0, v]].map(([u, w]) => [ca * u - sa * w, sa * u + ca * w]);
+        const bx0 = Math.min(...C4.map((p) => p[0])) - 1, bx1 = Math.max(...C4.map((p) => p[0])) + 1, by0 = Math.min(...C4.map((p) => p[1])) - 1, by1 = Math.max(...C4.map((p) => p[1])) + 1;
+        paintPx(ctx, q, ext, ext, (P) => P.test((px, py, i, j) => {
+          const u = ca * px + sa * py + g * gap - cx, v = -sa * px + ca * py, r = Math.hypot(u, v), th = Math.atan2(v, u);
+          if (Math.abs(th) > 1.1 || r > Rr) return null;
+          const w = wd * (1 - 0.75 * (th / 1.1) ** 2);
+          if (r < Rr - w || (g && !keeps(i, j, 0.45 / g))) return null;
+          if (!g && r > Rr - 1 && Math.floor((th + 2) * Rr / 3) % 3 === 2) return null;   // notches
+          return r < Rr - w + 1.2 ? FXC.blueL : FXC.cream;
+        }, bx0, by0, bx1, by1), !g);
+      }
+    },
+    /** Whirlwind: a pale blue wash as wide as it cuts, a blue sweep turning in on itself behind the sword's tip, three curls of wind thrown off */
+    whirl(ctx, x, y, r, k, dir) {
+      const d = dir < 0 ? -1 : 1, fade = 1 - Math.max(0, (k - 0.7) / 0.3);
+      if (fade <= 0) return;
+      const q = gridAt(ctx, x, y), R = r / q.k, turn = Math.max(-0.5, 9 * Math.min(k, 0.95) - 1) * (Math.PI / 2);
+      const head = d > 0 ? turn : Math.PI - turn, span = Math.min(1.7 * Math.PI, 0.6 + turn * 0.55);
+      washEll(ctx, q, R, R, FXC.blue, 0.16 * fade);
+      paintPx(ctx, q, R * 1.12 + 2, R * 1.12 + 2, (P) => {
+        // the sweep: a blue band from the tip back round, narrowing inward
+        for (let s = 0; s <= 1; s += 1 / Math.max(24, R * span * 0.6)) {
+          const a = head - d * s * span, rr = R * (0.9 - 0.5 * s), cx = Math.cos(a) * rr, cy = Math.sin(a) * rr, w = Math.max(1, R * 0.05 * (1 - 0.5 * s));
+          P.disc(cx, cy, w, s < 0.06 ? FXC.cream : FXC.blue);
+        }
+        // the sword's own crescent at the tip, a quarter turn back
+        const a0 = head - d * Math.min(span, Math.PI * 0.6), rO = R * 0.95, T = Math.max(3, R * 0.16);
+        P.test((px, py, i, j) => {
+          const rr = Math.hypot(px, py); if (rr > rO || rr < rO - T) return null;
+          let rel = (d * (Math.atan2(py, px) - a0)) % TAU; if (rel < 0) rel += TAU; const sw = Math.min(span, Math.PI * 0.6); if (rel > sw) return null;
+          if (rr < rO - T * (0.3 + 0.7 * rel / sw)) return null;
+          return rr < rO - T * (0.3 + 0.7 * rel / sw) + 1.2 ? FXC.blueL : FXC.cream;
+        }, -rO - 1, -rO - 1, rO + 1, rO + 1);
+      }, true, fade);
+      const curls = [];
+      for (let i = 0; i < 3; i++) {
+        const a = head - d * (0.5 + (i * TAU) / 3);
+        for (let j = 0; j <= 14; j++) { const b = a - d * j * 0.04, rr = R * (1.06 + 0.012 * j), ci = Math.round(Math.cos(b) * rr), cj = Math.round(Math.sin(b) * rr); if (keeps(ci, cj, fade * (1 - j / 18))) curls.push(ci, cj, FXC.blueD); }
+      }
+      dotsPx(ctx, q, curls);
+    },
+    /** Ground Slam: a crack running from (x, y) along angle for len over a band of shaken ground w wide; stones jump out as it opens, then it breaks up */
+    slam(ctx, x, y, angle, len, w, k, seed) {
+      const rnd = (i) => hash(i, (seed || 0) * 1000 | 0, 77), open = Math.min(1, k / 0.18), fade = 1 - Math.max(0, (k - 0.55) / 0.45);
+      if (fade <= 0) return;
+      const q = gridAt(ctx, x, y), L = (len * open) / q.k, Ln = len / q.k, Wd = w / q.k, ca = Math.cos(angle), sa = Math.sin(angle);
+      const n = Math.max(3, Math.round(len / 22)), pts = [[0, 0]];
+      for (let i = 1; i <= n; i++) pts.push([(Ln * i) / n, i === n ? 0 : (rnd(i) - 0.5) * Wd * 0.35]);
+      washBand(ctx, q, ca, sa, 0, L, Wd / 2, FXC.ochre, 0.22 * fade);
+      const toXY = (u, v) => [ca * u - sa * v, sa * u + ca * v];
+      paintPx(ctx, q, Ln + 2, Ln + 2, (P) => {
+        for (let i = 1; i <= n; i++) {
+          const A = pts[i - 1], B = pts[i]; if (A[0] > L) break;
+          const t = Math.min(1, (L - A[0]) / (B[0] - A[0])), E = [A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t], p = toXY(A[0], A[1]), e = toXY(E[0], E[1]);
+          P.test((px, py, ii, jj) => (segD(px, py, p[0], p[1], e[0], e[1]) <= 1.05 && keeps(ii, jj, fade) ? FXC.key : null), Math.min(p[0], e[0]) - 2, Math.min(p[1], e[1]) - 2, Math.max(p[0], e[0]) + 2, Math.max(p[1], e[1]) + 2);
+        }
+        for (const b of [2, n - 2]) {
+          if (b < 1 || b >= n || pts[b][0] > L) continue;
+          const s = rnd(b + 40) > 0.5 ? 1 : -1, p0 = toXY(pts[b][0], pts[b][1]), p1 = toXY(pts[b][0] + 10 / q.k, pts[b][1] + s * Wd * 0.3), p2 = toXY(pts[b][0] + 16 / q.k, pts[b][1] + s * Wd * 0.42);
+          P.seg(p0[0], p0[1], p1[0], p1[1], 0.5, FXC.key); P.seg(p1[0], p1[1], p2[0], p2[1], 0.5, FXC.key);
+        }
+      }, false);
+      // stones jumping out of it, rising and falling as the crack reaches them
+      paintPx(ctx, q, Ln + 4, Ln + 12, (P) => {
+        for (let i = 1; i < n; i += 2) {
+          const tt = (k - 0.18 * (pts[i][0] / Ln)) / 0.35; if (tt <= 0 || tt >= 1) continue;
+          const s = (3 + rnd(i + 80) * 2.5) / q.k, up = (Math.sin(tt * Math.PI) * 16) / q.k, p = toXY(pts[i][0], pts[i][1]);
+          P.disc(p[0], p[1] - up, s, FXC.gray, s * 0.8); P.disc(p[0] - s * 0.35, p[1] - up - s * 0.3, s * 0.4, FXC.grayL);
+        }
+      }, true);
+    },
+    /** War Drum: the drum standing where it went in (k 0..1 over the time it sounds: it drops in, it goes), its beat going out on the ground (beat 0..1 since the last one) */
+    cry(ctx, x, y, k, beat, t) {
+      const fade = Math.min(1, (1 - k) * 6), drop = Math.max(0, 1 - k * 14) * 18, give = Math.max(0, 1 - beat * 5);
+      if (fade <= 0) return;
+      const q = gridAt(ctx, x, y);
+      if (beat < 1) for (let i = 0; i < 2; i++) {
+        const R = 18 + (80 - 18) * Math.min(1, beat * 1.6 - i * 0.25); if (R <= 18) continue;
+        const a = fade * (1 - beat) * (i ? 0.5 : 0.9), list = [];
+        ringPx(R / q.k, (R * 0.42) / q.k, i ? 1 : 1.6, (ii, jj) => list.push(ii, jj, FXC.key));
+        ctx.save(); ctx.globalAlpha *= a; dotsPx(ctx, q, list); ctx.restore();
+      }
+      washEll(ctx, gridAt(ctx, x + 1, y), 17 / q.k, 5 / q.k, FXC.key, 0.24 * fade);
+      const c = fxPic('drum', [Math.floor(((t || 0) * 5 / TAU) * 4) & 3, give > 0.6 ? 2 : give > 0.2 ? 1 : 0], drumPic);
+      ctx.save(); ctx.globalAlpha *= fade; blitAt(ctx, c, gridAt(ctx, x, y - drop).ox, gridAt(ctx, x, y - drop).oy, q.n); ctx.restore();
+    },
+    /** The drum's call going out as far as it reaches (r): a ring of ink dashes widening and going (k 0..1) */
+    call(ctx, x, y, r, k) {
+      const q = gridAt(ctx, x, y), R = (r * (0.25 + 0.75 * (1 - (1 - k) * (1 - k)))) / q.k, n = Math.max(16, Math.min(64, Math.round((TAU * R * q.k) / 22))), list = [];
+      if (off(q, R + 2, R + 2)) return;
+      ringPx(R, R, 1.6, (i, j, a) => { if ((((a / TAU) * n) % 1 + 1) % 1 < 0.55) list.push(i, j, FXC.key); });
+      ctx.save(); ctx.globalAlpha *= 1 - k * k; dotsPx(ctx, q, list); ctx.restore();
+    },
+    /** A beast the drum called: an ink note bobbing over its head (a: how much shows; t bobs it) */
+    called(ctx, x, y, a, t) {
+      const q = gridAt(ctx, x, y + Math.sin((t || 0) * 6 + x * 0.05) * 2), list = [];
+      ['..kk.', '..k.k', '..k..', 'kkk..', 'kkk..'].forEach((row, j) => { for (let i = 0; i < row.length; i++) if (row[i] === 'k') list.push(i - 2, j - 3, FXC.key); });
+      ctx.save(); ctx.globalAlpha *= a; dotsPx(ctx, q, list); ctx.restore();
+    },
+    /** A beast a crack stopped: three ochre sparks going round over its head */
+    daze(ctx, x, y, a, t) {
+      const list = [], q = gridAt(ctx, x, y);
+      for (let i = 0; i < 3; i++) {
+        const b = (t || 0) * 6 + (i / 3) * TAU, ci = Math.round((Math.cos(b) * 13) / q.k), cj = Math.round((Math.sin(b) * 4) / q.k), big = Math.sin(b) > 0.3;
+        (big ? ['..k..', '.kok.', 'kowok', '.kok.', '..k..'] : ['.k.', 'kwk', '.k.']).forEach((row, j, rows) => { for (let ii = 0; ii < row.length; ii++) { const ch = row[ii]; if (ch !== '.') list.push(ci + ii - (row.length >> 1), cj + j - (rows.length >> 1), ch === 'k' ? FXC.key : ch === 'o' ? FXC.ochre : FXC.cream); } });
+      }
+      ctx.save(); ctx.globalAlpha *= a; dotsPx(ctx, q, list); ctx.restore();
+    },
+    /** A shot cut in the air by a crescent: a quick cross of ink and a cream spark, growing and gone (k 0..1) */
+    cut(ctx, x, y, k) {
+      const q = gridAt(ctx, x, y), s = (7 + 7 * Math.min(1, k * 2.5)) / q.k;
+      ctx.save(); ctx.globalAlpha *= 1 - k * k;
+      paintPx(ctx, q, s + 1, s + 1, (P) => { P.seg(-s, -s, s, s, 0.6, FXC.key); P.seg(s, -s, -s, s, 0.6, FXC.key); }, false);
+      paintPx(ctx, q, s, s, (P) => P.poly(starPts(0, 0, s * 0.7, s * 0.22, 4, 0), FXC.cream), true);
+      ctx.restore();
+    },
+    /** 長右's shot: a drop of its water flying along angle a, persimmon points in front (it hurts) */
+    shot(ctx, x, y, a, r) { const q = gridAt(ctx, x, y); blitAt(ctx, fxPic('shot', [Math.round(r || 9), dir16(a)], shotPic), q.ox, q.oy, q.n); },
+    /** 白猿's fruit: a persimmon fruit with its stem and leaf, tumbling along angle a, ink lines behind it */
+    fruit(ctx, x, y, a, r) { const q = gridAt(ctx, x, y); blitAt(ctx, fxPic('fruit', [Math.round(r || 7), dir16(a)], fruitPic), q.ox, q.oy, q.n); },
+    /** 長右's flood round its feet: a flat oval of water with curls in it, its edge (which hurts) a ring of turning ink dashes and persimmon teeth */
+    flood(ctx, x, y, rx, t) {
+      const q = gridAt(ctx, x, y), RX = rx / q.k, RY = (rx * 0.34) / q.k, tt = t || 0;
+      if (off(q, RX + 6, RY + 6)) return;
+      washEll(ctx, q, RX, RY, FXC.blue, 0.5);
+      const list = [];
+      for (let i = 0; i < 9; i++) { const a = hash(i, 162, 5) * TAU + tt * 0.15, dd = 0.3 + hash(i, 163, 5) * 0.5; curlAt(list, Math.round(Math.cos(a) * RX * dd) - 2, Math.round(Math.sin(a) * RY * dd), FXC.blueD); }
+      dotsPx(ctx, q, list);
+      const n = 26, turn = (tt * 0.12) % (TAU / n), edge = [];
+      ringPx(RX, RY, 1.1, (i, j, a) => { if ((((a - turn) / TAU * n) % 1 + 1) % 1 < 0.55) edge.push(i, j, FXC.key); });
+      dotsPx(ctx, q, edge);
+      teethPx(ctx, q, RX, RY, 12, turn, 5);
+    },
+    /** A beaten beast going back into ink: drops of ink flying out and shrinking, a pale ring spreading (k 0..1) */
+    puff(ctx, x, y, r, k) {
+      const q = gridAt(ctx, x, y), R = (r * (0.4 + k * 0.9)) / q.k, ring = [], drops = [];
+      ringPx(R, R * 0.45, 1, (i, j) => { if ((i + j) & 1) ring.push(i, j, FXC.key); });
+      ctx.save(); ctx.globalAlpha *= (1 - k) * 0.6; dotsPx(ctx, q, ring); ctx.restore();
+      for (let i = 0; i < 7; i++) {
+        const a = (i / 7) * TAU + i * 1.3, dd = (r * (0.25 + k * 1.1) * (0.7 + (i % 3) * 0.2)) / q.k, s = (1 - k) * (1.6 + (i % 3) * 0.9) / q.k;
+        const ci = Math.round(Math.cos(a) * dd), cj = Math.round(Math.sin(a) * dd * 0.55 - (Math.sin(k * Math.PI) * 6) / q.k);
+        drops.push(ci, cj, FXC.key); if (s > 0.6) drops.push(ci + 1, cj, FXC.key, ci, cj + 1, FXC.key, ci + 1, cj + 1, FXC.key);
+      }
+      ctx.save(); ctx.globalAlpha *= 1 - k * k; dotsPx(ctx, q, drops); ctx.restore();
+    },
+    /** Healing: three small leaves of 祝餘 rising and going (k 0..1) */
+    heal(ctx, x, y, k) {
+      ctx.save(); ctx.globalAlpha *= 1 - k;
+      [[-12, -6], [10, -14], [2, -26]].forEach(([dx, dy], i) => { const q = gridAt(ctx, x + dx, y + dy - k * 22); blitAt(ctx, fxPic('leaf', [i], leafPic), q.ox, q.oy, q.n); });
+      ctx.restore();
+    },
+    /** Water bursting out (a chest's flood): a wash of blue and a cream ring spreading, curls thrown round it (k 0..1) */
+    boom(ctx, x, y, r, k) {
+      const q = gridAt(ctx, x, y), R = (r * (0.4 + 0.6 * k)) / q.k;
+      ctx.save(); ctx.globalAlpha *= 1 - k;
+      washEll(ctx, q, R, R, FXC.blue, 0.35);
+      const list = [];
+      ringPx(R, R, 2, (i, j) => list.push(i, j, FXC.cream));
+      for (let i = 0; i < 8; i++) { const a = (i / 8) * TAU + 0.2; curlAt(list, Math.round(Math.cos(a) * R * 0.78) - 2, Math.round(Math.sin(a) * R * 0.78), FXC.blueD); }
+      dotsPx(ctx, q, list);
+      ctx.restore();
+    },
+  };
+  const FX_STAGE = {
+    /** Where something thrown will land: a wash filling in until it lands (k 0..1), a ring that hurts round it */
+    mark(ctx, x, y, r, k, t) {
+      const q = gridAt(ctx, x, y), R = r / q.k;
+      washEll(ctx, q, R, R, FXC.per, 0.18); washEll(ctx, q, R * Math.min(1, Math.max(0, k)), R * Math.min(1, Math.max(0, k)), FXC.per, 0.3);
+      dangerPx(ctx, q, R, R, t, 10);
+    },
+    /** Where 長右 will come up: the water rising inside, curls of it moving, a ring that hurts round it (k 0..1) */
+    ripple(ctx, x, y, r, k, t) {
+      const q = gridAt(ctx, x, y), R = r / q.k, list = [];
+      washEll(ctx, q, R, R, FXC.blue, 0.18); washEll(ctx, q, R * Math.min(1, Math.max(0, k)), R * Math.min(1, Math.max(0, k)), FXC.blue, 0.3);
+      for (let i = 0; i < 3; i++) { const u = ((t * 0.9 + i / 3) % 1 + 1) % 1; if (u < 0.85) curlAt(list, Math.round(-R * 0.5 * u) - 2, Math.round((i - 1) * R * 0.14), FXC.blueD); }
+      dotsPx(ctx, q, list);
+      dangerPx(ctx, q, R, R, t, 12);
+    },
+    /** 長右 moving under the water: rings spreading round the tips of its four ears */
+    mound(ctx, x, y, r, t) {
+      const q = gridAt(ctx, x, y), R = r / q.k;
+      for (let i = 0; i < 2; i++) {
+        const u = ((t * 1.2 + i / 2) % 1 + 1) % 1, list = [];
+        ringPx(R * (0.5 + 0.6 * u), R * (0.2 + 0.25 * u), 1, (ii, jj) => list.push(ii, jj, FXC.key));
+        ctx.save(); ctx.globalAlpha *= 1 - u; dotsPx(ctx, q, list); ctx.restore();
+      }
+      washEll(ctx, q, R * 0.5, R * 0.2, FXC.blue, 0.45);
+      paintPx(ctx, q, R * 0.3, R * 0.2, (P) => {
+        for (const [ex, s] of [[-0.2, 1], [-0.07, 0.8], [0.07, 0.8], [0.2, 1]]) {
+          const bob = Math.sin(t * 4 + ex * 9) * R * 0.02, cx = ex * R, cy = -R * 0.06 + bob, rx = Math.max(1.2, R * 0.06 * s), ry = Math.max(1.5, R * 0.08 * s);
+          P.test((px, py) => (py <= cy && ((px - cx) / rx) ** 2 + ((py - cy) / ry) ** 2 <= 1 ? (px < cx - rx * 0.3 ? FXC.cream : FXC.lilac) : null), cx - rx - 1, cy - ry - 1, cx + rx + 1, cy + 1);
+        }
+      }, true);
+    },
+    /** The line a charge will run along (狸力): persimmon dashes moving out, an ink-edged point at the end (k 0..1 aiming) */
+    aim(ctx, x, y, ux, uy, len, k, t) {
+      const q = gridAt(ctx, x, y), L = len / q.k, D = 18 / q.k, o = ((t * 60) % 18) / q.k;
+      ctx.save(); ctx.globalAlpha *= 0.4 + 0.6 * Math.min(1, Math.max(0, k));
+      paintPx(ctx, q, L + 8, L + 8, (P) => {
+        for (let d = o; d < L - 8 / q.k; d += D) { const e = Math.min(L - 8 / q.k, d + D * 0.55); P.seg(ux * d, uy * d, ux * e, uy * e, 0.9, FXC.per); }
+        const x1 = ux * L, y1 = uy * L, px = -uy, py = ux, h = 13 / q.k, s = 8 / q.k;
+        P.poly([[x1 + ux * h, y1 + uy * h], [x1 + px * s, y1 + py * s], [x1 - px * s, y1 - py * s]], FXC.per);
+      }, true);
+      ctx.restore();
+    },
+    /** A flower of 迷穀老樹 about to shine: a cross of two bands w wide through it filling with persimmon (k 0..1), ink dashes running out along their edges, teeth near the flower, the flower glowing */
+    ray(ctx, x, y, a, len, w, k, t) {
+      const q = gridAt(ctx, x, y), Q = Math.min(1, Math.max(0, k)), hw = w / 2 / q.k, L = len / q.k, D = 24 / q.k, sh = ((t * 60) % 24) / q.k;
+      for (let arm = 0; arm < 2; arm++) {
+        const b = a + arm * (Math.PI / 2), ux = Math.cos(b), uy = Math.sin(b);
+        washBand(ctx, q, ux, uy, -L, L, hw, FXC.per, 0.14); washBand(ctx, q, ux, uy, -L, L, hw * Q, FXC.per, 0.3);
+        const list = [];
+        for (const s of [-1, 1]) for (const dd of [-1, 1]) for (let u = hw; u < L; u += 1) { if ((((u - sh) / D) % 1 + 1) % 1 > 0.55) continue; const px = dd * u, py = s * hw; list.push(Math.round(ux * px - uy * py), Math.round(uy * px + ux * py), FXC.key); }
+        dotsPx(ctx, q, list);
+        const o = ((t * 60) % 70) / q.k;
+        for (let u = hw + 20 / q.k + o; u < Math.min(L, 300 / q.k); u += 70 / q.k) for (const dd of [-1, 1]) for (const s of [-1, 1]) toothPx(ctx, q, ux * dd * u - uy * s * hw, uy * dd * u + ux * s * hw, -uy * s, ux * s, 9 / q.k, 2.5);
+      }
+      const R = (14 + 12 * Q) / q.k;
+      washEll(ctx, q, R, R, FXC.ochre, 0.45); washEll(ctx, q, R * 0.5, R * 0.5, FXC.cream, 0.8);
+      paintPx(ctx, q, R, R, (P) => { const S = (8 + 10 * Q) / q.k; P.poly(starPts(0, 0, S, S * 0.3, 4, a), FXC.cream); }, true);
+    },
+    /** The light going out along the cross (k 0..1 after it shines): a cream band edged in ochre, going */
+    rayBurst(ctx, x, y, a, len, w, k) {
+      const q = gridAt(ctx, x, y), Q = Math.min(1, Math.max(0, k)), hw = (w / 2) * (1 + 0.4 * Q) / q.k, L = len / q.k;
+      for (let arm = 0; arm < 2; arm++) {
+        const b = a + arm * (Math.PI / 2), ux = Math.cos(b), uy = Math.sin(b);
+        washBand(ctx, q, ux, uy, -L, L, hw, FXC.ochre, 0.55 * (1 - Q)); washBand(ctx, q, ux, uy, -L, L, hw * 0.5, FXC.cream, 0.9 * (1 - Q));
+      }
+    },
+  };
+  // small pictures of the effects that are things: painted like the beasts (lit, an outline), kept, painted ahead
+  /** Which of 16 ways an angle points. */
+  const dir16 = (a) => ((Math.round(((a || 0) / TAU) * 16) % 16) + 16) % 16;
+  /** 長右's drop of water (R its radius, game px) pointing one of 16 ways: a drop, a glint, two droplets behind, three persimmon points in front. */
+  function shotPic(R, d) {
+    const r = R / 3, a = (d / 16) * TAU, ca = Math.cos(a), sa = Math.sin(a), S = 2 * 2.6 * r + 2, s = new Sprite(S, S), c = S / 2;
+    const L = (x, y) => [ca * (x - c) + sa * (y - c), -sa * (x - c) + ca * (y - c)];
+    for (const [dx, dy, k] of [[-2.3, -0.4, 0.3], [-2.9, 0.3, 0.22]]) s.fill((x, y) => { const [u, v] = L(x, y); return (u - r * dx) ** 2 + (v - r * dy) ** 2 <= (r * k) ** 2; }, 'i.water');
+    s.fill((x, y) => { const [u, v] = L(x, y); return (u - 0.2 * r) ** 2 + v * v <= r * r || (u < 0.2 * r && u > -1.6 * r && Math.abs(v) <= (r * (u + 1.6 * r)) / (1.8 * r)); }, 'i.water');
+    for (const b of [-0.7, 0, 0.7]) { const bx = r * 1.15 * Math.cos(b) + r * 0.2, by = r * 0.95 * Math.sin(b), cb = Math.cos(b), sb = Math.sin(b), P3 = [[bx + cb * r * 0.8, by + sb * r * 0.8], [bx - sb * r * 0.38, by + cb * r * 0.38], [bx + sb * r * 0.38, by - cb * r * 0.38]]; s.poly(P3.map(([u, v]) => [c + ca * u - sa * v, c + sa * u + ca * v]), 'q.per'); }
+    s.at(c - 0.2 * r, c - 0.35 * r, ['w'], EK);
+    return { s: s, fx: c, fy: c };
+  }
+  /** 白猿's fruit (R its radius): a round persimmon fruit, stem and leaf, three ink lines behind it, one of 16 ways. */
+  function fruitPic(R, d) {
+    const r = R / 3, a = (d / 16) * TAU, ca = Math.cos(a), sa = Math.sin(a), S = 2 * 2.8 * r + 2, s = new Sprite(S, S), c = S / 2;
+    const at = (u, v) => [c + ca * u - sa * v, c + sa * u + ca * v];
+    for (let k = 0; k < 3; k++) { const p = at(-r * 1.5, (k - 1) * r * 0.55), e = at(-r * 2.5, (k - 1) * r * 0.75); bare(s, p[0], p[1], e[0], e[1], K); }
+    s.ell(c, c, r, r * 0.95, 'q.per');
+    const st = at(r * 0.1, -r * 0.85), st2 = at(r * 0.3, -r * 1.3), lf = [at(r * 0.3, -r * 1.2), at(r * 1.1, -r * 1.6), at(r * 1.3, -r * 1.05), at(r * 0.6, -r * 0.95)];
+    s.seg(st[0], st[1], st2[0], st2[1], 0.35, 'hilt').poly(lf, 'leaf');
+    s.at(c - 0.4 * r, c - 0.4 * r, ['w'], EK);
+    return { s: s, fx: c, fy: c };
+  }
+  /** a leaf of 祝餘, one of three (each its own turn and size) */
+  function leafPic(i) {
+    const [a, k] = [[-0.5, 1], [0.4, 0.8], [-0.1, 0.9]][i], s = new Sprite(10, 10), c = 5, L = 3.6 * k, w = 1.6 * k, ca = Math.cos(a), sa = Math.sin(a);
+    s.poly([[c - sa * L, c - ca * L], [c + ca * w, c + sa * w], [c + sa * L * 0.8, c + ca * L * 0.8], [c - ca * w, c - sa * w]], 'leaf');
+    return { s: s, fx: c, fy: c };
+  }
+  /** the War Drum (its feet at the picture's foot): its pole and blue pennant (wave 0..3), three legs, the body, two ochre bands, its cream head studded (give 0..2: pressed by the beat) */
+  function drumPic(wave, give) {
+    const s = new Sprite(14, 22), x0 = 7, y0 = 21, w = [0, 0.7, 0, -0.7][wave], g = give * 0.4;
+    s.seg(x0 - 4.3, y0 - 2, x0 - 5, y0 - 19.4, 0.5, 'hilt');
+    s.poly([[x0 - 5, y0 - 19], [x0 + 1, y0 - 17.7 + w], [x0 - 1, y0 - 15.7 + w * 0.6], [x0 + 2.3, y0 - 13.3 + w], [x0 - 4.7, y0 - 14]], 'q.blue');
+    for (const lx of [-3.3, 0, 3.3]) s.seg(x0 + lx * 0.8, y0 - 3.3, x0 + lx * 1.1, y0 - 0.2, 0.5, 'hilt');
+    const top = y0 - 10.7 + g;
+    s.poly([[x0 - 5, top], [x0 + 5, top], [x0 + 5.7, top + 3.3], [x0 + 4.7, y0 - 3], [x0 - 4.7, y0 - 3], [x0 - 5.7, top + 3.3]], 'wood');
+    s.tint('wood', (x, y) => Math.abs(y - (top + 1.7)) < 0.4 || Math.abs(y - (y0 - 4.7)) < 0.4, OCH);
+    s.ell(x0, top, 5, Math.max(1, 2 - g * 0.6), 'q.cream');
+    for (let i = 0; i < 6; i++) { const b = (i / 6) * TAU; s.at(x0 + Math.cos(b) * 4.1, top + Math.sin(b) * 1.4 - 0.3, ['o'], { o: OCH }); }
+    return { s: s, fx: x0, fy: y0 };
+  }
+  /** A kept effect picture: name and its numbers make the key; build(...nums) gives { s, fx, fy } in units. */
+  function fxPic(name, nums, build) {
+    const key = 'fx|' + name + '|' + nums.join(',');
+    let c = cache.get(key);
+    if (c) { cache.delete(key); cache.set(key, c); return c; }
+    made.n++; if (made.keys.length < 400) made.keys.push(key);
+    const b = build.apply(null, nums);
+    c = render(b.s, b.fx * U, b.fy * U, null, 0);
+    cache.set(key, c); cacheBytes += bytesOf(c);
+    while (cacheBytes > CACHE_BYTES && cache.size > 1) { const k0 = cache.keys().next().value; cacheBytes -= bytesOf(cache.get(k0)); cache.delete(k0); }
+    return c;
+  }
+  /** Every kept effect picture a run of the Swordsman can show (painted ahead in the town). */
+  function fxWarm() {
+    const q = [];
+    for (let d = 0; d < 16; d++) { q.push(['shot', [9, d], shotPic]); q.push(['fruit', [7, d], fruitPic]); }
+    for (let w = 0; w < 4; w++) for (let g = 0; g < 3; g++) q.push(['drum', [w, g], drumPic]);
+    for (let i = 0; i < 3; i++) q.push(['leaf', [i], leafPic]);
+    return q;
+  }
+
   // ---------------------------------------------------------------- switching the game's art over
-  const M = { draw: WA.draw, ground: WA.ground, townFloor: WA.townFloor, townWall: WA.townWall, warm: WA.warm };
+  const M = { draw: WA.draw, ground: WA.ground, townFloor: WA.townFloor, townWall: WA.townWall, warm: WA.warm, icon: WA.icon, iconURL: WA.iconURL, warmIcons: WA.warmIcons };
+  const JA = root.JobArt, SA = root.StageArt, MJ = JA ? { iconURL: JA.iconURL } : null;
+  // the effects that are WorldArt's, the Swordsman's (JobArt's) and the field's (StageArt's); the other jobs' stay art style M
+  const WORLD_FX = ['slash', 'puff', 'heal', 'boom', 'flood', 'shot', 'fruit'], JOB_FX = ['wave', 'slam', 'whirl', 'cry', 'call', 'called', 'daze', 'cut'];
   let queue = [], mDone = true;
   /** Paint ahead (in the town): every frame of the codes, both ways, and the ground round the start; the rest to M's warm. */
   function warm(codes, ms, o) {
@@ -1161,29 +1934,41 @@
             }
           }
           else if (code === 'light') { for (let tier = 0; tier < 3; tier++) for (let f = 0; f < 8; f++) queue.push([code, { tier: tier, frame: f }]); }
-          else if (code === 'hydra') { for (const heads of [3, 5, 7, 9]) for (let f = 0; f < 8; f++) queue.push([code, { heads: heads, frame: f, facing: facing }]); }   // it grows two heads each time it comes up
-          else for (let f = 0; f < 8; f++) queue.push([code, { frame: f, facing: facing }]);
+          else if (code === 'hydra') { for (const heads of [3, 5, 7, 9]) for (let f = 0; f < 8; f++) { queue.push([code, { heads: heads, frame: f, facing: facing }]); legs.push([code, { heads: heads, frame: f, facing: facing, flash: true }]); } }   // it grows two heads each time it comes up
+          else {
+            for (let f = 0; f < 8; f++) queue.push([code, { frame: f, facing: facing }]);
+            // a beast hit shows cream over it for a moment: those frames too (12/12: all of the 200 s run's live paints)
+            if (code !== 'crate' && code !== 'gate' && code !== 'library') for (let f = 0; f < 8; f++) legs.push([code, { frame: f, facing: facing, flash: true }]);
+          }
         }
       }
       for (let cy = -3; cy < 3; cy++) for (let cx = -4; cx < 4; cx++) queue.push(['@', codes.includes('hydra') ? 'lerna' : place, cx, cy]);
+      for (const q of fxWarm()) queue.push(['#'].concat(q));   // the effects that are things
       queue = queue.concat(legs);   // last: a run starts walking, the fight comes a few seconds later
       const rest = codes.filter((c) => FEET[c] == null);
       mDone = rest.length ? M.warm.call(WA, rest, 0, o) : true;
     }
-    while (queue.length && now() < end) { const q = queue.shift(); if (q[0] === '@') chunk(q[1], q[2], q[3]); else sprite(q[0], q[1]); }
+    while (queue.length && now() < end) { const q = queue.shift(); if (q[0] === '@') chunk(q[1], q[2], q[3]); else if (q[0] === '#') fxPic(q[1], q[2], q[3]); else sprite(q[0], q[1]); }
     if (!queue.length && mDone !== true) mDone = M.warm.call(WA, null, Math.max(0, end - now()));
     return !queue.length && mDone === true;
   }
   function install() {
     WA.draw = function (ctx, code, x, y, o) { return FEET[code] != null ? draw(ctx, code, x, y, o) : M.draw.call(WA, ctx, code, x, y, o); };
     WA.ground = ground; WA.townFloor = townFloor; WA.townWall = townWall; WA.warm = warm;
+    WA.icon = icon; WA.iconURL = iconURL; WA.warmIcons = warmIcons;
+    for (const k of WORLD_FX) WA.fx[k] = FX[k];
+    if (JA) { JA.iconURL = (code, px, res) => (ICONP[code] ? iconURL(code, px, res) : MJ.iconURL.call(JA, code, px, res)); for (const k of JOB_FX) JA.fx[k] = FX[k]; }
+    if (SA) Object.assign(SA.fx, FX_STAGE);
     api.on = true;
   }
   let asked = false;
   try { asked = new URLSearchParams(root.location.search).get('art') === 'pixel'; } catch (e) { asked = false; }
 
   const api = { on: false, GRID: G, CODES: CODES, FEET: FEET, TWIN: TWIN, draw: draw, ground: ground, townFloor: townFloor, townWall: townWall, frame: frame, sprite: sprite, flowerSpots: flowerSpots,
-    colours: () => [...used].concat(NAMES.map((k) => GC[k])), stray: () => [...stray], cacheBytes: () => cacheBytes, install: install };
+    icon: icon, iconPic: iconPic, iconURL: iconURL, ICONS: ICON_CODES.concat(Object.keys(HEAD)), fx: FX, stageFx: FX_STAGE, clash: () => clash.slice(),
+    colours: () => [...used].concat(NAMES.map((k) => GC[k])), stray: () => [...stray], cacheBytes: () => cacheBytes, install: install,
+    /** How many pictures were painted (each one the first time it is drawn) and the first 400 of their keys; reset: start counting again. */
+    made: (reset) => { const r = { n: made.n, keys: made.keys.slice() }; if (reset) { made.n = 0; made.keys.length = 0; } return r; } };
   root.PixelArt = api;
   if (asked) install();
 })(typeof globalThis !== 'undefined' ? globalThis : this);

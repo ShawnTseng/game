@@ -3856,6 +3856,16 @@
       for (let r = 0; r < 2; r++) for (let i = 0; i < 6; i++) shp(g, rr(-38 + i * 13 + r * 4, -18 + r * 15, 9, 9, 2), 'gray', { flat: true, line: PALETTE.px.detail, sd: 521 + r * 6 + i });
       shp(g, rr(-22, 14, 44, 8, 3), 'gray', { flat: true, line: PALETTE.px.detail, sd: 533 });
     },
+    /** 🛡 a charm's small shield (plan.md 2.9): flat at the top, a point at the bottom, a band down it. */
+    shield: (g) => {
+      const p = [[-34, -40], [34, -40], [34, -4]];
+      for (let i = 1; i < 12; i++) { const k = i / 12; p.push([34 * (1 - k) * (1 - 0.35 * k), -4 + 46 * Math.sin((k * Math.PI) / 2)]); }
+      p.push([0, 44]);
+      for (let i = 11; i > 0; i--) { const k = i / 12; p.push([-34 * (1 - k) * (1 - 0.35 * k), -4 + 46 * Math.sin((k * Math.PI) / 2)]); }
+      p.push([-34, -4]);
+      shp(g, p, 'blue', { flat: true, line: W1(), sd: 560 });
+      shp(g, [[-8, -40], [8, -40], [8, 30], [0, 40], [-8, 30]], 'cream', { flat: true, line: W2(), sd: 561 });
+    },
     /** 🌀 旋風斬, the Swordsman's own skill: one sweep turning in on itself, in ink over a blue wash. */
     whirl: (g) => {
       const p = [];
