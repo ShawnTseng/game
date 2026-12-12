@@ -504,6 +504,128 @@
     };
   }
 
+  // ---------------------------------------------------------------- the stat sheet (素質表)
+
+  // Every number a hero has, in the order the sheet lists them (owner, 12/12: 「有沒有一個統一的素質表」):
+  // a hit of the job's own attack, its range, the time between its attacks, the job's own move, health,
+  // run speed, pickup range, a charm's healing and shield.
+  const SHEET_ROWS = Object.freeze(['dmg', 'area', 'cd', 'move', 'hp', 'speed', 'pickup', 'regen', 'shield']);
+  // Where a number comes from, in the sheet's order: the five that add into one sum per stat (statTotals),
+  // then the run's boost cards (PASSIVES), which the run multiplies in (魚湯's health it adds).
+  const SHEET_SRC = Object.freeze(['skill', 'attr', 'gear', 'charm', 'book', 'card']);
+  const SHEET_CARD = Object.freeze({ dmg: 'courage', hp: 'stew', speed: 'tailwind', pickup: 'lodestone' });
+  const PLAYER_ROW = Object.freeze({ 'player.hp': 'hp', 'player.speed': 'speed', 'player.pickup': 'pickup', 'player.regen': 'regen', 'player.shield': 'shield' });
+
+  /** The sheet row a stat id changes for this hero ('slash.dmg' is a swordsman's dmg), or null: another job's attack, or nothing. */
+  function sheetRowOf(heroId, stat) {
+    const w = (HEROES.find(function (h) { return h.id === heroId; }) || HEROES[0]).weapon;
+    if (stat === w + '.dmg') return 'dmg';
+    if (stat === w + '.' + AREA_STAT[w]) return 'area';
+    if (stat === w + '.cd') return 'cd';
+    return Object.prototype.hasOwnProperty.call(PLAYER_ROW, stat) ? PLAYER_ROW[stat] : null;
+  }
+
+  /**
+   * What each row can come from for this hero, so a row with nothing yet can say where it would come
+   * from: { row: [src, ...] } in SHEET_SRC's order. can: { gear, charm } stat ids (items.js canAdd),
+   * book: the book's bonus stat ids; the skill tree, the stats and the cards are read here.
+   */
+  function sheetSources(heroId, can) {
+    const hero = HEROES.find(function (h) { return h.id === heroId; }) || HEROES[0], C = can || {};
+    const out = {};
+    for (const r of SHEET_ROWS) out[r] = [];
+    const add = function (src, stat) { const r = stat === 'move' ? 'move' : sheetRowOf(hero.id, stat); if (r && out[r].indexOf(src) < 0) out[r].push(src); };
+    for (const nd of Skills.tree(hero.id)) add('skill', nd.active ? 'move' : nd.stat);
+    for (const id of Skills.ATTRS.ids) { const e = Skills.attrEffect(hero.id, id); if (e) add('attr', e.stat); }
+    for (const s of C.gear || []) add('gear', s);
+    for (const s of C.charm || []) add('charm', s);
+    for (const s of C.book || []) add('book', s);
+    for (const r of Object.keys(SHEET_CARD)) out[r].push('card');
+    for (const r of SHEET_ROWS) out[r].sort(function (a, b) { return SHEET_SRC.indexOf(a) - SHEET_SRC.indexOf(b); });
+    return out;
+  }
+
+  /**
+   * The stat sheet (素質表): every number a hero has, what it comes to and what each source adds, by
+   * the run's own formulas (createGame, slashStep, ownStep, playerSpeed, pickupRadius), so the sheet
+   * and the run never disagree (test-skills.mjs runs both). parts: { skills (levels in the tree), attrs
+   * (points put into stats), gear (what the pieces add), charm (what the charms in their holes add),
+   * book (the book's bonus) }, the last three stat totals as items.js and book.js give them. st: a run
+   * in progress, for its attack's level, its boost cards and how far its own move came; without one,
+   * the start of a run (the attack at its first level, no cards, the move at its level in the tree).
+   * Returns [{ id, value, run, base, parts: [{ src, v, id? }] }] in SHEET_ROWS' order (move only for a
+   * job with one):
+   *   value   what the sheet shows: a hit (decimals: it is rounded where it lands), seconds, health; for
+   *           area, speed and pickup the percent added (0 as it starts); regen health a minute
+   *   run     the run's own number: the hit, the reach in pixels, seconds, health, pixels a second, the
+   *           pickup radius, regen, shield
+   *   base    where it starts (the attack's level, PLAYER_HP), or null for a percent row
+   *   parts   only the sources that add something: % for dmg, area, cd, speed, pickup (a card its own
+   *           %, multiplied in), as it is for hp, regen and shield; a stat's part names it (id)
+   * The move's row adds slot, lv (0: not learned, or not drawn yet in a run), cap (how far a run can
+   * draw it: its level in the tree, st.moveCap in a run; a run starts without it), cd (s, or null when
+   * it rides on every shot), side (extra arrows) and pct (its hit as a percent of the attack's: its one part).
+   */
+  function sheet(heroId, parts, st) {
+    const hero = HEROES.find(function (h) { return h.id === heroId; }) || HEROES[0], w = hero.weapon, P = parts || {};
+    const skills = Skills.ON && P.skills ? Skills.clean(hero.id, P.skills) : {};
+    const put = Skills.cleanAttrs(P.attrs);
+    const by = {
+      skill: Object.keys(skills).length ? Skills.statTotals(hero.id, skills) : {},
+      gear: cleanGear(P.gear), charm: cleanGear(P.charm), book: cleanGear(P.book),
+    };
+    const all = {};
+    for (const src of ['gear', 'charm', 'book']) for (const k of Object.keys(by[src])) all[k] = (all[k] || 0) + by[src][k];
+    const tot = statTotals(hero, skills, all, put);
+    const attrBy = {};
+    for (const id of Skills.ATTRS.ids) if (put[id]) attrBy[id] = Skills.attrTotals(hero.id, { [id]: put[id] });
+    const p = st ? st.player : null;
+    const cardOf = function (row) {
+      const id = SHEET_CARD[row], lv = p ? p.passives[id] || 0 : 0;
+      return id === 'stew' ? PASSIVES.stew.hp * lv : PASSIVES[id].pct * lv;
+    };
+    const mul = function (k) { return 1 + (tot[k] || 0) / 100; };
+    const rows = [];
+    const row = function (id, value, run, base, stat, card) {
+      const out = [];
+      const add = function (src, v, sid) { if (v) out.push(sid ? { src: src, v: v, id: sid } : { src: src, v: v }); };
+      if (stat) {
+        add('skill', by.skill[stat] || 0);
+        for (const id2 of Skills.ATTRS.ids) if (attrBy[id2]) add('attr', attrBy[id2][stat] || 0, id2);
+        for (const src of ['gear', 'charm', 'book']) add(src, by[src][stat] || 0);
+      }
+      add('card', card || 0);
+      const r = { id: id, value: value, run: run, base: base, parts: out };
+      rows.push(r);
+      return r;
+    };
+    const W = WEAPONS[w], L = W.levels[(p ? p.weapons[w] || 1 : 1) - 1], area = AREA_STAT[w];
+    const dmgCard = cardOf('dmg'), dmg = L.dmg * mul(w + '.dmg') * (1 + dmgCard / 100);
+    row('dmg', dmg, dmg, L.dmg, w + '.dmg', dmgCard);
+    const reach = L[area] != null ? L[area] : W[area];
+    row('area', (mul(w + '.' + area) - 1) * 100, reach * mul(w + '.' + area), null, w + '.' + area, 0);
+    row('cd', L.cd * mul(w + '.cd'), L.cd * mul(w + '.cd'), L.cd, w + '.cd', 0);
+    const slot = Skills.activeSlot(hero.id);
+    if (slot) {
+      const lv = st ? (st.act ? st.act.lv : 0) : (skills[slot] || 0);
+      const V = function (k) { return lv ? Skills.val(slot, k, lv) : 0; };
+      const m = { id: 'move', slot: slot, lv: lv, cap: st ? st.moveCap || 0 : skills[slot] || 0, value: (dmg * V('pct')) / 100, run: (dmg * V('pct')) / 100, base: null, parts: [],
+        cd: V('cd') || null, side: V('side') || null, pct: V('pct') };
+      if (lv) m.parts.push({ src: 'attack', v: V('pct') });
+      rows.push(m);
+    }
+    const hpCard = cardOf('hp'), hp = PLAYER_HP + (tot['player.hp'] || 0) + hpCard;
+    row('hp', hp, hp, PLAYER_HP, 'player.hp', hpCard);
+    const spCard = cardOf('speed'), sp = mul('player.speed') * (1 + spCard / 100);
+    row('speed', (sp - 1) * 100, PLAYER_SPEED * sp, null, 'player.speed', spCard);
+    const puCard = cardOf('pickup'), pu = mul('player.pickup') * (1 + puCard / 100);
+    row('pickup', (pu - 1) * 100, PICKUP_R * pu, null, 'player.pickup', puCard);
+    const regen = Math.max(0, tot['player.regen'] || 0), shield = Math.max(0, tot['player.shield'] || 0);
+    row('regen', regen, regen, null, 'player.regen', 0);
+    row('shield', shield, shield, null, 'player.shield', 0);
+    return rows;
+  }
+
   // Each job's own skill (skills.js ACTIVE, read with Skills.val): whirl, freeze and pillar go off
   // on their own clock (st.act) once something is in reach; multi rides on every shot. Nothing
   // here draws a random number, and without the skill none of it runs, so a run without it plays
@@ -2396,6 +2518,7 @@
     HEAL_CHEST: HEAL_CHEST,
     HEAL_FALLBACK: HEAL_FALLBACK,
     PLAYER_HP: PLAYER_HP,
+    PLAYER_SPEED: PLAYER_SPEED,
     SKILL_STATS: SKILL_STATS,
     GEAR_STATS: GEAR_STATS,
     REGEN_EVERY: REGEN_EVERY,
@@ -2404,6 +2527,12 @@
     DEALT_BY: DEALT_BY,
     skillMods: skillMods,
     heroNumbers: heroNumbers,
+    SHEET_ROWS: SHEET_ROWS,
+    SHEET_SRC: SHEET_SRC,
+    SHEET_CARD: SHEET_CARD,
+    sheetRowOf: sheetRowOf,
+    sheetSources: sheetSources,
+    sheet: sheet,
     createGame: createGame,
     update: update,
     dropSack: dropSack,

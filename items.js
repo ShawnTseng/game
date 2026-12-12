@@ -277,15 +277,36 @@
     return out;
   }
 
-  /** What a character's gear adds, the charms in its holes with it, as stat totals for GameCore.createGame({ gear }). */
-  function gearTotals(save, c) {
+  /** What the pieces a character has on add, without their charms: stat totals (the stat sheet lists them apart). */
+  function pieceTotals(save, c) {
     const out = {}, w = worn(save, c);
     for (const s of SLOTS) {
       const st = w[s] && statOf(w[s]);
       if (st) out[st.stat] = (out[st.stat] || 0) + st.v;
     }
+    return out;
+  }
+  /** What the charms in the holes of what a character has on add: stat totals. */
+  function charmTotals(save, c) {
+    const out = {};
     for (const type of wornCharms(save, c)) out[CHARMS[type].stat] = (out[CHARMS[type].stat] || 0) + CHARMS[type].v;
     return out;
+  }
+  /** What a character's gear adds, the charms in its holes with it, as stat totals for GameCore.createGame({ gear }). */
+  function gearTotals(save, c) {
+    const out = pieceTotals(save, c), ch = charmTotals(save, c);
+    for (const k of Object.keys(ch)) out[k] = (out[k] || 0) + ch[k];
+    return out;
+  }
+  /** The stats a piece of gear or a charm can add for a character of this job: what the stat sheet says a number may come from. */
+  function canAdd(job) {
+    const gear = [], charm = [];
+    for (const id of Object.keys(BASES)) {
+      const st = statOf({ base: id, rare: 1, lv: 1 });
+      if (st && canWear(job, { base: id, rare: 1, lv: 1 }) && gear.indexOf(st.stat) < 0) gear.push(st.stat);
+    }
+    for (const type of Object.keys(CHARMS)) if (charm.indexOf(CHARMS[type].stat) < 0) charm.push(CHARMS[type].stat);
+    return { gear: gear, charm: charm };
   }
 
   // ---------------------------------------------------------------- holes (plan.md 2.9)
@@ -523,7 +544,10 @@
     lootRules: lootRules,
     openSacks: openSacks,
     worn: worn,
+    pieceTotals: pieceTotals,
+    charmTotals: charmTotals,
     gearTotals: gearTotals,
+    canAdd: canAdd,
     holeCount: holeCount,
     holesOf: holesOf,
     hasCharm: hasCharm,

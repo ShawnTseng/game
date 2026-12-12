@@ -41,6 +41,7 @@
   // (what was picked when a press began), L (layout), t0, raf, shake }
   let cur = null;
   const WORLD = 'world';
+  const bandOf = (page) => (page === WORLD ? 'east' : page); // a page's band (pixel art, style.css data-region): a region's own; the world page's is 山海經's for now (the map is not told your home)
 
   // Where things sit on each page, as shares of the screen. A region's page: the town at the bottom,
   // the region's first place right above its gate, the next one up and to the right. On a tall
@@ -257,6 +258,7 @@
     cur.at = find(sel) ? sel : null;
     cur.shake = {};
     $('mapOv').setAttribute('aria-label', (page === WORLD ? cur.opts.world : cur.opts.label) || '');
+    $('mapOv').dataset.region = bandOf(page);
     showCard();
     build();
     if (cur.opts.still) draw(0);
@@ -291,7 +293,7 @@
     if (!A) return;
     const still = cur.opts.still, k = still ? 0.5 : A.map.beat(t), world = onWorld(); // the town's gate breathes with the same beat
     ctx.setTransform(L.res, 0, 0, L.res, 0, 0);
-    A.map.paper(ctx, L.w, L.h);
+    A.map.paper(ctx, L.w, L.h, bandOf(cur.page));
     const gate = A.map.town(ctx, L.town.x, L.town.y, L.s * 0.9);
     const list = seen();
     for (const p of list) A.map.glow(ctx, p.x, p.y, L.s, p.id === cur.sel ? 1 : k * 0.6); // light under each place you can go to
@@ -344,6 +346,7 @@
     cur.at = find(cur.sel) ? cur.sel : null;
     const ov = $('mapOv');
     ov.setAttribute('aria-label', (page === WORLD ? opts.world : opts.label) || '');
+    ov.dataset.region = bandOf(page);
     ov.classList.remove('hidden');
     showCard();
     build();

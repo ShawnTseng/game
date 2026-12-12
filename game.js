@@ -187,6 +187,7 @@
   const World = window.WorldArt || null;
   // stage-art.js: the map's pictures and the warnings drawn on the ground
   const Stage = window.StageArt || null;
+  const Pix = window.PixelArt && window.PixelArt.on ? window.PixelArt.marks : null; // ?art=pixel: the rings and lights below on the art grid
   // jobs: each job's own attacks past its first (job-art.js; stand-ins until the new art style, jobs.md 第 11b 塊)
   const Job = window.JobArt || null;
   const PlaceMap = window.PlaceMap || null; // the map, a page of the book (map.js), opened by the gate
@@ -588,6 +589,7 @@
   function panelOpen() { return PANELS.some(visible) || visible('askOv') || visible('pickOv') || visible('awayOv'); }
   function closePanels() {
     PANELS.forEach(hide);
+    hide('sheetOv');
     holePick = null;
     dropAsk();
     plan = null;
@@ -1716,7 +1718,10 @@
     paused = on;
     stick = null;
     if (on) showPause();
-    else hide('pauseOv');
+    else {
+      hide('sheetOv');
+      hide('pauseOv');
+    }
   }
 
   // ------------------------------------------------------------ sound
@@ -2197,6 +2202,7 @@
   }
   function drawPointer(x, y, a, code, boss) {
     const r = POINT.r, c = Math.cos(a), s = Math.sin(a), w = r * 0.62;
+    if (Pix) { Pix.pointer(ctx, x, y, a, r, POINT.tip, boss); drawIcon(code, x, y, r * 1.5); return; }
     ctx.beginPath();
     ctx.moveTo(x + c * (r + POINT.tip), y + s * (r + POINT.tip));
     ctx.lineTo(x + c * r * 0.5 - s * w, y + s * r * 0.5 + c * w);
@@ -2229,6 +2235,7 @@
     let dx = stick.x - stick.x0, dy = stick.y - stick.y0;
     const d = Math.hypot(dx, dy);
     if (d > STICK_R) { dx = (dx / d) * STICK_R; dy = (dy / d) * STICK_R; }
+    if (Pix) { Pix.stick(ctx, stick.x0, stick.y0, STICK_R, stick.x0 + dx, stick.y0 + dy, 22); return; }
     ctx.beginPath();
     ctx.arc(stick.x0, stick.y0, STICK_R, 0, Math.PI * 2);
     ctx.fillStyle = 'rgba(255,255,255,0.06)';
@@ -2323,13 +2330,16 @@
 
   function drawChests(nowSec, tm) {
     for (const c of state.chests) {
-      ctx.beginPath();
-      ctx.arc(c.x, c.y, 26 + Math.sin(nowSec * 6) * 3, 0, Math.PI * 2);
-      ctx.strokeStyle = 'rgba(255,209,102,0.7)';
-      ctx.lineWidth = 2;
-      ctx.setLineDash([6, 5]);
-      ctx.stroke();
-      ctx.setLineDash([]);
+      if (Pix) Pix.chest(ctx, c.x, c.y, 26 + Math.sin(nowSec * 6) * 3);
+      else {
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, 26 + Math.sin(nowSec * 6) * 3, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(255,209,102,0.7)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([6, 5]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
       drawArt('crate', c.x, c.y, 34, false, { t: tm, phase: (c.id * 0.37) % 1 });
     }
   }
@@ -2495,23 +2505,28 @@
   }
 
   function drawBigDecor(e) {
-    if (e.elite) {
-      // the backeye glows: a warm light on the sand under it, so it stands out of a crowd by itself
-      const R = e.r * 2.1, gl = ctx.createRadialGradient(e.x, e.y, e.r * 0.4, e.x, e.y, R);
-      gl.addColorStop(0, 'rgba(255,214,120,0.34)');
-      gl.addColorStop(1, 'rgba(255,214,120,0)');
-      ctx.fillStyle = gl;
+    if (Pix) {
+      if (e.elite) Pix.glow(ctx, e.x, e.y, e.r * 2.1);
+      Pix.big(ctx, e.x, e.y, e.r + 8, !!e.boss);
+    } else {
+      if (e.elite) {
+        // the backeye glows: a warm light on the sand under it, so it stands out of a crowd by itself
+        const R = e.r * 2.1, gl = ctx.createRadialGradient(e.x, e.y, e.r * 0.4, e.x, e.y, R);
+        gl.addColorStop(0, 'rgba(255,214,120,0.34)');
+        gl.addColorStop(1, 'rgba(255,214,120,0)');
+        ctx.fillStyle = gl;
+        ctx.beginPath();
+        ctx.arc(e.x, e.y, R, 0, Math.PI * 2);
+        ctx.fill();
+      }
       ctx.beginPath();
-      ctx.arc(e.x, e.y, R, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.arc(e.x, e.y, e.r + 8, 0, Math.PI * 2);
+      ctx.strokeStyle = e.boss ? 'rgba(200,150,255,0.8)' : 'rgba(255,209,102,0.8)';
+      ctx.lineWidth = e.boss ? 4 : 3;
+      ctx.setLineDash(e.boss ? [14, 8] : [8, 6]);
+      ctx.stroke();
+      ctx.setLineDash([]);
     }
-    ctx.beginPath();
-    ctx.arc(e.x, e.y, e.r + 8, 0, Math.PI * 2);
-    ctx.strokeStyle = e.boss ? 'rgba(200,150,255,0.8)' : 'rgba(255,209,102,0.8)';
-    ctx.lineWidth = e.boss ? 4 : 3;
-    ctx.setLineDash(e.boss ? [14, 8] : [8, 6]);
-    ctx.stroke();
-    ctx.setLineDash([]);
     // No name over it and no banner when it comes: its size, glow and ring say what it is. Its health sits just over its head.
     if (e.elite) {
       const w = 70, f = Math.max(0, e.hp / e.maxHp), y = e.y + artTop(e.type) - 2;
@@ -2587,14 +2602,19 @@
   function drawPlayer(nowSec, tm) {
     const p = state.player;
     const pr = Core.pickupRadius(state);
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, pr, 0, Math.PI * 2);
-    ctx.strokeStyle = 'rgba(255,255,255,0.07)';
-    ctx.lineWidth = 1;
-    ctx.setLineDash([4, 8]);
-    ctx.stroke();
-    ctx.setLineDash([]);
-    if (healT > 0) {
+    if (Pix) {
+      Pix.reach(ctx, p.x, p.y, pr);
+      if (healT > 0) Pix.heal(ctx, p.x, p.y, 46, healT * 0.9);
+    } else {
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, pr, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(255,255,255,0.07)';
+      ctx.lineWidth = 1;
+      ctx.setLineDash([4, 8]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    if (healT > 0 && !Pix) {
       const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, 46);
       g.addColorStop(0, 'rgba(255,240,190,' + (healT * 0.9).toFixed(3) + ')');
       g.addColorStop(1, 'rgba(255,240,190,0)');
@@ -2608,14 +2628,17 @@
     if (p.shield > 0 || blockT > 0) {
       const full = state.mods.shield > 0 ? Math.min(1, p.shield / state.mods.shield) : 0;
       const grow = shieldT > 0 && !reduceMotion ? 1 - shieldT / 0.3 : 1, out = blockT > 0 && !reduceMotion ? 1 + (0.3 - blockT) * 1.2 : 1;
-      ctx.beginPath();
-      ctx.arc(p.x, p.y - 4, 30 * grow * out, 0, Math.PI * 2);
-      ctx.strokeStyle = 'rgba(38,40,58,' + (blockT > 0 ? (blockT / 0.3) * 0.8 : 0.55).toFixed(3) + ')';
-      ctx.lineWidth = blockT > 0 ? 3 : 1.5 + 2 * full;
-      ctx.stroke();
-      ctx.strokeStyle = 'rgba(251,246,234,0.7)';
-      ctx.lineWidth = 1;
-      ctx.stroke();
+      if (Pix) Pix.shield(ctx, p.x, p.y - 4, 30 * grow * out, blockT > 0 ? 2 : 1 + Math.round(full), blockT > 0 ? (blockT / 0.3) * 0.8 : 0.55);
+      else {
+        ctx.beginPath();
+        ctx.arc(p.x, p.y - 4, 30 * grow * out, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(38,40,58,' + (blockT > 0 ? (blockT / 0.3) * 0.8 : 0.55).toFixed(3) + ')';
+        ctx.lineWidth = blockT > 0 ? 3 : 1.5 + 2 * full;
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(251,246,234,0.7)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
     }
     const blink = p.inv > 0 && Math.floor(nowSec * 14) % 2 === 0;
     ctx.globalAlpha = blink ? 0.35 : 1;
@@ -2965,8 +2988,22 @@
     if (card.kind === 'move') return [moveLine(card)];
     if (card.from === 0) return [t('intro.' + thingCode(card.target))]; // the job's own attack's line
     return card.changes.map((c) => t('stat.change', {
-      stat: statLabel(card.target, c.stat), from: fmtStat(c.from), to: fmtStat(c.to),
+      stat: statLabel(card.target, c.stat), from: liveStat(card.target, c.stat, c.from), to: liveStat(card.target, c.stat, c.to),
     }));
+  }
+
+  /**
+   * A change on an attack's card as this run has it (owner, 12/12: the card's 傷害 16→20 left out what
+   * strength, skills, gear and Courage add, so a point of strength showed nowhere): damage times the
+   * run's own sums and Courage, as the stat sheet counts it; its range and the time between its attacks
+   * times the skills'; anything else as the table has it.
+   */
+  function liveStat(weapon, stat, v) {
+    if (!state || typeof v !== 'number' || !state.mods[weapon]) return fmtStat(v);
+    const m = state.mods[weapon];
+    if (stat === 'dmg') return oneDec(v * m.dmg * (1 + (Core.PASSIVES.courage.pct / 100) * state.player.passives.courage));
+    if (stat === 'cd' || stat === Core.AREA_STAT[weapon]) return fmtStat(Math.round(v * m[stat] * 100) / 100);
+    return fmtStat(v);
   }
 
   /** The job's move on a card, as the skill tree says it: what it does at the level it comes at, or the change. */
@@ -3337,6 +3374,8 @@
    * got (gainLine) and, with GEAR_ON, what the run dropped (showLoot), and two ways on: again, or
    * back to town.
    */
+  /** The region a place is in (its page of the map), east when it is not known. */
+  const regionOfPlace = (id) => (Object.hasOwn(Core.STAGES, id) && Core.STAGES[id].region) || 'east';
   function showEnd() {
     const st = state, f = st.fair;
     clearTimeout(chestTimer);
@@ -3345,6 +3384,7 @@
     const outcome = outcomeOf(st);
     if (outcome !== 'surrender') sfx(outcome); // won, or defeated; a retreat only clicks
     $('endHead').className = 'end-head ' + outcome;
+    $('endOv').dataset.region = regionOfPlace(st.stage); // the page's band (pixel art) is its region's
     renderPage(st, outcome);
     $('endTitle').textContent = t('end.' + outcome);
     setLine($('endTime'), t('end.time', { time: fmtTime(st.endTime) }), 'endNum');
@@ -3647,6 +3687,11 @@
     const d = (h.put[id] || 0) - (plan.from.put[id] || 0); // the plan's change, until 確定
     b.append(richEl('span', 'a-icon', picMark(Skills.ATTRS.job[id]), 'node'), el('span', 'a-name', t('attr.' + id)),
       el('span', 'a-n', String(Skills.attrValues(plan.job, h.put)[id])), el('span', 'a-plan', d ? (d > 0 ? '+' : '−') + Math.abs(d) : ''), mark);
+    // 12/12: a stat that adds nothing for this job says so on itself, dashed, before a point goes in (block 7 shows other jobs' stats)
+    if (!Skills.attrEffect(plan.job, id)) {
+      b.classList.add('idle');
+      b.append(el('span', 'a-idle', t('attr.idle', { job: t('hero.' + plan.job + '.name') })));
+    }
     b.addEventListener('click', () => pickAttr(id));
     return b;
   }
@@ -3673,6 +3718,8 @@
     $('btnSkillsOk').disabled = saveLocked;
     $('skillsLocked').classList.toggle('hidden', !saveLocked);
     const used = Skills.used(id, h.skills, tier.tier), full = used >= tier.cap;
+    // points left with the first job full: they wait for the second (owner, 12/12: 「為什麼我 22 等的時候有 2 點技能點不能使用」)
+    $('spFull').classList.toggle('hidden', !(full && h.sp > 0));
     const title = $('tierTitle');
     title.textContent = (full ? '◆ ' : '') + t('skills.tierTitle', { name: t('skills.tier1'), a: used, b: tier.cap });
     title.classList.toggle('full', full);
@@ -3703,6 +3750,23 @@
   }
 
   /**
+   * A sheet row as the plan has it, and after one more (more: changes a copy of the plan's parts; null
+   * when ＋ cannot): 寬刃劍傷害 22.9 → 23.7, or just 寬刃劍傷害 23.7.
+   */
+  function planReal(rowId, more) {
+    const c = curChar();
+    if (!rowId || !c || !plan) return '';
+    const parts = Object.assign(sheetParts(c), { skills: plan.h.skills, attrs: plan.h.put });
+    const a = Core.sheet(plan.job, parts).find((r) => r.id === rowId);
+    if (!a) return '';
+    if (!more) return sheetName(plan.job, a) + ' ' + sheetValue(a);
+    const p2 = Object.assign({}, parts);
+    more(p2);
+    const b = Core.sheet(plan.job, p2).find((r) => r.id === rowId);
+    return sheetName(plan.job, a) + ' ' + t('skills.change', { a: sheetValue(a), b: sheetValue(b) });
+  }
+
+  /**
    * The bar under the tree: the picked slot's name, what it does now and after one more level,
    * with － and ＋; or the picked stat's: the attack of its job (pictures) and how much the points put
    * in add to it, now and after one more.
@@ -3724,6 +3788,10 @@
         setRich($('sdFx'), picMark(job) + ' ' + Skills.attrValues(id, h.put)[selAttr] + '/' + Skills.ATTRS.NEED, 'detail');
         $('sdFx').prepend(lockMark(), ' ');
       }
+      // what it comes to on your sheet, now and with one more point (寬刃劍傷害 23.7 → 23.8), or that it adds nothing for this job
+      const e = Skills.attrEffect(id, selAttr);
+      $('sdReal').textContent = !e ? t('attr.idle', { job: t('hero.' + id + '.name') })
+        : planReal(Core.sheetRowOf(id, e.stat), h.ap >= 1 ? (p) => { p.attrs = Object.assign({}, p.attrs, { [selAttr]: (p.attrs[selAttr] || 0) + 1 }); } : null);
       $('btnMinus').disabled = saveLocked || put === 0; // never below its start
       $('btnPlus').textContent = t('skills.plus');
       $('btnPlus').disabled = saveLocked || h.ap < 1;
@@ -3741,6 +3809,9 @@
       // a job's own skill not learned yet: what its first level does (it has no "0 seconds")
       v: max ? cur : nd.active && lv === 0 ? Skills.amountText(nd, 1) : t('skills.change', { a: cur, b: Skills.amountText(nd, lv + 1) }),
     });
+    // and what that comes to on your sheet, now and after one more level (開刃: 寬刃劍傷害 22.9 → 23.7)
+    $('sdReal').textContent = planReal(nd.active ? 'move' : Core.sheetRowOf(id, nd.stat),
+      Skills.learnBlock(id, h, nd.slot) === null ? (p) => { p.skills = Object.assign({}, p.skills, { [nd.slot]: (p.skills[nd.slot] || 0) + 1 }); } : null);
     const blockers = Skills.unlearnBlockers(id, h.skills, nd.slot);
     $('btnMinus').disabled = saveLocked || lv === 0 || blockers.length > 0;
     const plus = $('btnPlus');
@@ -4207,30 +4278,28 @@
 
   // What a piece adds, by its picture (the skill slots' own): attack, health, moving.
   const STAT_PIC = { hand: 'slot.power', body: 'slot.hp', head: 'slot.move' };
+  // ...and its word beside the picture (owner, 12/12: a picture alone did not say what it adds), the stat sheet's row it changes
+  const STAT_WORD = { hand: 'stat.dmg', body: 'sheet.hp', head: 'sheet.speed' };
+  const STAT_ROW = { hand: 'dmg', body: 'hp', head: 'speed' };
   // What a charm in a hole does (items.js CHARMS), by its picture and its word: moving as a hat's
   // boot, health back as the level-up's healing heart, the small shield its own.
   const FX_PIC = { 'player.speed': 'slot.move', 'player.regen': 'stat.heal', 'player.shield': 'hud.shield' };
   /**
-   * A charm's effect as it shows: its picture and number (+3%, 2／分, 3), its words read aloud; with
-   * words, its picture, words and number (跑速 +3%, 回血 2／分, 小盾 3: the book, which tells a beast's
-   * story and what its charm does, plan.md 2.15).
+   * A charm's effect as it shows: its picture, words and number (跑速 +3%, 回血 2／分, 小盾 3), in the
+   * book (which tells a beast's story and what its charm does, plan.md 2.15) and, since the stat sheet
+   * (12/12: a picture and a number alone were not read), in the bag's holes too.
    */
-  function fxEl(stat, v, where, cls, words) {
-    const box = el('span', cls || 'fx'), say = t('fx.' + stat, { v: v });
-    if (words) box.append(pic(FX_PIC[stat], where || 'gear', ''), el('span', null, say));
-    else {
-      const n = el('span', null, t('fxn.' + stat, { v: v }));
-      n.setAttribute('aria-hidden', 'true');
-      box.append(pic(FX_PIC[stat], where || 'gear', say), n);
-    }
+  function fxEl(stat, v, where, cls) {
+    const box = el('span', cls || 'fx');
+    box.append(pic(FX_PIC[stat], where || 'gear', ''), el('span', null, t('fx.' + stat, { v: v })));
     return box;
   }
   /** What a charm's name stands for in this build, or null: only CHARMS' own names (a hand-made save could say 'constructor'). */
   function charmDef(type) { return Object.prototype.hasOwnProperty.call(Items.CHARMS, type) ? Items.CHARMS[type] : null; }
   /** What a beast's charm does in a hole, as fxEl shows it; null for one this build gives no effect. */
-  function charmFx(type, where, cls, words) {
+  function charmFx(type, where, cls) {
     const f = charmDef(type);
-    return f ? fxEl(f.stat, f.v, where, cls, words) : null;
+    return f ? fxEl(f.stat, f.v, where, cls) : null;
   }
   /** A charm's effect in words, to read aloud. */
   function charmSay(type) {
@@ -4316,7 +4385,7 @@
       const art = el('span', 'loot-pic');
       art.append(piecePic(it, 'pieceCard'));
       const stat = el('span', 'loot-stat');
-      stat.append(pic(STAT_PIC[b.slot], 'gear'), ' +' + st.v + (b.slot === 'body' ? '' : '%'));
+      stat.append(pic(STAT_PIC[b.slot], 'gear', ''), el('span', 'stat-word', t(STAT_WORD[b.slot])), ' +' + st.v + (b.slot === 'body' ? '' : '%'));
       const cmp = c ? Items.compare(save, c, it) : 0;
       if (cmp) stat.append(el('span', cmp > 0 ? 'loot-up' : 'loot-down', cmp > 0 ? ' ▲' : ' ▼'));
       front.append(rareEl(it, 'loot-rare'), art, el('span', 'loot-name', t('eq.' + it.base)), stat);
@@ -4384,11 +4453,24 @@
     line.append(rareEl({ rare: o.rare }, 'bc-rare'));
     if (!got) line.append(el('span', 'bc-pct', t('book.drop', { pct: pctText(o.got, o.total) })));
     words.append(line);
-    const fx = charmFx(c.type, 'gear', 'fx bc-fx', true);
+    const fx = charmFx(c.type, 'gear', 'fx bc-fx');
     if (fx) words.append(fx);
     words.append(el('span', 'bc-state', got ? t('book.got') : sureText(o)));
+    if (got) { const u = useEl(c.type); if (u) words.append(u); }
     box.append(charmFrame(c.type, o.rare, got, 'charm'), words);
     return box;
+  }
+
+  /**
+   * A got charm's state for the character you play (owner, 12/12: 「收藏的裡面看不出來每個怪物搜集到分別有什麼
+   * 用處」): ● 使用中 in a hole of what it wears (a solid ring), ○ 沒插 in no hole, ○ 裝備沒穿 in a piece it does
+   * not wear (dashed): by the shape and the word, never colour alone. Nobody on the desk: nothing.
+   */
+  function useEl(type) {
+    const c = curChar();
+    if (!c || !GEAR_ON) return null;
+    const on = Items.wornCharms(save, c).includes(type), at = Items.charmAt(save, type);
+    return el('span', 'bc-use ' + (on ? 'on' : 'off'), (on ? '● ' : '○ ') + t(on ? 'book.inUse' : at ? 'book.offGear' : 'book.idle'));
   }
 
   /**
@@ -4425,6 +4507,7 @@
     const at = pages.findIndex((P) => P.id === bookPage), P = pages[at];
     const pg = Book.page(save, P.id), S = Book.STEP;
     $('bookPlace').textContent = t('place.' + P.id);
+    $('bookOv').dataset.region = regionOfPlace(P.id); // the page's band (pixel art) is its region's
     const prev = $('btnBookPrev'), next = $('btnBookNext'), had = document.activeElement;
     prev.disabled = at === 0;
     next.disabled = at === pages.length - 1;
@@ -4520,6 +4603,171 @@
     }
   }
 
+  // ------------------------------------------------------------ the stat sheet (素質表)
+
+  // Owner, 12/12, on block 4: 「有沒有一個統一的素質表」「力量增加後看不出差別是什麼」. Every number a character
+  // has, its total and what adds to it, from GameCore.sheet (the run's own formulas: the sheet and the
+  // run never disagree). The same rows give the bag its numbers, and the skill tree, the bag and the
+  // holes their "before → after" (sheetChange).
+
+  /** What adds to a character's numbers, source by source, as a run gets it (auto.js charOpts: skills, stats, gear and the book). */
+  function sheetParts(c, sv) {
+    const s = sv || save;
+    return {
+      skills: SKILLS_ON ? c.skills : null, attrs: SKILLS_ON ? c.attrs : null,
+      gear: Items.pieceTotals(s, c), charm: Items.charmTotals(s, c), book: Book.bonus(s),
+    };
+  }
+  /** A row's picture: the skill slots' own (the attack's, its range's and its speed's slot; the heart, the boots, the ink catcher), a charm's healing heart and shield. */
+  function sheetPic(job, id) {
+    if (id === 'dmg' || id === 'area' || id === 'cd') return slotCode(job, { dmg: 'power', area: 'area', cd: 'speed' }[id]);
+    if (id === 'move') return slotCode(job, Skills.activeSlot(job));
+    return { hp: 'slot.hp', speed: 'slot.move', pickup: 'slot.pickup', regen: FX_PIC['player.regen'], shield: FX_PIC['player.shield'] }[id];
+  }
+  /** A row's name: 寬刃劍傷害 (the job's own attack), 旋風斬傷害 (its move), 血量. */
+  function sheetName(job, r) {
+    if (r.id === 'dmg') return t('sheet.dmg', { name: t('name.' + Core.attackOf(job, Core.HEROES.find((h) => h.id === job).weapon)) });
+    if (r.id === 'move') return t('sheet.dmg', { name: t(Skills.nameKey(job, r.slot)) });
+    return t('sheet.' + r.id);
+  }
+  /** A number with at most one decimal: 23.7, 16. */
+  function oneDec(v) {
+    return String(Math.round(v * 10) / 10);
+  }
+  /** A percent as the tree writes it: +10%, -8%. */
+  function pctSigned(v) {
+    const r = Math.round(v * 10) / 10;
+    return (r < 0 ? '-' : '+') + String(Math.abs(r)) + '%';
+  }
+  const PCT_ROWS = new Set(['dmg', 'area', 'cd', 'speed', 'pickup']);
+  /** What a row comes to, as the sheet shows it: a hit with one decimal, seconds, health, +%, 回血 a minute. */
+  function sheetValue(r) {
+    if (r.id === 'dmg' || r.id === 'move') return oneDec(r.value);
+    if (r.id === 'cd') return t('sheet.sec', { v: String(Math.round(r.value * 100) / 100) });
+    if (r.id === 'area' || r.id === 'speed' || r.id === 'pickup') return pctSigned(r.value);
+    if (r.id === 'regen') return t('fxn.player.regen', { v: oneDec(r.value) });
+    return String(Math.round(r.value));
+  }
+  /** A source's name: 技能, 力量 (a stat by its own name), 裝備, 插洞, 書頁, 局內卡. */
+  function srcName(job, p) {
+    return p.src === 'attr' ? t('attr.' + (p.id || Skills.attrOf(job))) : t('sheet.src.' + p.src);
+  }
+  /**
+   * Under a row, what adds to it: where it starts (基礎 16), then each source and what it adds
+   * (技能 +20% · 力量 +12% · 裝備 +16%); the move: the attack it is a share of and its clock. With
+   * nothing yet, where it would come from, faint: 從插洞來.
+   */
+  function sheetPartsText(job, r, can) {
+    const bits = [];
+    if (r.id === 'move') { // a run starts without it and draws it up to its level in the tree: 局內抽到，最多 3 級
+      const up = r.cap ? t('sheet.upTo', { n: r.cap }) : '';
+      if (!r.lv) return up || t('sheet.can', { list: (can || []).map((src) => srcName(job, { src: src })).join('、') });
+      const w = Core.HEROES.find((h) => h.id === job).weapon, nd = Skills.node(job, r.slot);
+      bits.push(t('sheet.of', { name: t('name.' + Core.attackOf(job, w)), pct: r.pct }), t(Skills.effectKey(job, r.slot), { v: Skills.amountText(nd, Math.min(r.lv, nd.max)) }));
+      if (up) bits.push(up);
+      return bits.join(' · ');
+    }
+    if (!r.parts.length) return t('sheet.can', { list: (can || []).map((src) => srcName(job, { src: src })).join('、') });
+    if (r.base != null) bits.push(srcName(job, { src: 'base' }) + ' ' + (r.id === 'cd' ? t('sheet.sec', { v: String(r.base) }) : String(r.base)));
+    for (const p of r.parts) {
+      const v = PCT_ROWS.has(r.id) ? pctSigned(p.v) : r.id === 'regen' ? t('fxn.player.regen', { v: oneDec(p.v) }) : '+' + oneDec(p.v);
+      bits.push(srcName(job, p) + ' ' + v);
+    }
+    return bits.join(' · ');
+  }
+  /**
+   * One row's number before → after a change, for the bar a change is made in (the skill tree, the bag,
+   * a hole): 寬刃劍傷害 23.5 → 23.7. fn changes a copy of the save (items, holes and what is on; never the
+   * save); only: '' when it would not change; bare: the numbers alone, where the name is beside them already.
+   */
+  function sheetChange(c, rowId, fn, only, bare) {
+    if (!rowId) return '';
+    const s2 = Object.assign({}, save, {
+      items: save.items.map((it) => Object.assign({}, it, { holes: Array.isArray(it.holes) ? it.holes.slice() : it.holes })),
+      chars: save.chars.map((x) => Object.assign({}, x, { gear: Object.assign({}, x.gear) })),
+    });
+    const c2 = s2.chars.find((x) => x.id === c.id);
+    const a = Core.sheet(c.job, sheetParts(c)).find((r) => r.id === rowId);
+    if (!c2 || !fn(s2, c2)) return only ? '' : sheetName(c.job, a) + ' ' + sheetValue(a);
+    const b = Core.sheet(c.job, sheetParts(c2, s2)).find((r) => r.id === rowId);
+    if (sheetValue(a) === sheetValue(b)) return only ? '' : sheetName(c.job, a) + ' ' + sheetValue(a);
+    const d = t('skills.change', { a: sheetValue(a), b: sheetValue(b) });
+    return bare ? d : sheetName(c.job, a) + ' ' + d;
+  }
+
+  let sheetBack = null; // what had the focus when the sheet opened: it gets it back
+  /** The numbers the open sheet shows: a run's now (its cards in), or a run's start (the skill tree's plan while it is open). */
+  function sheetNow() {
+    if (state) {
+      const c = runChar && Save.char(save, runChar.id);
+      return { job: state.hero.id, put: c ? c.attrs : {}, rows: Core.sheet(state.hero.id, c ? sheetParts(c) : { skills: state.skills }, state) };
+    }
+    const c = curChar();
+    if (!c) return null;
+    const parts = sheetParts(c);
+    if (plan && plan.id === c.id && visible('skillsOv')) Object.assign(parts, { skills: plan.h.skills, attrs: plan.h.put });
+    return { job: c.job, put: parts.attrs || {}, rows: Core.sheet(c.job, parts) };
+  }
+  function openSheet() {
+    const now = sheetNow();
+    if (!now) return;
+    sheetBack = document.activeElement;
+    renderSheet(now);
+    show('sheetOv');
+    $('btnSheetClose').focus({ preventScroll: true });
+    sfx('panel');
+  }
+  function closeSheet() {
+    if (!visible('sheetOv')) return;
+    hide('sheetOv');
+    if (sheetBack && document.contains(sheetBack) && sheetBack.getClientRects().length) sheetBack.focus({ preventScroll: true });
+    sheetBack = null;
+  }
+  /**
+   * The sheet: the job's picture and 素質表, when its numbers are (出發時 or 這局現在), a row a number
+   * (its picture, name and what it comes to; under it what adds to it, or faint where it would come
+   * from), then each stat the skill tree shows and what one point of it adds, or that it adds nothing
+   * for this job.
+   */
+  function renderSheet(now) {
+    const S = now || sheetNow();
+    if (!S) return;
+    const job = S.job;
+    setRich($('sheetTitle'), picMark(job) + ' ' + t('sheet.title'), 'hero');
+    $('sheetWhen').textContent = t(state ? 'sheet.now' : 'sheet.start');
+    const can = Core.sheetSources(job, Object.assign(Items.canAdd(job), { book: Object.keys(Book.PAGE_BONUS) }));
+    const box = $('sheetRows');
+    box.textContent = '';
+    for (const r of S.rows) {
+      const none = r.id === 'move' ? !r.lv : !r.parts.length;
+      const row = el('div', 'sheet-row' + (none ? ' none' : ''));
+      row.dataset.row = r.id;
+      const name = el('span', 'sr-name');
+      name.append(pic(sheetPic(job, r.id), 'gear', ''), el('span', null, sheetName(job, r)));
+      if (r.id === 'move') name.append(pipsEl('sr-dots', r.lv, Core.MAX_LEVEL));
+      row.append(name, el('b', 'sr-v', sheetValue(r)), el('span', 'sr-parts', sheetPartsText(job, r, can[r.id])));
+      box.append(row);
+    }
+    const attrs = $('sheetAttrs');
+    attrs.textContent = '';
+    const vals = Skills.attrValues(job, S.put);
+    for (const a of Skills.ATTRS.ids) {
+      if (!MAKER_JOBS.includes(Skills.ATTRS.job[a])) continue; // the stats the skill tree shows (block 7 opens the rest)
+      const e = Skills.attrEffect(job, a), row = el('div', 'sheet-attr' + (e ? '' : ' idle'));
+      const name = el('span', 'sr-name');
+      name.append(pic(Skills.ATTRS.job[a], 'gear', ''), el('span', null, t('attr.' + a)));
+      // the number starts at the job's own (基礎 10) and only the points put in add (Shawn, 12/12: 「力量增加後看不出差別是什麼」):
+      // 基礎 10 · 加了 12 點：寬刃劍傷害 +12%; none put yet, what each would add
+      const rowName = e && Core.sheetRowOf(job, e.stat), put = Number(S.put && S.put[a]) || 0;
+      const fx = (n) => (e && rowName ? sheetName(job, { id: rowName }) + ' ' + pctSigned(e.pct * n) : '');
+      const why = !e ? t('attr.idle', { job: t('hero.' + job + '.name') })
+        : srcName(job, { src: 'base' }) + ' ' + (vals[a] - put) + ' · ' + (put ? t('sheet.put', { n: put, fx: fx(put) }) : t('sheet.per', { fx: fx(1) }));
+      row.append(name, el('b', 'sr-v', String(vals[a])), el('span', 'sr-parts', why));
+      attrs.append(row);
+    }
+    attrs.classList.toggle('hidden', !attrs.childElementCount);
+  }
+
   // ------------------------------------------------------------ the bag: you and every piece
 
   // Every piece shows by itself (WorldArt piece.<look>), so a hat reads as a hat; an empty slot,
@@ -4533,14 +4781,20 @@
   function pieceV(slot, v) {
     return '+' + v + (slot === 'body' ? '' : '%');
   }
-  /** ⚔ ♥ 💨 (and a charm's healing and shield once one gives them): what a run would start with, from the run's own sums (GameCore.heroNumbers), gear included. */
+  /**
+   * The numbers over you, as a run would start (the stat sheet's own: GameCore.sheet, gear included):
+   * a hit of your attack, health and run speed, and a charm's healing and shield once one gives them.
+   * Each [picture, number, word] (owner, 12/12: 「只有圖案的話看不出來到底加強了什麼」: each its word);
+   * pressed, the whole stat sheet.
+   */
+  const BAG_WORD = { dmg: 'stat.dmg', hp: 'sheet.hp', speed: 'sheet.speed', regen: 'sheet.regen', shield: 'sheet.shield' };
   function bagNumbers(c) {
-    const gear = Book.addTotals(Items.gearTotals(save, c), Book.bonus(save));
-    const n = Core.heroNumbers(c.job, SKILLS_ON ? c.skills : null, gear, SKILLS_ON ? c.attrs : null);
-    const pct = (v) => '+' + Math.round(v * 10) / 10 + '%';
-    const out = [['slot.power', pct(n.dmg)], ['slot.hp', String(Math.round(n.hp))], ['slot.move', pct(n.speed)]];
-    // what only a charm gives (plan.md 2.9), once one does: its picture and number, as the charm shows it
-    for (const k of ['regen', 'shield']) if (n[k] > 0) out.push([FX_PIC['player.' + k], t('fxn.player.' + k, { v: n[k] }), t('fx.player.' + k, { v: n[k] })]);
+    const rows = Core.sheet(c.job, sheetParts(c)), out = [];
+    for (const id of ['dmg', 'hp', 'speed', 'regen', 'shield']) {
+      const r = rows.find((x) => x.id === id);
+      if ((id === 'regen' || id === 'shield') && !(r.value > 0)) continue; // what only a charm gives (plan.md 2.9), once one does
+      out.push([sheetPic(c.job, id), sheetValue(r), BAG_WORD[id]]);
+    }
     return out;
   }
 
@@ -4581,12 +4835,12 @@
     bagFigs = [{ cv: $('bagFig'), kind: 'body', still: true, drawn: '', src: () => curChar() || c }];
     const nums = $('bagNums');
     nums.textContent = '';
-    for (const [code, text, say] of bagNumbers(c)) {
-      const n = el('span', 'bag-num'), b = el('b', null, text);
-      if (say) b.setAttribute('aria-hidden', 'true'); // a charm's: its picture reads it aloud in words
-      n.append(pic(code, 'stat', say), b);
+    for (const [code, text, word] of bagNumbers(c)) {
+      const n = el('span', 'bag-num');
+      n.append(pic(code, 'stat', ''), el('span', 'bn-word', t(word)), el('b', null, text));
       nums.append(n);
     }
+    nums.append(el('span', 'bag-sheet', t('sheet.title') + ' ›')); // the numbers open the stat sheet
     const slots = $('bagSlots');
     slots.textContent = '';
     for (const s of Items.BAG_ORDER) {
@@ -4634,7 +4888,7 @@
     const art = el('span', 'tile-pic');
     art.append(piecePic(it, 'piece'));
     const v = el('span', 'tile-v');
-    v.append(pic(STAT_PIC[b.slot], 'tile', ''), pieceV(b.slot, st.v));
+    v.append(pic(STAT_PIC[b.slot], 'tile', ''), el('span', 'stat-word', t(STAT_WORD[b.slot])), pieceV(b.slot, st.v));
     frame.append(stars, art);
     const holes = holesEl(it, 'hole');
     if (holes) frame.append(holes);
@@ -4675,7 +4929,7 @@
     $('pickRare').replaceChildren(rareEl(it, 'pick-rare'));
     const stat = $('pickStat');
     stat.textContent = '';
-    stat.append(pic(STAT_PIC[b.slot], 'detail'));
+    stat.append(pic(STAT_PIC[b.slot], 'detail', ''), el('span', 'stat-word', t(STAT_WORD[b.slot])));
     if (mine && !isOn) {
       const cmp = Items.compare(save, c, it), to = el('span', 'pick-to', '→ ' + pieceV(b.slot, st.v)); // the new value and its arrow stay together
       if (cmp) to.append(el('span', cmp > 0 ? 'loot-up' : 'loot-down', cmp > 0 ? ' ▲' : ' ▼'));
@@ -4683,6 +4937,8 @@
     } else {
       stat.append(' ' + pieceV(b.slot, st.v));
     }
+    // what the button does to your own number, before you press it (owner, 12/12): 穿上 or 脫下, its holes' charms moving as they would
+    $('pickReal').textContent = mine ? sheetChange(c, STAT_ROW[b.slot], (s2) => (isOn ? Items.takeOff(s2, c.id, b.slot) : Items.wear(s2, c.id, it.id)) && (Items.fillHoles(s2, c.id), true)) : '';
     renderPickHoles(c, it, mine);
     const btn = $('btnBagWear'), lock = $('pickLock');
     btn.classList.toggle('hidden', !mine);
@@ -4716,7 +4972,8 @@
       if (type) ring.append(charmDef(type) ? pic('charm.' + type, 'holeBig', '') : el('span', 'hole-unknown', '？'));
       else ring.append(el('span', 'hole-plus', '＋'));
       btn.append(ring);
-      const fx = type && charmFx(type, 'gear');
+      // what it does in words (跑速 +3%), as the book says it; an empty one says it is empty (12/12: a ring alone was not read)
+      const fx = type ? charmFx(type, 'gear', 'fx') : el('span', 'hole-word', t('hole.empty'));
       if (fx) btn.append(fx);
       btn.setAttribute('aria-label', type ? (t('charm.' + type) + ' ' + charmSay(type)).trim() : t('hole.empty'));
       btn.disabled = !mine || saveLocked || (!type && !owned);
@@ -4755,10 +5012,15 @@
     box.classList.toggle('hidden', !open);
     if (!open) return;
     box.setAttribute('aria-label', t('hole.list'));
-    const here = Items.holesOf(it)[holePick.i];
+    const here = Items.holesOf(it)[holePick.i], c = curChar(), at0 = holePick;
+    // the number a charm changes, before → after, when this one goes in (or comes out): only when it changes (the piece is on)
+    const change = (type, fn, bare) => (c && charmDef(type) ? sheetChange(c, Core.sheetRowOf(c.job, charmDef(type).stat), fn, true, bare) : '');
     if (here) {
-      const out = el('button', 'hole-row out', t('hole.pull'));
+      const out = el('button', 'hole-row out');
       out.type = 'button';
+      out.append(el('span', null, t('hole.pull')));
+      const d = change(here, (s2) => Items.pull(s2, at0.id, at0.i));
+      if (d) out.append(el('span', 'hole-real', d));
       out.addEventListener('click', () => holeDo(null));
       box.append(out);
     }
@@ -4771,7 +5033,13 @@
       const row = el('button', 'hole-row r' + (Fair.CHARM_RARE[type] || 2));
       row.type = 'button';
       row.dataset.charm = type;
-      row.append(charmFrame(type, Fair.CHARM_RARE[type] || 2, true, 'holeRow'), charmFx(type, 'gear', 'fx hole-fx'));
+      const words = el('span', 'hole-words');
+      words.append(charmFx(type, 'gear', 'fx hole-fx'));
+      const put = (s2) => Items.insert(s2, at0.id, at0.i, type);
+      // what goes in (its numbers: its effect names them) and, when it takes a charm's place, what that one stops giving
+      const d = [change(type, put, true)].concat(here && charmDef(here) && charmDef(here).stat !== charmDef(type).stat ? [change(here, put)] : []).filter(Boolean).join(' · ');
+      if (d) words.append(el('span', 'hole-real', d));
+      row.append(charmFrame(type, Fair.CHARM_RARE[type] || 2, true, 'holeRow'), words);
       const at = Items.charmAt(save, type);
       if (at) { // in a piece now: that piece's picture
         const w = el('span', 'hole-at');
@@ -4923,6 +5191,13 @@
     if (sound && e.code === 'KeyM' && !typing && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) {
       e.preventDefault();
       toggleMute(); // anywhere, panels and a paused run too
+      return;
+    }
+    if (visible('sheetOv')) { // the stat sheet, over the bag, the skill tree or the pause: Esc closes it, and only it
+      if (e.code === 'Escape') {
+        e.preventDefault();
+        closeSheet();
+      }
       return;
     }
     if (panelOpen()) {
@@ -5090,6 +5365,12 @@
   PANELS.concat(['askOv']).forEach((id) => $(id).addEventListener('click', (e) => {
     if (e.target === e.currentTarget) closeByUser();
   }));
+  // The stat sheet: from the numbers over you in the bag, the skill tree's head and the pause; a press beside it closes it.
+  $('bagNums').addEventListener('click', openSheet);
+  $('btnSheetSkills').addEventListener('click', openSheet);
+  $('btnSheetRun').addEventListener('click', openSheet);
+  $('btnSheetClose').addEventListener('click', closeSheet);
+  $('sheetOv').addEventListener('click', (e) => { if (e.target === e.currentTarget) closeSheet(); });
   $('btnAskYes').addEventListener('click', () => answerAsk(true));
   $('btnAwayTake').addEventListener('click', takeAway);
   $('btnAskNo').addEventListener('click', () => answerAsk(false));
@@ -5200,6 +5481,7 @@
     if (visible('skillsOv')) renderSkills();
     if (visible('bagOv')) renderBag();
     if (visible('statsOv')) renderStats();
+    if (visible('sheetOv')) renderSheet();
   });
   $('tamperToggle').addEventListener('change', (e) => {
     if (!proof) return;

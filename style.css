@@ -619,6 +619,50 @@ table.odds tr.picked td { background: rgba(226,180,94,.3); font-weight: 800; }
   .hole-btn { min-height: 40px; font-size: 13px; }
   .hole-pick { left: 8px; right: 8px; width: auto; max-height: 50vh; }
 }
+/* The stat sheet (素質表): every number the hero has, a line each: picture and name, the number,
+   then where it comes from in small words. A number nothing adds yet is faint, dashed, with where
+   it could come from. Over the bag and the skill tree (z 12), under a question (z 14). */
+#sheetOv { z-index: 13; }
+.panel.sheet-panel { position: relative; max-width: 560px; padding: 20px 22px; }
+.sheet-title { display: flex; align-items: center; gap: 8px; margin: 0 48px 2px 0; font-size: 21px; }
+.sheet-when { margin: 0 0 8px; font-size: 13px; font-weight: 700; color: var(--muted); }
+.sheet-rows, .sheet-attrs { display: grid; gap: 4px; }
+.sheet-attrs { margin-top: 12px; padding-top: 10px; border-top: 1.5px solid var(--line); }
+.sheet-row, .sheet-attr { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 12px; padding: 4px 10px 5px; border: 1.5px solid var(--line); border-radius: 10px; background: var(--panel2); }
+.sheet-row.none, .sheet-attr.idle { border-style: dashed; background: transparent; color: var(--muted); }
+.sheet-row.none img.pic, .sheet-attr.idle img.pic { filter: grayscale(1); opacity: .55; }
+.sr-name { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 15px; font-weight: 800; line-height: 1.2; }
+.sr-name > img.pic { flex: none; display: block; }
+.sr-v { font-size: 18px; font-weight: 900; font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; }
+.sr-parts { grid-column: 1 / -1; font-size: 12px; line-height: 1.3; color: var(--muted); font-variant-numeric: tabular-nums; }
+.dots.sr-dots { gap: 2px; margin-left: 2px; }
+.dots.sr-dots i { width: 7px; height: 7px; border-width: 1px; }
+.sheet-btn { padding: 6px 12px; font-size: 14px; font-weight: 800; }
+.sp-full { flex-basis: 100%; font-size: 13px; font-weight: 700; color: var(--muted); text-align: right; }
+.sd-real, .pick-real { font-size: 14px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.sd-real:empty, .pick-real:empty { display: none; }
+.pick-real { color: var(--muted); }
+.attr.idle { border-style: dashed; color: var(--muted); }
+.a-idle { flex-basis: 100%; font-size: 11.5px; font-weight: 700; }
+.attr:has(.a-idle) { flex-wrap: wrap; }
+/* words by a picture, so a picture says what it is: 傷害 by the sword's number, 血量 by the coat's */
+.stat-word, .bn-word { font-size: .72em; font-weight: 700; color: var(--muted); }
+button.bag-nums { width: 100%; margin: 0; padding: 4px 6px; border: 1.5px dashed transparent; border-radius: 10px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+button.bag-nums:hover:not(:disabled), button.bag-nums:focus-visible { border-color: var(--line); background: var(--panel2); box-shadow: none; }
+.bag-sheet { flex-basis: 100%; font-size: 12.5px; font-weight: 800; color: var(--muted); text-align: right; }
+.hole-word { font-size: 12px; font-weight: 700; color: var(--muted); }
+.hole-words { display: flex; flex-direction: column; gap: 1px; min-width: 0; font-size: 13px; font-weight: 700; line-height: 1.25; }
+.hole-real { font-size: 12px; font-weight: 800; color: var(--muted); font-variant-numeric: tabular-nums; }
+.book-use { margin-top: -4px; }
+.bc-use { align-self: flex-start; padding: 0 7px; border: 1.5px solid var(--ink); border-radius: 999px; font-size: 12px; font-weight: 800; line-height: 1.5; white-space: nowrap; }
+.bc-use.off { border-style: dashed; border-color: var(--line); color: var(--muted); }
+@media (max-width: 600px) {
+  .panel.sheet-panel { padding: 16px 14px; }
+  .sr-name { font-size: 14px; }
+  .sr-v { font-size: 17px; }
+  .sheet-row, .sheet-attr { padding: 4px 8px 5px; }
+  .sp-full { text-align: left; } /* under the points, which sit on the left here */
+}
 /* The damage table: picture, bar, number; one colour for every bar (only their length differs). */
 .dmg-list { list-style: none; display: grid; grid-template-columns: 26px auto minmax(40px, 1fr) var(--n, 6ch); gap: 5px 10px; max-width: 420px; margin: 0 auto 14px; padding: 0; }
 .dmg-row { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; font-size: 16px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1; }
@@ -1018,3 +1062,23 @@ table.odds tr.picked td { background: rgba(226,180,94,.3); font-weight: 800; }
 .end-charms.turning .cc-front { transform: rotateY(90deg); animation: lootShow .15s ease-out calc(var(--wait, 0s) + var(--i) * .35s + .4s) forwards; }
 .end-charms.turning .cc-seal { opacity: 0; animation: sealStamp .35s ease-out calc(var(--wait, 0s) + var(--i) * .35s + .5s) forwards; }
 @media (max-width: 600px) { .cc-front { gap: 6px; padding: 4px 5px; } .cc-words { font-size: 12px; } .cc-name { font-size: 13px; } }
+/* ?art=pixel (pixel-art.js puts .art-pixel on the page and the pictures in --band-*, --pic-hole*): the book's
+   pages, the end page and the map's card are pages of their region, its band top and bottom (art-bible 0.5),
+   at 2 CSS px an art pixel; light steps instead of blending; a hole is a drawn socket; a charm sits in its
+   frame at the frame's own art pixel (a scale would break them). */
+.art-pixel { --band: var(--band-east); }
+.art-pixel [data-region="west"] { --band: var(--band-west); }
+.art-pixel .book-panel, .art-pixel .end-panel, .art-pixel .map-card { border-radius: 0; image-rendering: pixelated; background: var(--band) left top / 80px 22px repeat-x, var(--band) left bottom / 80px 22px repeat-x, var(--paper); }
+.art-pixel .book-panel, .art-pixel .end-panel { padding-top: 32px; padding-bottom: 32px; box-shadow: 0 20px 60px rgba(38,40,58,.35); }
+@media (max-width: 600px) { .art-pixel .book-panel, .art-pixel .end-panel { padding-top: 28px; padding-bottom: 28px; } } /* a band and a little: the page still fits a phone unscrolled */
+.art-pixel .map-card { padding-top: 30px; padding-bottom: 30px; background-color: var(--cream); }
+.art-pixel .end-head { border-radius: 0; }
+.art-pixel .end-head.win { background: linear-gradient(180deg, var(--cream) 0 25%, color-mix(in srgb, var(--yellow) 20%, var(--cream)) 25% 50%, color-mix(in srgb, var(--yellow) 40%, var(--cream)) 50% 75%, color-mix(in srgb, var(--yellow) 60%, var(--cream)) 75%); }
+.art-pixel .end-head.lose { background: linear-gradient(180deg, color-mix(in srgb, var(--blue) 25%, var(--cream)) 0 25%, color-mix(in srgb, var(--blue) 42%, var(--cream)) 25% 50%, color-mix(in srgb, var(--blue) 58%, var(--cream)) 50% 75%, color-mix(in srgb, var(--blue) 75%, var(--cream)) 75%); }
+.art-pixel .end-head.surrender { background: repeating-linear-gradient(180deg, rgba(38,40,58,.07) 0 10px, transparent 10px 26px), linear-gradient(180deg, color-mix(in srgb, var(--gray) 35%, var(--cream)) 0 33%, color-mix(in srgb, var(--gray) 68%, var(--cream)) 33% 67%, var(--gray) 67%); }
+.art-pixel .hole { border: 0; border-radius: 0; background: var(--pic-hole) center / 100% 100% no-repeat; image-rendering: pixelated; }
+.art-pixel .hole.full { background-image: var(--pic-hole-full); }
+.art-pixel .hole.big { background-image: var(--pic-hole-big); }
+.art-pixel .hole.big.full { background-image: var(--pic-hole-big-full); }
+.art-pixel .charm-frame.got > img.pic + img.pic { transform: none; }
+.art-pixel #mapCv { image-rendering: pixelated; } /* the map's canvas is at most 2x: a 3x phone shows each art pixel as whole screen pixels */

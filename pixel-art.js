@@ -81,6 +81,11 @@
     cape: R.seaweed,
     vest: [C('brown', 'cream', 0.6), C('brown', 'cream', 0.35), C('brown'), C('brown', 'key', 0.55)],
     gold: R.ochre, gold2: R.ochre, jade: R.green, rgold: along('ochre', 'per', [0, 0.35, 0.7, 1]), rgold2: along('ochre', 'per', [0, 0.35, 0.7, 1]),
+    // 勒拿's (items.js): planewood, pale, of the plane tree over its spring; the beet-leaf corslet, a leaf's green and its red ribs; the snail-shell helm
+    plane: [C('ochre', 'cream', 0.7), C('ochre', 'cream', 0.4), C('ochre', 'brown', 0.35), C('brown', 'key', 0.35)],
+    beet: [C('green', 'cream', 0.45), C('green', 'cream', 0.2), C('green', 'key', 0.1), C('green', 'key', 0.45)], beetrib: R.per,
+    snail: [C('ochre', 'cream', 0.55), C('ochre', 'cream', 0.25), C('ochre', 'brown', 0.45), C('brown', 'key', 0.35)],
+    snail2: [C('ochre', 'cream', 0.55), C('ochre', 'cream', 0.25), C('ochre', 'brown', 0.45), C('brown', 'key', 0.35)],
     fur: R.brown, fur2: R.brown, ear: R.cream, ear2: R.cream, face: R.cream, tail: R.brown,
     pig: R.pink, pig2: R.pink, snout: R.snout, spur: R.cream,
     ox: R.blue, ox2: R.blue, wing: R.cream, horn: R.cream, horn2: R.cream, muzzle: R.cream, fin: R.cream,
@@ -252,7 +257,7 @@
     return P;
   }
   // gear (items.js looks, world-art.js GEAR): a weapon's wood is its blade's material; small flat metal is lit, never checkered
-  const BLADE = { cassia: 'cassia', apple: 'apple' };
+  const BLADE = { cassia: 'cassia', apple: 'apple', plane: 'plane' };
   for (const m of ['gold', 'jade', 'rgold']) FLAT.add(m);
   MAT.cape2 = MAT.cape;   // the cloak over the shoulders, a line where it meets the part down the back
   function backParts(s, Q, gear) {
@@ -287,6 +292,7 @@
       s.poly([[t - 3.5, c - 0.5], [t + 3.5, c - 0.5], [t + 4.5, Q.hem], [t - 4, Q.hem]], 'coat');
       s.crease('coat', t - 1.6, c + 6.8, t - 2.4, Q.hem - 0.3, 2).crease('coat', t + 2.6, c + 7, t + 3.4, Q.hem - 0.3, 2);   // folds from the belt down
       if (gear.body === 'barkcloth') s.poly([[t - 3, c], [t + 3, c], [t + 3.8, Q.hem - 1.5], [t - 3.5, Q.hem - 1.5]], 'vest').tint('vest', (x, y, px, py) => py % 3 === 0 && (px + py) % 7 !== 0, 3);   // its black grain
+      if (gear.body === 'beetleaf') s.poly([[t - 3, c], [t + 3, c], [t + 3.8, Q.hem - 1.5], [t - 3.5, Q.hem - 1.5]], 'beet').line(t + 0.4, c + 0.5, t + 0.4, Q.hem - 2, 'beetrib', { line: false });   // a leaf, its red midrib
       s.line(t - 2, c, t + 3, c + 5, 'strap');
       s.rect(t - 3.5, c + 5, 8, 1.5, 'belt').rect(t + 1, c + 5, 3, 2.5, 'pouch');
       s.dot(s.cx(t - 0.6), s.cy(c + 5.5), MAT.belt[0]).crease('pouch', t + 1.2, c + 6, t + 3.8, c + 6, 3, 0.4);   // the buckle, the pouch's flap
@@ -294,6 +300,7 @@
       s.poly([[t - 3, c - 0.5], [t + 3, c - 0.5], [t + 5, Q.hem], [t - 5, Q.hem]], 'coatF');
       for (const [a, b] of [[-1.8, -3], [0.4, 0.6], [2.4, 3.6]]) s.crease('coatF', t + a, c + 6, t + b, Q.hem - 0.3, 2);   // pleats below the sash
       if (gear.body === 'barkcloth') s.poly([[t - 2.5, c], [t + 2.5, c], [t + 3.5, Q.hem - 3], [t - 3.5, Q.hem - 3]], 'vest').tint('vest', (x, y, px, py) => py % 3 === 0 && (px + py) % 7 !== 0, 3);
+      if (gear.body === 'beetleaf') s.poly([[t - 2.5, c], [t + 2.5, c], [t + 3.5, Q.hem - 3], [t - 3.5, Q.hem - 3]], 'beet').line(t + 0.4, c + 0.5, t + 0.4, Q.hem - 3.5, 'beetrib', { line: false });
       s.rect(t - 3.5, c + 4, 7.5, 1.5, 'beltF').line(t - 2.8, c + 5.4, t - 3.4, c + 7.4, 'beltF').line(t - 2.2, c + 5.4, t - 2, c + 7.2, 'beltF');   // the sash and its two ends
       s.line(t - 2, c, t + 3, c + 5, 'hilt', { line: false }).rect(t + 2.5, c + 5, 3, 3.5, 'bag').crease('bag', t + 2.6, c + 6, t + 5.4, c + 6, 3, 0.4);
     }
@@ -334,6 +341,10 @@
     if (Q.f && st === 'tail' && !gear.head) s.ell(x + 2.6, y - 3.6, 1.1, 0.8, 'band');   // her hair tie
     if (gear.head === 'goldjade') s.poly([[x - 0.5, y - 3], [x + 1.5, y - 3], [x + 0.5, y - 5.5]], 'gold2').rect(x - 3.5, y - 3, 8, 1.5, 'gold').ell(x + 0.5, y - 2.3, 1.1, 1.1, 'jade');   // 金玉: a circlet, a peak, a jade
     if (gear.head === 'redgold') { for (const [a, h] of [[-2.5, 1.5], [0.5, 2.5], [3.5, 1.5]]) s.poly([[x + a - 1, y - 3], [x + a + 1, y - 3], [x + a, y - 3 - h]], 'rgold2'); s.rect(x - 3.5, y - 3, 8, 1.5, 'rgold'); }   // 赤金: three points on a band
+    if (gear.head === 'snailshell') {   // 蝸殼: a shell's dome over the crown, its whorl at the side, its lip over the brow
+      s.fill((px, py) => ((px - x - 0.5) / 4.6) ** 2 + ((py - y + 2.2) / 3.6) ** 2 <= 1 && py < y - 1.6, 'snail').rect(x - 4, y - 2.6, 9, 1.2, 'snail2');
+      s.tint('snail', (px, py) => { const r = Math.hypot(px - x - 1.6, py - y + 3.4), a = (Math.atan2(py - y + 3.4, px - x - 1.6) + TAU) % TAU; return [0, 1].some((k) => Math.abs(r - 0.5 - 0.42 * (a + k * TAU) / 2) < 0.32); }, 3);
+    }
   }
   /** The sword hand and the sword: where the hand is, which way the blade points. */
   function grip(Q, P) {
@@ -712,7 +723,7 @@
     hyd: TEAL, hyd2: TEAL, hn0: TEAL, hn1: TEAL, hn2: TEAL, hh0: TEAL, hh1: TEAL, hh2: TEAL, hydbelly: R.cream, hcrown: R.ochre, water: WATER, water2: WATER,
     pbark: PBARK, pbark2: PBARK, seed: R.brown, rock2: R.gray,
   });
-  const BARK_PALE = C('cream', 'gray', 0.25), BARK_BROWN = C('brown', 'gray', 0.35), GOLD = [C('ochre', 'cream', 0.5), C('ochre')], FRAME_WEST = C('brown', 'per', 0.35);
+  const BARK_PALE = C('cream', 'gray', 0.25), BARK_BROWN = C('brown', 'gray', 0.35), GOLD = [C('ochre', 'cream', 0.5), C('ochre')], FRAME_WEST = C('brown', 'per', 0.35), FRAME_EAST = C('green');
   // </palette-checked>
   for (const m of ['hh0', 'hh1', 'hh2', 'mbelly', 'hmuzzle', 'throat', 'feye', 'feye2', 'mpaw', 'hcrown']) FLAT.add(m);   // faces stay clean
   THIN.add('water').add('water2');   // the water round 九頭蛇 has no ink ring: it is water, not a thing
@@ -896,17 +907,20 @@
       return { s: s, fx: cx, fy: cy + RY + FH + 1 };
     },
   });
+  /** 如意雲頭: two curls held in one rounded heart, one every 10 art pixels, 7 rows (art-bible 0.5; never a face: no eyes, no mouth). */
+  const RUYI = ['.kk...kk..', 'k..k.k..k.', 'k.kk.kk.k.', 'k.k...k.k.', '.k.....k..', '..k...k...', '...kkk....'];
   /**
    * A region's frame (world-map.md 5.5): a band 11 art pixels tall, two ink rules round its pattern on its
-   * colour, drawn on g at (x, y), w long, one canvas pixel an art pixel. Greece ('west'): the key on 赭.
+   * colour, drawn on g at (x, y), w long, one canvas pixel an art pixel. Greece ('west'): the key on 赭;
+   * 山海經 ('east'): 如意雲頭 on green, like bronze.
    */
   function frame(g, x, y, w, region) {
-    if (region !== 'west') return false;
+    if (region !== 'west' && region !== 'east') return false;
     g.fillStyle = K; g.fillRect(x, y, w, 1); g.fillRect(x, y + 10, w, 1);
-    g.fillStyle = FRAME_WEST; g.fillRect(x, y + 1, w, 9);
-    const rows = keyRows(w + 8);
+    g.fillStyle = region === 'west' ? FRAME_WEST : FRAME_EAST; g.fillRect(x, y + 1, w, 9);
+    const rows = region === 'west' ? keyRows(w + 8).map((r) => r.slice(3)) : RUYI.map((r) => { let o = ''; for (let i = 0; i < w; i++) o += r[(i + 5) % 10]; return o; });
     g.fillStyle = K;
-    rows.forEach((r, j) => { for (let i = 0; i < w; i++) if (r[i + 3] === 'k') g.fillRect(x + i, y + 2 + j, 1, 1); });
+    rows.forEach((r, j) => { for (let i = 0; i < w; i++) if (r[i] === 'k') g.fillRect(x + i, y + 2 + j, 1, 1); });
     return true;
   }
 
@@ -1158,7 +1172,8 @@
   // <palette-checked>
   // their own materials, flat (q.<ink>; q2: the same ink laid over q, a deep line between them; i.: the rest). A name
   // already taken is refused and kept in clash (12/12: an icon's 'water' had repainted 九頭蛇's pool and the spring)
-  const clash = [], own = (k, r) => { if (MAT[k]) clash.push(k); else { MAT[k] = r; FLAT.add(k); } };
+  // clash: a name a beast or a person had first; owned: what each name was given, so one taken over later shows too (PixelArt.clash)
+  const clash = [], owned = new Map(), own = (k, r) => { if (MAT[k]) clash.push(k); else { MAT[k] = r; FLAT.add(k); owned.set(k, r); } };
   for (const k in IK) { own('q.' + k, R[k]); own('q2.' + k, R[k]); }
   own('i.dirt', [C('paper', 'ochre', 0.25), C('paper', 'ochre', 0.5), C('ochre'), C('ochre', 'key', 0.3)]);
   own('i.iron', [C('gray', 'cream', 0.35), C('gray', 'key', 0.2), C('gray', 'key', 0.4), C('gray', 'key', 0.6)]);
@@ -1182,15 +1197,15 @@
   const starPts = (cx, cy, R, r, n, rot) => { const p = []; for (let i = 0; i < n * 2; i++) { const a = rot + (i / (n * 2)) * TAU - Math.PI / 2, q = i % 2 ? r : R; p.push([cx + Math.cos(a) * q, cy + Math.sin(a) * q]); } return p; };
   /** A heart (units): its middle (cx, cy), f units a step of the curve (about 2.3 f across and tall). */
   const heartAt = (cx, cy, f) => (x, y) => { const X = (x - cx) / f, Y = -(y - cy) / f + 0.12; return (X * X + Y * Y - 1) ** 3 - X * X * Y * Y * Y <= 0; };
-  /** A sword lying from (x0, y0) (the pommel) to (x1, y1) (the point): grip, guard and blade. */
-  function swordAt(s, x0, y0, x1, y1, sm) {
-    const L = Math.hypot(x1 - x0, y1 - y0), ux = (x1 - x0) / L, uy = (y1 - y0) / L, at = (d) => [x0 + ux * d, y0 + uy * d], g = at(L * 0.3), h = at(L * 0.12);
-    s.seg(at(L * 0.33)[0], at(L * 0.33)[1], at(L - 1)[0], at(L - 1)[1], sm ? 0.75 : 0.95, 'blade');
-    s.poly([[at(L - 1.6)[0] - uy * 0.95, at(L - 1.6)[1] + ux * 0.95], [x1, y1], [at(L - 1.6)[0] + uy * 0.95, at(L - 1.6)[1] - ux * 0.95]], 'blade');
+  /** A sword lying from (x0, y0) (the pommel) to (x1, y1) (the point): grip, guard and blade (bm: the blade's material, steel unless given). */
+  function swordAt(s, x0, y0, x1, y1, sm, bm) {
+    const L = Math.hypot(x1 - x0, y1 - y0), ux = (x1 - x0) / L, uy = (y1 - y0) / L, at = (d) => [x0 + ux * d, y0 + uy * d], g = at(L * 0.3), h = at(L * 0.12), B = bm || 'blade';
+    s.seg(at(L * 0.33)[0], at(L * 0.33)[1], at(L - 1)[0], at(L - 1)[1], sm ? 0.75 : 0.95, B);
+    s.poly([[at(L - 1.6)[0] - uy * 0.95, at(L - 1.6)[1] + ux * 0.95], [x1, y1], [at(L - 1.6)[0] + uy * 0.95, at(L - 1.6)[1] - ux * 0.95]], B);
     s.seg(h[0], h[1], g[0], g[1], 0.7, 'hilt');
     s.seg(g[0] - uy * 2.2, g[1] + ux * 2.2, g[0] + uy * 2.2, g[1] - ux * 2.2, 0.7, 'guard');
     s.ell(x0 + ux * 0.6, y0 + uy * 0.6, 0.95, 0.95, 'brass');
-    if (!sm) s.crease('blade', at(L * 0.4)[0] - uy * 0.25, at(L * 0.4)[1] + ux * 0.25, at(L - 2.5)[0] - uy * 0.25, at(L - 2.5)[1] + ux * 0.25, 0, 0.4);   // the edge catching the light
+    if (!sm) s.crease(B, at(L * 0.4)[0] - uy * 0.25, at(L * 0.4)[1] + ux * 0.25, at(L - 2.5)[0] - uy * 0.25, at(L - 2.5)[1] + ux * 0.25, 0, 0.4);   // the edge catching the light
     return s;
   }
   /** A crescent bulging toward the angle a: the circle (cx, cy, r) with the same circle moved back by w cut out of it. */
@@ -1370,13 +1385,403 @@
       return s;
     },
   };
+  // ---------------------------------------------------------------- small pictures, P4's second part: the page's others
+  // The menus and the bag (the 包袱 button, ⚙️ and its rows, 存檔's slips, 🔒, the bag's empty slots), the pieces of
+  // gear, the jobs and their first attacks, the book (each beast's charm, the four rarity frames, the page's seal).
+  // A charm sits in its frame unscaled (style.css .art-pixel): drawn in the frame's middle, a ring at its top.
+  // <palette-checked>
+  own('i.ghost', [C('gray', 'blue', 0.3), C('gray', 'blue', 0.55), C('blue', 'key', 0.25), C('blue', 'key', 0.45)]);   // an empty slot's outline
+  own('i.fur', [C('cream'), C('cream', 'gray', 0.3), C('gray'), C('gray', 'key', 0.4)]);   // white fur, a horn
+  const HAIRD = C('hair');
+  // </palette-checked>
+  /** A charm's ring at its top, where it hangs from. */
+  const pend = (s, sm) => s.at(8, sm ? 1.6 : 1.2, sm ? ['.o.', 'o.o'] : ['.oo.', 'o..o', 'o..o'], { o: MAT.brass[3] }, true);
+  /** A round-cornered box (x0, y0)..(x1, y1), corners r. */
+  const rbox = (x0, y0, x1, y1, r) => (x, y) => { const cx = Math.max(x0 + r, Math.min(x1 - r, x)), cy = Math.max(y0 + r, Math.min(y1 - r, y)); return Math.hypot(x - cx, y - cy) <= r; };
+  /** An octagon round the middle, h units out, its corners cut at k. */
+  const oct = (h, k) => (x, y) => { const dx = Math.abs(x - 8), dy = Math.abs(y - 8); return dx <= h && dy <= h && dx + dy <= h * k; };
+  /** 竹簡 bamboo slips tied with two cords, n of them from x0 (存檔, 匯出, 匯入). */
+  function slips(s, x0, n) {
+    for (let i = 0; i < n; i++) s.rect(x0 + i * 2.2, 2.4, 2, 11.4, i % 2 ? 'q2.ochre' : 'q.ochre');
+    for (const y of [5, 11]) bare(s, x0 - 0.3, y, x0 + n * 2.2 - 0.3, y, MAT['q.brown'][3]);
+    return s;
+  }
+  /** The gong on its stand (the sound's row). */
+  function gong(s) {
+    s.seg(2.6, 3.2, 2.6, 14.6, 0.65, 'wood').seg(13.4, 3.2, 13.4, 14.6, 0.65, 'wood').seg(1.4, 2.8, 14.6, 2.8, 0.75, 'wood2');
+    bare(s, 8, 3.6, 8, 4.4, K);
+    return s.ell(8, 9.4, 4.6, 4.6, 'q.ochre').ell(8, 9.4, 2.1, 2.1, 'q2.ochre');
+  }
+  /** A padlock, its shackle shut or lifted open. */
+  function padlock(s, sm, open) {
+    const cy = open ? 4.4 : 6.2;
+    s.fill((x, y) => { const r = Math.hypot(x - 8, y - cy); return (y <= cy && r <= 4.3 && r >= 2.5) || (y > cy && y < 8.4 && ((x >= 3.7 && x <= 5.5) || (!open && x >= 10.5 && x <= 12.3))); }, 'i.iron');
+    s.rect(2.4, 7.8, 11.2, 7, 'q.ochre');
+    return s.at(8, 9.6, sm ? ['k', 'k'] : ['.k.', 'kkk', '.k.', '.k.'], EK);
+  }
+  /** A job's badge: an ochre ring round cream, its tool drawn in it by draw. */
+  const badge = (s, draw) => { s.ell(8, 8, 7, 7, 'q.ochre').ell(8, 8, 5.5, 5.5, 'i.sky'); draw(); return s; };
+  /** A bow from its lower to its upper tip, bent toward the upper left, its string straight (m: its wood). */
+  function bowAt(s, sm, m, x0, y0, x1, y1) {
+    const cx = x1, cy = y0, r = Math.hypot(x1 - x0, 0);
+    chain(s, arcPts(cx, cy, r, -Math.PI, -Math.PI / 2, 12), sm ? 0.75 : 0.9, m);
+    const g = [cx - r * Math.SQRT1_2, cy - r * Math.SQRT1_2];
+    s.ell(g[0], g[1], 1.1, 1.1, 'q.brown');   // the grip's wrap
+    return bare(s, x0, y0 - 0.2, x1 + 0.2, y1, MAT['q.cream'][2]);
+  }
+  /** A staff from the lower left; top: 'ring' (a brass ring) or 'lamp' (a crook and a lantern hanging off it). */
+  function staffAt(s, sm, m, top) {
+    s.seg(3, 14.2, 11.2, 4.8, sm ? 0.7 : 0.85, m);
+    if (top === 'ring') s.fill((x, y) => { const r = Math.hypot(x - 12.3, y - 3.5); return r <= 2.4 && r >= 1.1; }, 'brass');
+    else { s.seg(11.2, 4.8, 13.6, 3.6, 0.6, m); bare(s, 13.6, 3.8, 13.6, 5.2, K); s.rect(12.2, 5.4, 2.8, 3.4, 'q.ochre'); s.at(13.6, 6.4, ['w'], EK); }
+    return s;
+  }
+  /** A lantern hanging from its loop, light in it (the lamplighter's). */
+  const lantern = (s, x, y, sm) => { bare(s, x, y - 3.4, x, y - 2.4, K); s.rect(x - 2.2, y - 2.2, 4.4, 1.2, 'q.brown').rect(x - 2, y - 1, 4, 4.8, 'q.ochre').rect(x - 2.2, y + 3.8, 4.4, 1.2, 'q.brown'); return s.at(x, y + 0.6, sm ? ['w'] : ['w', 'o'], { w: W, o: PERL }); };
+  /** A five-point star with a glint (the stargazer's). */
+  const star5 = (s, x, y, R, sm) => { s.poly(starPts(x, y, R, R * 0.45, 5, 0), 'q.ochre'); return s.at(x - R * 0.25, y - R * 0.2, sm ? ['w'] : ['w.', '.w'], EK); };
+  /** An open fan, its ribs from the rivet (the dancer's). */
+  function fanAt(s, sm, x, y, R) {
+    s.fill((px, py) => { const dx = px - x, dy = py - y, r = Math.hypot(dx, dy), a = Math.atan2(dy, dx); return r <= R && r >= R * 0.3 && a <= -0.35 && a >= -Math.PI + 0.35; }, 'q.pink');
+    if (!sm) for (let i = 1; i < 6; i++) { const a = -Math.PI + 0.35 + ((Math.PI - 0.7) * i) / 6; bare(s, x + Math.cos(a) * R * 0.32, y + Math.sin(a) * R * 0.32, x + Math.cos(a) * R * 0.95, y + Math.sin(a) * R * 0.95, MAT['q.pink'][3]); }
+    return s.seg(x, y, x, y + 3, 0.6, 'hilt').ell(x, y, 0.9, 0.9, 'brass');
+  }
+  Object.assign(ICONP, {
+    /** 包袱 the bag: a blue cloth bundle knotted at the top, a print of dots */
+    'hud.bundle'(s, sm) {
+      s.poly([[6.4, 6.6], [3, 2.4], [6.8, 3.6], [8, 5.4]], 'q2.blue').poly([[9.6, 6.6], [13, 2.4], [9.2, 3.6], [8, 5.4]], 'q2.blue');
+      s.ell(8, 10.2, 6.6, 4.6, 'q.blue').ell(8, 6.2, 1.7, 1.4, 'q2.blue');
+      if (!sm) for (const [x, y] of [[5, 10], [9.4, 12.2], [11, 8.8], [6.8, 13]]) s.at(x, y, ['l'], { l: MAT['q.blue'][0] });
+      return s;
+    },
+    /** 種子 a seed */
+    'hud.seed'(s, sm) { s.poly([[8, 1.6], [13.4, 8], [8, 14.4], [2.6, 8]], 'q.ochre'); return s.crease('q.ochre', 7.6, 3.4, 4.6, 7.4, 0, 0.45); },
+    /** ⚙️ settings: an iron cog */
+    'hud.gear'(s, sm) { return s.fill((x, y) => { const dx = x - 8, dy = y - 8, r = Math.hypot(dx, dy), a = Math.atan2(dy, dx), tooth = ((((a / TAU) * 8 + 0.25) % 1) + 1) % 1 < 0.5; return r <= (tooth ? 6.8 : 5.3) && r >= (sm ? 1.6 : 2.1); }, 'i.iron'); },
+    /** the map: a sheet folded in three, a mountain, the sea, a way of dots */
+    'hud.map'(s, sm) {
+      s.poly([[1.4, 3.4], [5.8, 2], [10.2, 3.4], [14.6, 2], [14.6, 12.6], [10.2, 14], [5.8, 12.6], [1.4, 14]], 'q.cream');
+      s.tint('q.cream', (x) => x > 5.8 && x < 10.2, MAT['q.cream'][2]);   // the middle third, folded away from the light
+      s.ell(4, 6.2, 1.8, 1.5, 'q.blue').poly([[7, 11.2], [10, 5.2], [13, 11.2]], 'q.green');
+      if (!sm) for (const [x, y] of [[3.6, 9.4], [4.6, 10.8], [6, 11.8]]) s.at(x, y, ['k'], EK);
+      return s;
+    },
+    /** 回城 home: a thatched house, its door */
+    'hud.home'(s, sm) {
+      s.rect(3, 7.4, 10, 6.8, 'q.cream').rect(6.8, 9.8, 2.6, 4.4, 'q.key', { line: false });
+      if (!sm) s.rect(10.4, 9.2, 1.6, 1.6, 'q.blue', { line: false });
+      s.poly([[1, 8.2], [8, 2], [15, 8.2]], 'q.ochre');
+      if (!sm) s.tint('q.ochre', (x, y, px) => px % 2 === 0 && y > 5, 2);   // the thatch
+      return s;
+    },
+    /** 鑼 the sound: the gong on its stand */
+    'hud.gong'(s, sm) { return gong(s); },
+    /** 靜音 quiet: the gong struck through */
+    'hud.mute'(s, sm) { gong(s); for (const d of sm ? [0] : [0, 0.6]) bare(s, 1.6 + d, 14.4, 14.4 + d, 1.6, K); return s; },
+    /** 語言 language: two speech bubbles, dots in one and strokes in the other */
+    'hud.lang'(s, sm) {
+      s.poly([[1.4, 2], [10, 2], [10, 8.6], [5, 8.6], [3, 10.8], [3.2, 8.6], [1.4, 8.6]], 'q.cream');
+      s.poly([[6, 6.4], [14.6, 6.4], [14.6, 13], [12.8, 13], [13, 15], [11, 13], [6, 13]], 'q.blue');
+      for (const x of [3.6, 5.6, 7.6]) s.at(x, 4.6, ['k'], EK);
+      bare(s, 8, 9.2, 12.8, 9.2, K); if (!sm) bare(s, 8, 11, 11.4, 11, K);
+      return s;
+    },
+    /** 存檔 save: bamboo slips tied up */
+    'hud.save'(s, sm) { return slips(s, 2.6, 5); },
+    /** 匯出 out: slips, an arrow going down out of them */
+    'hud.export'(s, sm) { slips(s, 1.2, 4); return s.poly([[11.6, 2.4], [13.2, 2.4], [13.2, 9.4], [15, 9.4], [12.4, 13.8], [9.8, 9.4], [11.6, 9.4]], 'q.blue'); },
+    /** 匯入 in: slips, an arrow going up into them */
+    'hud.import'(s, sm) { slips(s, 1.2, 4); return s.poly([[11.6, 13.8], [13.2, 13.8], [13.2, 6.8], [15, 6.8], [12.4, 2.4], [9.8, 6.8], [11.6, 6.8]], 'q.blue'); },
+    /** 複製 copy: two sheets, one over the other */
+    'hud.copy'(s, sm) {
+      s.rect(1.6, 1.6, 8.6, 10.4, 'q.cream').rect(5.8, 4.6, 8.6, 10.4, 'q2.cream');
+      for (const y of sm ? [8, 10.6] : [7.8, 9.8, 11.8]) bare(s, 7.6, y, 12.6, y, GRAYD);
+      return s;
+    },
+    'hud.lock'(s, sm) { return padlock(s, sm, false); },
+    'hud.unlock'(s, sm) { return padlock(s, sm, true); },
+    /** 刪除 delete: a woven bamboo basket for what is thrown away */
+    'hud.delete'(s, sm) {
+      s.poly([[2.6, 5.2], [13.4, 5.2], [12, 14.6], [4, 14.6]], 'q.ochre');
+      s.tint('q.ochre', (x, y, px, py) => (sm ? px % 3 === 0 : px % 3 === 0 || py % 3 === 0), 2);   // the weave
+      return s.rect(1.6, 2.8, 12.8, 2.2, 'q2.ochre');   // its rim
+    },
+    /** 戰績 the record: counting rods, three standing and two lying */
+    'hud.rods'(s, sm) {
+      for (const x of [2.2, 4.8, 7.4]) s.rect(x, 2, 1.6, 12, 'wood');
+      for (const y of [5.6, 9.2]) s.rect(9.6, y, 5.2, 1.6, 'wood2');
+      return s;
+    },
+    /** 點 tap: a finger pointing up */
+    'hud.tap'(s, sm) {
+      s.seg(7.4, 2.4, 7.4, 9, 1.5, 'skin.tan');
+      s.poly([[4.4, 8], [12.6, 8], [12.4, 12.4], [10.6, 14.6], [6, 14.6], [4.4, 12]], 'skin2.tan');
+      if (!sm) for (const x of [9.4, 11]) bare(s, x, 9.6, x, 10.6, MAT['skin.tan'][3]);
+      return s;
+    },
+    /** 快捷鍵 keys: a keyboard, two rows of keys and the space bar */
+    'hud.keys'(s, sm) {
+      s.rect(1, 4.4, 14, 8, 'q.cream');
+      const k2 = MAT['q.gray'][2];
+      for (let r = 0; r < 2; r++) for (let c = 0; c < 5; c++) s.at(3.2 + c * 2.4, 6 + r * 2.4, sm ? ['g'] : ['gg'], { g: k2 });
+      return bare(s, 4.6, 10.8, 11.4, 10.8, k2);
+    },
+    /** 小盾 a charm's small shield: blue, a cream band down its middle */
+    'hud.shield'(s, sm) {
+      const sh = (x, y) => y >= 2 && x >= 2.6 && x <= 13.4 && (y <= 8 || ((x - 8) / 5.4) ** 2 + ((y - 8) / 6.8) ** 2 <= 1);
+      return s.fill(sh, 'q.blue').fill((x, y) => sh(x, y) && Math.abs(x - 8) < 1.6, 'q.cream', { line: false });
+    },
+    /** 快 speed (a skill's slot): the watch, speed lines behind it */
+    'slot.speed'(s, sm) {
+      for (const y of sm ? [7, 10] : [6.4, 8.6, 10.8]) bare(s, 1.4, y, 3.8, y, K);
+      s.ell(10, 2.8, 1.2, 1, 'q.ochre').rect(9.3, 3.2, 1.4, 1.4, 'q2.ochre');
+      s.ell(10, 9.2, 5, 5, 'q.ochre').ell(10, 9.2, 3.6, 3.6, 'q.cream');
+      bare(s, 10, 9.2, 10, 6.6, K); return bare(s, 10, 9.2, 11.8, 8.2, K);
+    },
+    /** 血 more health (a skill's slot): the heart, a cream rise in it */
+    'slot.hp'(s, sm) { s.fill(heartAt(8, 8.6, 5.6), 'q.per'); return s.poly([[8, 5.4], [10.8, 10.6], [5.2, 10.6]], 'q.cream'); },
+    /** 步 moving (a skill's slot, and a charm's speed): a boot, speed lines behind it */
+    'slot.move'(s, sm) {
+      for (const y of sm ? [5, 8] : [4.6, 7, 9.4]) bare(s, 1.2, y, 4.2, y, K);
+      s.poly([[6.4, 1.8], [11.6, 1.8], [11.4, 9.6], [14.6, 11.4], [14.6, 14.2], [6, 14.2]], 'q.brown');
+      s.rect(6, 12.8, 8.6, 1.4, 'q2.brown');
+      return s.crease('q.brown', 6.6, 3.6, 11.4, 3.6, 2, 0.45);
+    },
+    /** the bag's empty slots: a hat, a coat, a sword as outlines */
+    'part.head'(s, sm) { return s.fill(rbox(4, 4.4, 12, 11.6, 2.6), 'i.ghost').ell(8, 11.4, 7, 2.1, 'i.ghost'); },
+    'part.body'(s, sm) { return s.poly([[5.4, 2.4], [10.6, 2.4], [14.6, 5.6], [12.8, 8.6], [11.4, 7.6], [11.4, 14.2], [4.6, 14.2], [4.6, 7.6], [3.2, 8.6], [1.4, 5.6]], 'i.ghost'); },
+    'part.hand'(s, sm) { s.seg(5, 11, 13.2, 2.8, 1.2, 'i.ghost').seg(2.6, 9.6, 6.4, 13.4, 0.9, 'i.ghost'); return s.seg(2.6, 13.4, 4.8, 11.2, 0.9, 'i.ghost'); },
+    /** 桂木劍 and 棪木劍: the two mountains' wooden swords */
+    'piece.cassia'(s, sm) { return swordAt(s, 2.4, 13.6, 13.4, 2.6, sm, 'cassia'); },
+    'piece.apple'(s, sm) { return swordAt(s, 2.4, 13.6, 13.4, 2.6, sm, 'apple'); },
+    /** 祝餘草蓑 the grass cloak: tied at the neck, its hem a fringe of grass */
+    'piece.grasscloak'(s, sm) {
+      s.poly([[5.6, 2], [10.4, 2], [12.4, 5], [14.2, 14], [1.8, 14], [3.6, 5]], 'cape');
+      s.fill((x, y) => y > 12.8 && Math.floor(x * (sm ? 1 : 1.5)) % 2 === 0, null).crease('cape', 8, 3, 8, 14, 3, 0.4);
+      if (!sm) s.tint('cape', (x, y, px, py) => (px * 2 + py) % 5 === 0 && y > 4, 2);
+      return s.rect(6, 1.4, 4, 1.6, 'q.ochre');
+    },
+    /** 迷穀皮衣 the barkcloth coat: a collar, toggles down its front */
+    'piece.barkcloth'(s, sm) {
+      s.poly([[5.4, 2], [10.6, 2], [14.4, 5], [12.6, 8], [11.6, 7.2], [11.6, 14.2], [4.4, 14.2], [4.4, 7.2], [3.4, 8], [1.6, 5]], 'vest');
+      s.crease('vest', 8, 3, 8, 14, 2, 0.45).poly([[5.4, 2], [8, 5.4], [10.6, 2]], 'q2.brown');
+      for (const y of sm ? [7, 10.6] : [6.6, 9, 11.4]) s.at(8.8, y, ['o'], { o: OCH });
+      return s;
+    },
+    /** 金玉環 the gold circlet, its jade */
+    'piece.goldjade'(s, sm) { chain(s, arcPts(8, 15, 8.6, -Math.PI * 0.86, -Math.PI * 0.14, 12), sm ? 0.8 : 0.95, 'gold'); return s.ell(12.1, 8.4, 1.7, 1.7, 'jade'); },
+    /** 赤金冠 the red-gold crown: three points over its band */
+    'piece.redgold'(s, sm) {
+      for (const [x, h] of [[4.4, 4.6], [8, 2], [11.6, 4.6]]) s.poly([[x - 2, 10], [x, h], [x + 2, 10]], 'rgold2');
+      return chain(s, arcPts(8, 18, 9, -Math.PI * 0.78, -Math.PI * 0.22, 10), sm ? 0.8 : 1, 'rgold');
+    },
+    /** the other jobs' weapons (they drop for those jobs only): bows, staffs, the lamplighter's crook */
+    'piece.cassiaBow'(s, sm) { return bowAt(s, sm, 'cassia', 2.4, 13.6, 13.6, 2.4); },
+    'piece.appleBow'(s, sm) { return bowAt(s, sm, 'apple', 2.4, 13.6, 13.6, 2.4); },
+    'piece.cassiaStaff'(s, sm) { return staffAt(s, sm, 'cassia', 'ring'); },
+    'piece.appleStaff'(s, sm) { return staffAt(s, sm, 'apple', 'ring'); },
+    'piece.cassiaLamp'(s, sm) { return staffAt(s, sm, 'cassia', 'lamp'); },
+    'piece.appleLamp'(s, sm) { return staffAt(s, sm, 'apple', 'lamp'); },
+    /** 勒拿's: the planewood sword, bow, staff and crook; the beet-leaf corslet; the snail-shell helm */
+    'piece.plane'(s, sm) { return swordAt(s, 2.4, 13.6, 13.4, 2.6, sm, 'plane'); },
+    'piece.planeBow'(s, sm) { return bowAt(s, sm, 'plane', 2.4, 13.6, 13.6, 2.4); },
+    'piece.planeStaff'(s, sm) { return staffAt(s, sm, 'plane', 'ring'); },
+    'piece.planeLamp'(s, sm) { return staffAt(s, sm, 'plane', 'lamp'); },
+    'piece.beetleaf'(s, sm) {
+      s.poly([[5.4, 2], [10.6, 2], [13.8, 4.8], [12.4, 14.2], [3.6, 14.2], [2.2, 4.8]], 'beet');
+      s.seg(8, 2.6, 8, 13.6, sm ? 0.7 : 0.55, 'beetrib');
+      if (!sm) for (const y of [5.8, 8.8, 11.8]) { bare(s, 8, y, 4.8, y - 1.8, MAT.beetrib[2]); bare(s, 8, y, 11.2, y - 1.8, MAT.beetrib[2]); }   // its red veins
+      return s;
+    },
+    'piece.snailshell'(s, sm) {
+      s.fill((x, y) => ((x - 8) / 6.4) ** 2 + ((y - 10) / 6.4) ** 2 <= 1 && y < 12, 'snail').rect(1.6, 11.4, 12.8, 2, 'snail2');
+      return s.tint('snail', (x, y) => { const r = Math.hypot(x - 9.4, y - 7), a = (Math.atan2(y - 7, x - 9.4) + TAU) % TAU; return [0, 1, 2].some((k) => Math.abs(r - 0.6 - (sm ? 0.62 : 0.5) * (a + k * TAU) / 2) < (sm ? 0.45 : 0.36)); }, 3);   // its whorl
+    },
+    /** the jobs: each one's tool in a badge */
+    swordsman(s, sm) { return badge(s, () => swordAt(s, 8, 13, 8, 3, sm)); },
+    lookout(s, sm) { return badge(s, () => bowAt(s, sm, 'wood', 4, 12, 12, 4)); },
+    stargazer(s, sm) { return badge(s, () => star5(s, 8, 8.4, 4.4, sm)); },
+    lamplighter(s, sm) { return badge(s, () => lantern(s, 8, 7.4, sm)); },
+    dancer(s, sm) { return badge(s, () => fanAt(s, sm, 8, 11, 5.2)); },
+    /** their first attacks: an arrow in flight, a falling star, the lamp's light */
+    arrow(s, sm) {
+      s.seg(2.4, 13.6, 12.4, 3.6, 0.55, 'wood');
+      s.poly([[14.6, 1.4], [10.4, 2.4], [13.6, 5.6]], 'blade');
+      return s.poly([[1.2, 12.4], [3.6, 12.6], [3.4, 15], [1.4, 14.8]], 'q.cream').poly([[3.4, 10.2], [5.8, 10.4], [5.6, 12.6]], 'q2.cream');
+    },
+    star(s, sm) { if (!sm) for (const [a, b, c, d] of [[2, 14, 5, 11], [4.6, 14.6, 6.6, 12.6]]) bare(s, a, b, c, d, OCH); return star5(s, 9.4, 7, 5.6, sm); },
+    lamp(s, sm) { for (const [a, b, c, d] of [[2, 8.6, 3.6, 8.6], [12.4, 8.6, 14, 8.6], [3, 4.4, 4.2, 5.4], [13, 4.4, 11.8, 5.4]]) bare(s, a, b, c, d, OCH); return lantern(s, 8, 6.4, sm); },
+    /** the book's charms: what each beast leaves, hanging from a ring */
+    'charm.whiteear'(s, sm) {
+      pend(s, sm); s.rect(6.4, 3.6, 3.2, 1.6, 'q.ochre');
+      s.poly([[6.6, 5], [9.4, 5], [12.4, 12.6], [10.4, 14.4], [8, 12.8], [5.6, 14.4], [3.6, 12.6]], 'i.fur');
+      if (!sm) for (const [a, b, c, d] of [[8, 6.6, 8, 12], [6.8, 7.4, 5.4, 11.8], [9.2, 7.4, 10.6, 11.8]]) s.crease('i.fur', a, b, c, d, 2, 0.4);
+      return s;
+    },
+    'charm.spurpig'(s, sm) {
+      pend(s, sm); s.rect(6.2, 3.6, 3.6, 1.8, 'q.pink');
+      s.poly([[6.2, 5.4], [9.8, 5.4], [10.2, 9], [8.8, 12.4], [6.4, 14.6], [6.8, 11], [6, 8]], 'q.cream');
+      return sm ? s : s.crease('q.cream', 9, 6.4, 8.4, 11, 2, 0.4);
+    },
+    'charm.oxfin'(s, sm) {
+      pend(s, sm); s.ell(8, 9.2, 3, 5.2, 'q.blue');
+      bare(s, 8, 4.6, 8, 14.6, MAT['q.blue'][3]);
+      if (!sm) for (const y of [7.4, 9.8, 12.2]) { bare(s, 7.6, y, 6, y - 1.2, MAT['q.blue'][2]); bare(s, 8.4, y, 10, y - 1.2, MAT['q.blue'][2]); }
+      return s;
+    },
+    'charm.woodsplit'(s, sm) {
+      pend(s, sm);
+      const hex = (r) => Array.from({ length: 6 }, (_, i) => { const a = (i / 6) * TAU + Math.PI / 6; return [8 + Math.cos(a) * r, 9.4 + Math.sin(a) * r]; });
+      return s.poly(hex(5), 'q.green').poly(hex(2.5), 'q2.green');
+    },
+    'charm.backeye'(s, sm) { pend(s, sm); s.ell(8, 9.4, 4.8, 4.8, 'i.fur').ell(8, 9.4, 2.5, 1.7, 'q.ochre'); return s.at(8, 8.8, sm ? ['k'] : ['kk', 'kk'], EK); },
+    'charm.floodmoan'(s, sm) {
+      pend(s, sm); s.rect(6.4, 3.6, 3.2, 1.6, 'q.ochre');
+      s.poly([[6.6, 5], [9.4, 5], [11.6, 12.4], [8, 14.4], [4.4, 12.4]], 'q.lilac');
+      for (const [x, y] of [[4.4, 7.6], [11.6, 7.6], [4.6, 10.6], [11.4, 10.6]]) s.ell(x, y, 1.5, 1.4, 'q.pink');   // its four ears
+      return sm ? s : s.crease('q.lilac', 8, 6.4, 8, 12.4, 2, 0.4);
+    },
+    'charm.threehead'(s, sm) {
+      pend(s, sm);
+      for (const [a, m] of [[-0.5, 'q.ochre'], [0.5, 'q2.ochre'], [0, 'q.ochre']]) { const x1 = 8 + Math.sin(a) * 8.4, y1 = 5.6 + Math.cos(a) * 8.4; s.seg(8 + Math.sin(a) * 2.6, 5.6 + Math.cos(a) * 2.6, x1, y1, 1.05, m); bare(s, 8, 5.6, x1, y1, MAT['q.brown'][3]); }
+      if (!sm) for (const m of ['q.ochre', 'q2.ochre']) s.tint(m, (x, y, px, py) => py % 3 === 0 && y > 8, 3);   // three feathers, barred
+      return s.rect(6.6, 3.6, 2.8, 1.8, 'q.brown');
+    },
+    'charm.gibbon'(s, sm) {
+      pend(s, sm); s.rect(6.6, 3.6, 2.8, 1.6, 'q.gray');
+      const P = []; for (let i = 0; i <= 14; i++) { const t = i / 14; P.push([8 + Math.sin(t * Math.PI * 1.6) * 2.6 * (1 - t * 0.3), 5.6 + t * 8.8]); }
+      return chain(s, P, sm ? 0.9 : 1.15, 'i.fur');
+    },
+    'charm.clearmind'(s, sm) {
+      pend(s, sm); s.ell(8, 9.6, 3.4, 4.8, 'q.gray');
+      s.tint('q.gray', (x) => x > 8.6, MAT['q.lilac'][0]);   // its sheen
+      return bare(s, 8, 5, 8, 14.6, MAT['q.gray'][3]);
+    },
+    'charm.onehorn'(s, sm) {
+      pend(s, sm); s.poly([[4.6, 4.6], [11.4, 4.6], [8.6, 14.6], [7.6, 14.6]], 'i.fur');
+      return s.tint('i.fur', (x, y, px, py) => (py * 2 - px + 40) % (sm ? 3 : 4) === 0, 2);   // the ridges winding round it
+    },
+    'charm.songstripe'(s, sm) {
+      pend(s, sm); s.rect(6.6, 3.6, 2.8, 1.8, 'q.per');
+      s.poly([[6.4, 5.4], [9.6, 5.4], [11.6, 14.4], [4.4, 14.4]], 'q.ochre');
+      s.tint('q.ochre', (x, y, px, py) => Math.floor(py / (sm ? 2 : 3)) % 2 === 1 && y > 6.4, HAIRD);
+      return s.fill((x, y) => y > 13.2 && Math.floor(x * (sm ? 1 : 1.5)) % 2 === 0, null);
+    },
+    'charm.oldglow'(s, sm) {
+      pend(s, sm); s.ell(8, 9.6, 4.2, 5, 'q.green');
+      for (let i = 0; i < 4; i++) { const a = (i / 4) * TAU + Math.PI / 4; s.ell(8 + Math.cos(a) * 1.5, 9.6 + Math.sin(a) * 1.5, 1.4, 1.4, i % 2 ? 'q2.cream' : 'q.cream'); }
+      return s.ell(8, 9.6, 0.8, 0.8, 'q.ochre');
+    },
+    /** 勒拿's beasts' charms: a tuft of the mouse's gray fur, a crumb caught in it; the hare's long pale tuft; the frog's webbed foot;
+     * a plate of the crab's shell, its bumps; the big crab's claw, open; one of the hydra's scales, water curling under it */
+    'charm.crumbsnatcher'(s, sm) {
+      pend(s, sm); s.rect(5.8, 3.6, 4.4, 1.8, 'q.cream');
+      s.poly([[6, 5.4], [10, 5.4], [12.4, 10.4], [10.8, 14.4], [8, 12.6], [5.2, 14.4], [3.6, 10.4]], 'q.gray');
+      if (!sm) for (const [a, b, c, d] of [[8, 6.8, 8, 12], [6.8, 7.4, 5.4, 11.8], [9.2, 7.4, 10.6, 11.8]]) s.crease('q.gray', a, b, c, d, 2, 0.4);
+      return s.ell(10.6, 12.8, 1.4, 1.2, 'q.ochre');
+    },
+    'charm.naphare'(s, sm) {
+      pend(s, sm); s.rect(6.2, 3.6, 3.6, 1.8, 'q.brown');
+      s.poly([[6.2, 5.4], [9.8, 5.4], [11.2, 9.4], [10, 12.8], [8.2, 15], [7.2, 12.2], [5.4, 8.8]], 'q.cream');
+      return sm ? s : s.crease('q.cream', 8.4, 6.6, 8.6, 12.6, 2, 0.4);
+    },
+    'charm.puffjaw'(s, sm) {
+      pend(s, sm); s.rect(6.4, 3.6, 3.2, 1.6, 'q.blue');
+      s.poly([[7, 5.2], [9, 5.2], [9.4, 8.2], [13.6, 12.4], [12.8, 13.8], [10.4, 12.6], [8, 14.4], [5.6, 12.6], [3.2, 13.8], [2.4, 12.4], [6.6, 8.2]], 'q.green');
+      if (!sm) for (const x of [4.4, 8, 11.6]) bare(s, 8, 8.4, x, 12.6, MAT['q.green'][3]);   // the toes' bones
+      for (const [x, y] of [[3, 13], [8, 13.8], [13, 13]]) s.at(x, y, ['w'], EK);   // their tips
+      return s;
+    },
+    'charm.sidestep'(s, sm) {
+      pend(s, sm);
+      s.poly([[1.8, 9.8], [3.4, 6.6], [6.4, 5.2], [9.6, 5.2], [12.6, 6.6], [14.2, 9.8], [12.4, 12.8], [8, 13.8], [3.6, 12.8]], 'q.per');
+      if (!sm) bare(s, 4.6, 11.2, 11.4, 11.2, MAT['q.per'][3]);
+      for (const x of sm ? [5.4, 10.6] : [4.6, 6.9, 9.1, 11.4]) s.at(x, 8.8, ['k'], EK);   // its bumps
+      return s.at(8, 6.4, ['w'], EK);   // the hole for the cord
+    },
+    'charm.karkinos'(s, sm) {
+      pend(s, sm); s.rect(6.4, 3.6, 3.2, 1.6, 'q.ochre');
+      s.ell(7, 9.4, 3.4, 3.6, 'q.per');   // the palm
+      s.poly([[8.6, 6.6], [12, 7.8], [14.4, 10.6], [13.6, 11.4], [11, 9.8], [9.4, 9.6]], 'q.per');   // the finger that moves
+      s.poly([[9.4, 11], [11.8, 12.2], [13, 14.2], [12, 14.6], [9.6, 13.4], [7.6, 12.6]], 'q.per');   // the fixed one, the gap open between them
+      for (const [x, y] of [[14, 10.8], [12.6, 14.2]]) s.at(x, y, ['w'], EK);   // their cream tips
+      return sm ? s : s.crease('q.per', 4.6, 8, 6.6, 6.6, 2, 0.4);
+    },
+    'charm.hydra'(s, sm) {
+      pend(s, sm);
+      s.poly([[8, 4.6], [12, 6.2], [12.6, 9.6], [10.8, 12.4], [8, 13.2], [5.2, 12.4], [3.4, 9.6], [4, 6.2]], 'q.green');
+      if (!sm) for (const [x, y] of [[5.6, 7.4], [8, 7.4], [10.4, 7.4], [6.8, 9.8], [9.2, 9.8]]) { bare(s, x - 1.1, y, x, y + 0.8, MAT['q.green'][3]); bare(s, x, y + 0.8, x + 1.1, y, MAT['q.green'][3]); }   // rows of small scales on it, overlapping
+      const wv = MAT['q.blue'][2];
+      for (const x of [2.4, 8.4]) { bare(s, x, 15, x + 2.4, 14.2, wv); bare(s, x + 2.4, 14.2, x + 4.8, 15, wv); }   // the marsh water
+      return s;
+    },
+    /** the four rarities' frames (a charm sits inside): gray round-cornered, blue and lilac cut corners, gold with jewels at its corners */
+    'frame.1'(s, sm) { return s.fill(rbox(1, 1, 15, 15, 2.6), 'q.gray').fill(rbox(2.7, 2.7, 13.3, 13.3, 1.4), 'q.cream'); },
+    'frame.2'(s, sm) { return s.fill(oct(7, 1.45), 'q.blue').fill(oct(5.3, 1.45), 'q.cream'); },
+    'frame.3'(s, sm) {
+      s.fill(oct(7, 1.45), 'q.lilac').fill(oct(5.3, 1.45), 'q.cream');
+      return sm ? s : s.tint('q.lilac', (x, y) => { const dx = Math.abs(x - 8), dy = Math.abs(y - 8); return Math.abs(Math.max(dx, dy, (dx + dy) / 1.45) - 6.15) < 0.35; }, 3);
+    },
+    'frame.4'(s, sm) {
+      s.fill(rbox(1.8, 1.8, 14.2, 14.2, 0.8), 'q.ochre').fill(rbox(3.3, 3.3, 12.7, 12.7, 0.5), 'q.cream');
+      for (const [x, y] of [[2.2, 2.2], [13.8, 2.2], [2.2, 13.8], [13.8, 13.8]]) s.poly([[x, y - 1.6], [x + 1.6, y], [x, y + 1.6], [x - 1.6, y]], 'q2.ochre');
+      return sm ? s : s.at(3.4, 1.6, ['w'], EK).at(12.4, 14, ['w'], EK);
+    },
+    /** 集滿 the page's seal: a persimmon stamp, three peaks cut in it */
+    'book.seal'(s, sm) {
+      s.rect(1.6, 1.6, 12.8, 12.8, 'q.per');
+      if (!sm) s.tint('q.per', (x, y) => { const v = Math.max(Math.abs(x - 8), Math.abs(y - 8)); return v > 5.2 && v < 5.8; }, W);   // a cut rim
+      return s.poly([[3.6, 12], [6.4, 5.6], [8, 8.4], [9.8, 4.4], [12.4, 12]], 'q.cream', { line: false });
+    },
+    /** 城門 the town's gate (the record's runs): thatched, its sign, two posts */
+    gate(s, sm) {
+      s.rect(3, 5.2, 1.8, 9.4, 'post').rect(11.2, 5.2, 1.8, 9.4, 'post2').rect(2.2, 8, 11.6, 1.5, 'wood2');
+      s.poly([[0.8, 5.6], [2.6, 2.2], [13.4, 2.2], [15.2, 5.6]], 'thatch');
+      if (!sm) s.tint('thatch', (x, y, px) => px % 2 === 0, 2);
+      return s.rect(6.4, 5.2, 3.2, 1.8, 'sign');
+    },
+    /** 書頁 a page of the book (a won place, the end's head): the page and the region's band over it; the boss is laid on in iconPic */
+    page(s, sm) {
+      s.rect(2, 1, 12, 14, 'q.cream');
+      s.rect(2, 1, 12, sm ? 2 : 2.4, 'q.green');
+      return s.tint('q.cream', (x, y, px, py) => py === s.cy(13.4) && x > 4 && x < 12, GRAYD);
+    },
+  });
   // the same picture, the same thing (world-art.js's table): the slots and a card's numbers share them
   Object.assign(ICONP, { heal30: ICONP.heal, 'slot.pickup': ICONP.lodestone, 'stat.dmg': ICONP['slot.power'], 'stat.arc': ICONP['slot.area'], 'stat.blast': ICONP['slot.area'],
     'stat.radius': ICONP['slot.area'], 'stat.heal': ICONP['hud.heart'], 'stat.stop': ICONP['hud.pause'], 'stat.dur': ICONP['hud.sun'], 'hud.whirl': ICONP['slot.whirl'] });
   const ICON_CODES = Object.keys(ICONP);
   // the boss's bar (its head): the beast's own picture round its head, [x, y, side] in art px of frame 0 facing right:
   // the square must show side across; a bigger square shows more round it at the same whole screen pixels
-  const HEAD = { floodmoan: [41, 26, 54], oldglow: [51, 62, 56] };
+  const HEAD = { floodmoan: [41, 26, 54], oldglow: [51, 62, 56], hydra: [40, 30, 44] };
+  // the other beasts as stickers (the map's card, the book's cells, the end's rows): the whole beast (frame 0, no
+  // shadow) at a whole number of screen pixels where it fits; where it does not, round its head as HEAD does
+  // (BHEAD: [x, y, side] in art px of that picture); smaller than the head, shrunk soft
+  const ICON_BEAST = new Set(['whiteear', 'spurpig', 'oxfin', 'woodsplit', 'backeye', 'threehead', 'chick', 'gibbon', 'gibbonup', 'clearmind', 'onehorn', 'songstripe', 'foal',
+    'crumbsnatcher', 'naphare', 'puffjaw', 'sidestep', 'karkinos']);
+  const BHEAD = { whiteear: [16, 11, 16], spurpig: [26, 11, 14], oxfin: [27, 10, 14], woodsplit: [31, 8, 12], backeye: [44, 13, 16], threehead: [26, 10, 18], chick: [10, 8, 14],
+    gibbon: [14, 8, 14], gibbonup: [16, 14, 22], clearmind: [27, 10, 14], onehorn: [35, 11, 16], songstripe: [47, 9, 18], foal: [16, 8, 14],
+    crumbsnatcher: [15, 9, 16], naphare: [24, 10, 16], puffjaw: [22, 12, 16], sidestep: [19, 13, 26], karkinos: [29, 18, 32] };
+  const hasPic = (code) => !!(ICONP[code] || HEAD[code] || ICON_BEAST.has(code));
+  const beastArt = new Map();
+  /** A beast alone: frame 0 facing right, no shadow, and the box round what is drawn. */
+  function beastAlone(code) {
+    let r = beastArt.get(code);
+    if (r) return r;
+    const b = BEAST[code](0, {}), c = render(b.s, b.fx * U, b.fy * U, null, 0), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+    let x0 = c.width, y0 = c.height, x1 = -1, y1 = -1;
+    for (let y = 0; y < c.height; y++) for (let x = 0; x < c.width; x++) if (d[(y * c.width + x) * 4 + 3]) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    if (x1 < 0) { x0 = 0; y0 = 0; x1 = c.width - 1; y1 = c.height - 1; }
+    r = { c: c, x0: x0, y0: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
+    beastArt.set(code, r);
+    return r;
+  }
+  /** Part of a picture round (hx, hy), at least m art px square, into px device px: the most whole screen pixels it fits at (more round it in a bigger square), soft below one. */
+  function cropInto(g, p, hx, hy, m, px) {
+    const n = Math.floor(px / m);
+    if (n >= 1) { const side = Math.floor(px / n), o = Math.floor((px - side * n) / 2); g.drawImage(p, Math.round(hx - side / 2), Math.round(hy - side / 2), side, side, o, o, side * n, side * n); }
+    else { g.imageSmoothingEnabled = true; g.drawImage(p, hx - m / 2, hy - m / 2, m, m, 0, 0, px, px); }   // smaller than the head: a soft shrink (a 17 px row at one device px a CSS px)
+  }
   const iconArt = new Map();
   /** One small picture on its grid: cells art pixels square, the outline inside. */
   function iconCanvas(code, cells) {
@@ -1399,7 +1804,7 @@
   const iconPics = new Map();
   /** The small picture of a code px device pixels square (a canvas), or null when it has no pixel drawing. */
   function iconPic(code, px) {
-    if (!ICONP[code] && !HEAD[code]) return null;
+    if (!hasPic(code)) return null;
     const key = code + '|' + px;
     let c = iconPics.get(key);
     if (c) return c;
@@ -1407,12 +1812,21 @@
     const g = c.getContext('2d');
     g.imageSmoothingEnabled = false;
     if (HEAD[code]) {
-      const [hx, hy, m] = HEAD[code], p = sprite(code, { frame: 0 }), n = Math.floor(px / m);
-      if (n >= 1) { const side = Math.floor(px / n), o = Math.floor((px - side * n) / 2); g.drawImage(p, Math.round(hx + 1 - side / 2), Math.round(hy + 1 - side / 2), side, side, o, o, side * n, side * n); }
-      else { g.imageSmoothingEnabled = true; g.drawImage(p, hx + 1 - m / 2, hy + 1 - m / 2, m, m, 0, 0, px, px); }   // smaller than the head: a soft shrink (a 17 px row at one device px a CSS px)
+      const [hx, hy, m] = HEAD[code];
+      cropInto(g, sprite(code, { frame: 0 }), hx + 1, hy + 1, m, px);
+    } else if (ICON_BEAST.has(code)) {
+      const r = beastAlone(code), n = Math.floor(px / Math.max(r.w, r.h)), hd = BHEAD[code];
+      if (n >= 1) g.drawImage(r.c, r.x0, r.y0, r.w, r.h, Math.floor((px - r.w * n) / 2), Math.floor((px - r.h * n) / 2), r.w * n, r.h * n);
+      else if (hd) cropInto(g, r.c, hd[0], hd[1], hd[2], px);
+      else { const k = px / Math.max(r.w, r.h); g.imageSmoothingEnabled = true; g.drawImage(r.c, r.x0, r.y0, r.w, r.h, (px - r.w * k) / 2, (px - r.h * k) / 2, r.w * k, r.h * k); }
     } else {
-      const [cells, n] = iconGrid(px), a = iconCanvas(code, cells), d = Math.min(px, cells * n), o = Math.floor((px - d) / 2);
+      // a charm always sits in a frame or a hole: on the 24 grid it is the 16 one at the same art pixel, inside the frame's ring
+      let [cells, n] = iconGrid(px);
+      if (cells === 24 && code.startsWith('charm.')) cells = 16;
+      const a = iconCanvas(code, cells), d = Math.min(px, cells * n), o = Math.floor((px - d) / 2);
       g.drawImage(a, o, o, d, d);
+      // the page of the book: 長右, the first place's boss, laid in it below the band (as the woodcut page has him)
+      if (code === 'page') { const q = Math.round((d * 10) / 16), w = canvasOf(q, q), wg = w.getContext('2d'); wg.imageSmoothingEnabled = false; cropInto(wg, sprite('floodmoan', { frame: 0 }), HEAD.floodmoan[0] + 1, HEAD.floodmoan[1] + 1, HEAD.floodmoan[2], q); g.drawImage(w, Math.round(o + (d - q) / 2), Math.round(o + (d * 3.6) / 16)); }
     }
     iconPics.set(key, c);
     return c;
@@ -1421,7 +1835,7 @@
   const pageRes = () => (typeof root.devicePixelRatio === 'number' ? Math.min(3, Math.max(1, root.devicePixelRatio)) : 1);
   /** WorldArt.iconURL's: the same picture as an image address (size CSS px, res device px per CSS px: the screen's, up to 3, so the page shows it pixel for pixel). */
   function iconURL(code, size, res) {
-    if (!ICONP[code] && !HEAD[code]) return M.iconURL.call(WA, code, size, res);
+    if (!hasPic(code)) { wood.add('icon:' + code); return M.iconURL.call(WA, code, size, res); }
     const px = Math.max(8, Math.round(size * (res || pageRes()))), key = code + '|' + px;
     let url = iconUrls.get(key);
     if (url == null) { url = iconPic(code, px).toDataURL('image/png'); iconUrls.set(key, url); }
@@ -1429,7 +1843,7 @@
   }
   /** WorldArt.icon's: a small picture centred on (x, y), size units across, on whole screen pixels of the current transform. */
   function icon(ctx, code, x, y, size) {
-    if (!ICONP[code] && !HEAD[code]) return M.icon.call(WA, ctx, code, x, y, size);
+    if (!hasPic(code)) { wood.add('icon:' + code); return M.icon.call(WA, ctx, code, x, y, size); }
     const s = size || 24, t = ctx.getTransform(), px = Math.max(8, Math.round(s * resOf(t))), c = iconPic(code, px);
     const dx = Math.round(t.a * x + t.c * y + t.e - px / 2), dy = Math.round(t.b * x + t.d * y + t.f - px / 2);
     ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = false; ctx.drawImage(c, dx, dy); ctx.restore();
@@ -1474,7 +1888,7 @@
   /** Fill runs [i, j, length] of art pixels (from the grid's point), colour by colour, on whole screen pixels. */
   function fillRuns(ctx, q, by) {
     ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
-    for (const [c, L] of by) { ctx.fillStyle = c; for (let p = 0; p < L.length; p += 3) ctx.fillRect(q.ox + L[p] * q.n, q.oy + L[p + 1] * q.n, L[p + 2] * q.n, q.n); }
+    for (const [c, L] of by) { if (!L.length) continue; ctx.fillStyle = c; for (let p = 0; p < L.length; p += 3) ctx.fillRect(q.ox + L[p] * q.n, q.oy + L[p + 1] * q.n, L[p + 2] * q.n, q.n); }
     ctx.restore();
   }
   let fxA = [];
@@ -1911,7 +2325,298 @@
     return q;
   }
 
+  // ---------------------------------------------------------------- the map: a page of the book (StageArt.map's calls)
+  // One grid for the page, the run's own (the effects': an art pixel 2 CSS px), every part on whole art
+  // pixels from the canvas's corner. The places, the town and the milestone are small pictures lit like the
+  // beasts, drawn to the map's size (s) and kept; a place you can go to but never went is its picture's
+  // outline, faint, with a question mark. The lights are washes in steps (a pixel light does not blur); with
+  // reduced motion, an ochre ring edged in ink. The page has its region's band top and bottom (art-bible 0.5).
+  // <palette-checked>
+  own('m.hill', R.green); own('m.hill2', R.green); own('m.sea', R.blue); own('m.trunk', R.brown); own('m.crown', R.green); own('m.crown2', R.green); own('m.crown3', R.green);
+  own('m.ground', [C('ochre', 'paper', 0.6), C('ochre', 'paper', 0.3), C('ochre'), C('ochre', 'key', 0.3)]);
+  own('m.wall', R.gray); own('m.gate', R.brown); own('m.roof', R.ochre); own('m.door', R.ink); own('m.house', R.cream);
+  own('m.roofB', R.blue); own('m.roofG', R.green); own('m.roofN', R.brown); own('m.stone', R.gray); own('m.ptrunk', R.cream); own('m.reed', R.brown);
+  const MPC = { paper: C('paper'), fold: C('paper', 'key', 0.18), rule: C('paper', 'key', 0.5), faint: C('paper', 'key', 0.45), query: C('paper', 'key', 0.7), dim: C('paper', 'key', 0.35), blade: C('green', 'key', 0.3) };
+  // </palette-checked>
+  for (const k of ['m.hill', 'm.hill2', 'm.crown', 'm.crown2', 'm.crown3', 'm.wall']) FLAT.delete(k);   // big parts get the checkered shade
+  const CURL = ['.ww.', 'w..w', '...w'], TUFT = ['..g..', 'g.g.g', '.ggg.'], BLOOM = ['.c.', 'coc', '.c.'];
+  const QMARK = [[-0.3, -0.35], [-0.22, -0.62], [0.05, -0.72], [0.3, -0.55], [0.24, -0.3], [0, -0.12], [0, 0.1]];
+  /** The page's grid at a point: gridAt's, the point moved onto whole art pixels from the canvas's corner. */
+  function pageAt(ctx, x, y) { const q = gridAt(ctx, x, y); q.ox = Math.round(q.ox / q.n) * q.n; q.oy = Math.round(q.oy / q.n) * q.n; return q; }
+  const pics = new Map();
+  /** A map picture kept by its key (a few dozen at most: the sizes one screen has seen). */
+  function kept(key, make) { let c = pics.get(key); if (!c) { if (pics.size > 48) pics.clear(); c = make(); pics.set(key, c); } return c; }
+  /** Art pixels a unit for a part s across (a unit is s / 40, as the map's own numbers are shares of s). */
+  const unitOf = (s, q) => Math.max(0.25, Math.round((s / 40 / q.k) * 20) / 20);
+  /** Light a map picture: its feet at the drawing's (0, 0), on a whole art pixel. */
+  const lit = (s, sh) => render(s, Math.round(s.ox * s.u), Math.round(s.oy * s.u), sh);
+  const interior = (s, px, py) => { const m = s.m[py * s.w + px]; return px > 0 && py > 0 && px < s.w - 1 && py < s.h - 1 && s.m[py * s.w + px - 1] === m && s.m[py * s.w + px + 1] === m && s.m[(py - 1) * s.w + px] === m && s.m[(py + 1) * s.w + px] === m; };
+  /** 招搖山: three peaks, the sunlit face of each a step lighter, the West Sea at their foot (sea). */
+  function hillPic(u, sea) {
+    const s = new Sprite(54, 38, 27, 24, u);
+    if (sea) {
+      s.fill((x, y) => ((x + 17) / 9.5) ** 2 + ((y - 6.2 - 0.5 * Math.sin(x * 0.9)) / 4.2) ** 2 <= 1, 'm.sea');   // the sea's edge at their foot, waves along its top
+      for (const [wx, wy] of [[-22.4, 4.4], [-16.4, 6.6]]) s.cells(s.cx(wx), s.cy(wy), CURL, { w: W }, true);
+    }
+    for (const [px, py, hw, h, m] of [[1.6, 6.4, 12, 22.4, 'm.hill2'], [-12, 8, 10.4, 16.8, 'm.hill'], [12, 8, 8.8, 14.4, 'm.hill']]) {
+      const Q = [[px - hw, py], [px - hw * 0.3, py - h * 0.75], [px, py - h], [px + hw * 0.45, py - h * 0.6], [px + hw, py]];
+      s.poly(Q, m);
+      const ridge = (y) => px - hw * 0.12 * ((y - (py - h)) / h);
+      s.tint(m, (x, y, ix, iy) => x < ridge(y) && inPoly(Q, x, y) && interior(s, ix, iy), 0);
+      s.crease(m, px, py - h, px - hw * 0.1, py - h * 0.4, 3);
+    }
+    for (const [tx, ty] of [[-4.8, 6.8], [6.4, 7.2], [16.8, 6]]) s.cells(s.cx(tx) - 2, s.cy(ty), TUFT, { g: MPC.blade }, true);
+    return lit(s);
+  }
+  /** 迷穀林: three round trees, the middle one in flower. */
+  function woodPic(u) {
+    const s = new Sprite(46, 40, 23, 30, u);
+    for (const [tx, ty, r, m] of [[-12, 8, 6.8, 'm.crown'], [12, 8, 6.4, 'm.crown2'], [0.8, 6.4, 9.2, 'm.crown3']]) {
+      s.rect(tx - 1.2, ty - r * 0.9, 2.4, r * 0.9, 'm.trunk');
+      const cy = ty - r * 1.5, rr = (x, y) => r * (1 + 0.09 * Math.sin(Math.atan2(y - cy, x - tx) * 5 + tx));
+      s.fill((x, y) => { const k = rr(x, y); return ((x - tx) / k) ** 2 + ((y - cy) / (k * 0.82)) ** 2 <= 1; }, m);
+      s.tint(m, (x, y, ix, iy) => ((x - tx + r * 0.38) / (r * 0.4)) ** 2 + ((y - cy + r * 0.3) / (r * 0.3)) ** 2 <= 1 && interior(s, ix, iy), 0);
+    }
+    for (const [fx, fy] of [[-2.4, -12.8], [3.6, -14.6], [0.8, -8.8]]) s.cells(s.cx(fx) - 1, s.cy(fy) - 1, BLOOM, { c: W, o: OCH });
+    for (const [gx, gy] of [[-4.8, 7.6], [7.2, 8]]) s.cells(s.cx(gx) - 2, s.cy(gy), TUFT, { g: MPC.blade }, true);
+    return lit(s);
+  }
+  /** 勒拿: the spring of Amymone ringed with cut stones, reeds at its edge, the plane tree it grew under behind it (保薩尼亞斯 2.37.4). */
+  function springPic(u) {
+    const s = new Sprite(52, 38, 26, 26, u);
+    s.rect(10.8, -6.8, 2.8, 9.2, 'm.ptrunk');   // the plane's pale trunk
+    const tx = 12.2, cy = -11.2, r = 7.6;
+    s.fill((x, y) => { const k = r * (1 + 0.08 * Math.sin(Math.atan2(y - cy, x - tx) * 5)); return ((x - tx) / k) ** 2 + ((y - cy) / (k * 0.8)) ** 2 <= 1; }, 'm.crown');
+    s.tint('m.crown', (x, y, ix, iy) => ((x - tx + r * 0.38) / (r * 0.4)) ** 2 + ((y - cy + r * 0.3) / (r * 0.3)) ** 2 <= 1 && interior(s, ix, iy), 0);
+    for (const bx of [7.2, 16.8]) s.cells(s.cx(bx), s.cy(-5.6), ['k', 'b'], { k: K, b: MAT['m.reed'][1] });   // two of its round seed balls hanging
+    s.fill((x, y) => ((x + 2.4) / 15.2) ** 2 + ((y - 4) / 5.2) ** 2 <= 1, 'm.sea');   // the water
+    for (const [wx, wy] of [[-9.6, 2.4], [2.4, 3.6]]) s.cells(s.cx(wx), s.cy(wy), CURL, { w: W }, true);
+    for (let i = 0; i < 9; i++) { const a = Math.PI * (0.05 + (0.9 * i) / 8); s.ell(-2.4 + Math.cos(a) * 15.4, 4 + Math.sin(a) * 5.6, 1.9, 1.2, 'm.stone'); }   // the cut stones round its front
+    for (const [rx, ry, h] of [[-16.8, 1.2, 8], [-14.4, 0.4, 10.4], [-12, 1.6, 7.2]]) { bare(s, rx, ry, rx + 0.4, ry - h, MPC.blade); s.ell(rx + 0.4, ry - h + 1.2, 0.7, 1.5, 'm.reed'); }   // reeds, their brown heads
+    return lit(s);
+  }
+  /** The town: a walled square of houses seen from above, the gate in the top wall. */
+  function townPic(u) {
+    const s = new Sprite(46, 42, 23, 28, u), R = 20, H = 12.4, gw = 5.2, gy = -H;
+    for (let x = -R; x < R - 0.5; x += 3) s.rect(x, -H - 1.4, 1.6, 1.6, 'm.wall');   // the battlements
+    s.rect(-R, -H, 2 * R, 2 * H, 'm.wall').rect(-R + 2, -H + 2, 2 * R - 4, 2 * H - 4, 'm.ground');
+    const cw = (2 * R - 4) / 3, ch = (2 * H - 4) / 3, roofs = ['m.roofB', 'm.roofG', 'm.roofN'];
+    s.tint('m.ground', (x, y) => Math.abs(Math.abs(x) - cw / 2) < 0.5 || Math.abs(Math.abs(y) - ch / 2) < 0.5, 0);   // the streets
+    let n = 0;
+    for (const cy of [-1, 0, 1]) for (const cx of [-1, 0, 1]) {
+      if (!cx && !cy) continue;   // the square in the middle, its well
+      const hx = cx * cw, hy = cy * ch;
+      s.rect(hx - 3.6, hy - 1, 7.2, 2.6, 'm.house').rect(hx - 4, hy - 3.2, 8, 2.4, roofs[n++ % 3]);
+      s.crease('m.house', hx + 0.4, hy + 0.2, hx + 0.4, hy + 1.4, 3);   // a door
+    }
+    s.ell(0, 0, 1.8, 1.2, 'm.wall').ell(0, 0, 0.9, 0.6, 'm.door');
+    s.rect(-gw, gy - 6, 2 * gw, 7.6, 'm.gate').poly([[-gw * 1.5, gy - 5.6], [gw * 1.5, gy - 5.6], [gw * 1.1, gy - 9.2], [-gw * 1.1, gy - 9.2]], 'm.roof').rect(-gw * 0.5, gy - 3.2, gw, 4.8, 'm.door');
+    return lit(s);
+  }
+  /** A milestone (里程石): a gray stone with three lines cut in it. */
+  function stonePic(u) {
+    const s = new Sprite(8, 12, 4, 10.5, u), h = 8.8, w = 3.2;
+    s.poly([[-w, 0], [-w * 0.9, -h * 0.9], [0, -h], [w * 0.9, -h * 0.9], [w, 0]], 'm.stone');
+    for (let i = 0; i < 3; i++) s.crease('m.stone', -w * 0.3, -h * (0.75 - i * 0.2), w * 0.3, -h * (0.75 - i * 0.2), 3);
+    return lit(s, [w * 1.4 * u, w * 0.45 * u]);
+  }
+  /** Only the outline of a lit picture, in one colour: a place not written yet. */
+  function outlineOf(c, col) {
+    const w = c.width, h = c.height, e = canvasOf(w, h), g = e.getContext('2d'), d = c.getContext('2d').getImageData(0, 0, w, h).data;
+    const solid = (x, y) => x >= 0 && y >= 0 && x < w && y < h && d[(y * w + x) * 4 + 3] === 255;
+    g.fillStyle = col;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (solid(x, y) && !(solid(x - 1, y) && solid(x + 1, y) && solid(x, y - 1) && solid(x, y + 1))) g.fillRect(x, y, 1, 1);
+    e.fx = c.fx; e.fy = c.fy;
+    return e;
+  }
+  /** A question mark sz tall at (x, y): a hook and a dot, no font. */
+  function queryPx(ctx, x, y, sz, col) {
+    const q = pageAt(ctx, x, y), k = sz / q.k, r = Math.max(0.8, (sz * 0.06) / q.k);
+    paintPx(ctx, q, k * 0.4 + r + 1, k * 0.8 + r, (P) => {
+      for (let i = 0; i + 1 < QMARK.length; i++) P.seg(QMARK[i][0] * k, QMARK[i][1] * k, QMARK[i + 1][0] * k, QMARK[i + 1][1] * k, r, col);
+      P.disc(0, 0.36 * k, Math.max(1, 0.09 * k), col);
+    }, false);
+  }
+  /** An ellipse's edge as runs of art pixels (rx, ry outside, th thick): two runs a row where it is hollow. */
+  function ringRuns(rx, ry, th) {
+    const L = [], ix = rx - th, iy = ry - th;
+    for (let j = -Math.ceil(ry); j < Math.ceil(ry); j++) {
+      const y = j + 0.5, o = 1 - (y / ry) ** 2; if (o <= 0) continue;
+      const xo = Math.round(rx * Math.sqrt(o)), ii = ix > 0 && iy > 0 ? 1 - (y / iy) ** 2 : -1, xi = ii > 0 ? Math.round(ix * Math.sqrt(ii)) : 0;
+      if (xi > 0 && xo > xi) L.push(-xo, j, xo - xi, xi, j, xo - xi);
+      else if (xi <= 0 && xo > 0) L.push(-xo, j, 2 * xo);
+    }
+    return L;
+  }
+  function washRuns(ctx, q, L, col, a) { if (a <= 0) return; ctx.save(); ctx.globalAlpha *= Math.min(1, a); fillRuns(ctx, q, new Map([[col, L]])); ctx.restore(); }
+  const step6 = (k) => Math.round(Math.max(0, Math.min(1, k)) * 6) / 6;   // a light brightens in six steps
+  const MAP_PX = {
+    /** The page: paper, the region's band top and bottom, a rule down each side and the fold down the middle. */
+    paper(ctx, w, h, region) {
+      const t = ctx.getTransform(), n = Math.max(1, Math.round(G * resOf(t))), W0 = Math.round(w * t.a), H0 = Math.round(h * t.d), aw = Math.ceil(W0 / n);
+      ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = false;
+      ctx.fillStyle = MPC.paper; ctx.fillRect(0, 0, W0, H0);
+      const band = bandPic(region || 'east', aw);
+      let top = 0, bot = H0;
+      if (band) { ctx.drawImage(band, 0, 0, aw * n, 11 * n); ctx.drawImage(band, 0, H0 - 11 * n, aw * n, 11 * n); top = 11 * n; bot = H0 - 11 * n; }
+      ctx.fillStyle = MPC.rule; ctx.fillRect(3 * n, top, n, bot - top); ctx.fillRect(Math.floor(W0 / n - 4) * n, top, n, bot - top);
+      ctx.fillStyle = MPC.fold; const fx = Math.round(W0 / 2 / n) * n;
+      for (let y = top + 2 * n; y < bot - 2 * n; y += 4 * n) ctx.fillRect(fx, y, n, 2 * n);
+      ctx.restore();
+    },
+    /** The town, s across; where its gate is (as art style M's). */
+    town(ctx, x, y, s) {
+      const q = pageAt(ctx, x, y), u = unitOf(s, q);
+      blitAt(ctx, kept('town|' + u, () => townPic(u)), q.ox, q.oy, q.n);
+      return { gateX: x, gateY: y - s * 0.36 };
+    },
+    /** A place: 'lit' (written into the book) its picture; else its outline, faint, and a question mark. */
+    place(ctx, id, x, y, s, look) {
+      const q = pageAt(ctx, x, y), u = unitOf(s, q), key = (id === 'wayglow' ? 'wood' : id === 'beckon' ? 'sea' : id === 'lerna' ? 'spring' : 'hill') + '|' + u;
+      const c = kept(key, () => (id === 'wayglow' ? woodPic(u) : id === 'lerna' ? springPic(u) : hillPic(u, id === 'beckon')));
+      if (look === 'lit') { blitAt(ctx, c, q.ox, q.oy, q.n); return; }
+      blitAt(ctx, kept(key + '|faint', () => outlineOf(c, MPC.faint)), q.ox, q.oy, q.n);
+      queryPx(ctx, x + s * 0.02, y - s * 0.12, s * 0.3, MPC.query);
+    },
+    /** A place nobody can reach yet: blank paper; pressed (dx), a faint question mark shakes there. */
+    outline(ctx, x, y, s, dx) { if (dx) queryPx(ctx, x + dx, y, s * 0.3, MPC.dim); },
+    /** By a place written into the book: its milestone. */
+    fire(ctx, x, y, s, isLit) {
+      if (!isLit) return;
+      const q = pageAt(ctx, x, y), u = unitOf(s, q);
+      blitAt(ctx, kept('stone|' + u, () => stonePic(u)), q.ox, q.oy, q.n);
+    },
+    /** The way from the town's gate to the chosen place: ink dashes walking along it (t; 0 holds them). */
+    path(ctx, x0, y0, x1, y1, s, t) {
+      const q = pageAt(ctx, x0, y0), T = ctx.getTransform(), mx = (x0 + x1) / 2 + (y1 - y0) * 0.12, my = (y0 + y1) / 2 - (x1 - x0) * 0.12;
+      const n = Math.max(6, Math.round(Math.hypot(x1 - x0, y1 - y0) / Math.max(10, s / 9))), off = (((t * 0.6) % 1) + 1) % 1;
+      const th = Math.max(1, Math.round(Math.max(1.8, s / 50) / q.k)), steps = Math.ceil((Math.hypot(x1 - x0, y1 - y0) * 1.3) / q.k) * 2, seen = new Set(), list = [];
+      for (let i = 0; i <= steps; i++) {
+        const v = i / steps, ph = (((v * n - off) % 1) + 1) % 1;
+        if (ph >= 0.5) continue;
+        const px = (1 - v) * (1 - v) * x0 + 2 * (1 - v) * v * mx + v * v * x1, py = (1 - v) * (1 - v) * y0 + 2 * (1 - v) * v * my + v * v * y1;
+        const ii = Math.floor((T.a * px + T.c * py + T.e - q.ox) / q.n - th / 2 + 0.5), jj = Math.floor((T.b * px + T.d * py + T.f - q.oy) / q.n - th / 2 + 0.5);
+        for (let a = 0; a < th; a++) for (let b = 0; b < th; b++) { const key = (ii + a) * 65536 + jj + b; if (!seen.has(key)) { seen.add(key); list.push(ii + a, jj + b, K); } }
+      }
+      dotsPx(ctx, q, list);
+    },
+    /** Light behind a place you can go to: ochre round cream, brighter and a little wider as k goes from 0 to 1. */
+    glow(ctx, x, y, s, k) {
+      const q = pageAt(ctx, x, y), kk = step6(k), r = (s * (0.6 + 0.1 * kk)) / q.k;
+      washRuns(ctx, q, ringRuns(r, r, r), OCH, 0.5 * (0.18 + 0.22 * kk));
+      washRuns(ctx, q, ringRuns(r * 0.6, r * 0.6, r), OCH, 0.18 + 0.22 * kk);
+      washRuns(ctx, q, ringRuns(r * 0.3, r * 0.3, r), W, 0.5 + 0.4 * kk);
+    },
+    /** A band of light round a place you can go to: ochre, brighter and a little wider as k goes from 0 to 1. */
+    halo(ctx, x, y, s, k) {
+      const q = pageAt(ctx, x, y), kk = step6(k), r = (s * (0.54 + 0.12 * kk)) / q.k, w = (s * 0.14) / q.k, a = 0.1 + 0.6 * kk;
+      washRuns(ctx, q, ringRuns(r + w * 0.75, r + w * 0.75, w * 1.5), OCH, a * 0.45);
+      washRuns(ctx, q, ringRuns(r + w * 0.33, r + w * 0.33, w * 0.66), OCH, a * 0.7);
+    },
+    /** With reduced motion, a place you can go to is framed instead: an ochre band edged in ink. */
+    frame(ctx, x, y, s) {
+      const q = pageAt(ctx, x, y), rx = (s * 0.6) / q.k, ry = (s * 0.5) / q.k;
+      washRuns(ctx, q, ringRuns(rx + 1.5, ry + 1.5, 3), K, 1);
+      washRuns(ctx, q, ringRuns(rx + 0.5, ry + 0.5, 1), OCH, 1);
+    },
+    /** The chosen place: a slowly turning ring of blue dashes on a cream edge. */
+    ring(ctx, x, y, r, t) {
+      const q = pageAt(ctx, x, y), R0 = r / q.k + 1, n = 14, turn = t * 0.5, list = [], B = MAT['q.blue'][1];
+      ringPx(R0, R0, 2, (i, j, a) => { const v = ((((a - turn) / TAU) * n) % 1 + 1) % 1; list.push(i, j, v < 0.6 ? B : W); });
+      dotsPx(ctx, q, list);
+    },
+  };
+  const bands = new Map();
+  /** A region's band w art pixels long, as a picture (kept); null for a region with no band yet. */
+  function bandPic(region, w) {
+    const key = region + '|' + w;
+    if (bands.has(key)) return bands.get(key);
+    let c = canvasOf(w, 11);
+    if (!frame(c.getContext('2d'), 0, 0, w, region)) c = null;
+    if (bands.size > 16) bands.clear();
+    bands.set(key, c);
+    return c;
+  }
+  // <palette-checked>
+  const HOLE_IN = C('paper', 'key', 0.12);
+  // </palette-checked>
+  /**
+   * A piece's hole (plan.md 2.9, never colour alone), N art pixels across: empty, a ring of ink dashes
+   * round a sunk middle; full, a whole ink ring round cream (the charm's picture goes over it). An address.
+   */
+  function holeURL(N, full) {
+    const c = canvasOf(N, N), g = c.getContext('2d'), r = N / 2, n = N < 12 ? 8 : 12;
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      const dx = x + 0.5 - r, dy = y + 0.5 - r, d = Math.hypot(dx, dy);
+      if (d > r) continue;
+      let col = full ? W : HOLE_IN;
+      if (d > r - 1.1) col = full || Math.floor(((Math.atan2(dy, dx) / TAU + 1) % 1) * n * 2) % 2 === 0 ? K : null;
+      if (!col) continue;
+      g.fillStyle = col; g.fillRect(x, y, 1, 1);
+    }
+    return c.toDataURL('image/png');
+  }
+  /** The band for a page of the book (CSS): 40 art pixels (both patterns repeat in it), as an address. */
+  const bandURL = (region) => { const c = bandPic(region, 40); return c ? c.toDataURL('image/png') : ''; };
+
+  // ---------------------------------------------------------------- the run's own marks (game.js: what it drew with arcs)
+  // On the run's grid like the effects: a chest's ring, the ring under an elite (ochre) or a boss (lilac), the
+  // elite's warm light, the reach you pick things up in, the light of a heal, the small shield round you, the
+  // badge that points at a chest or the boss off the screen, the stick under your thumb. No blur: rings are
+  // whole art pixels, lights are washes in steps.
+  // <palette-checked>
+  const MKC = { chest: OCH, elite: OCH, boss: MAT['q.lilac'][2], glow: OCH, reach: W, heal: W, shield: K, shieldIn: W, badge: W, stick: W, knob: C('blue') };
+  // </palette-checked>
+  /** A ring of dashes r game px round the grid point, th art pixels thick: n dashes, each `on` of its share. */
+  function dashRing(ctx, q, r, th, n, on, col, turn) {
+    const R = Math.max(1, Math.round(r / q.k)), list = [];
+    ringPx(R, R, th, (i, j, a) => { const v = ((((a - (turn || 0)) / TAU) * n) % 1 + 1) % 1; if (v < on) list.push(i, j, col); });
+    dotsPx(ctx, q, list);
+  }
+  const MARKS = {
+    /** A chest: an ochre ring of dashes that swells and shrinks a little (r game px). */
+    chest(ctx, x, y, r) { const q = gridAt(ctx, x, y); dashRing(ctx, q, r, 1, Math.max(8, Math.round((TAU * r) / 11)), 6 / 11, MKC.chest); },
+    /** The ring under an elite (ochre, dashes 8 on 6) or a boss (lilac, 14 on 8, thicker). */
+    big(ctx, x, y, r, boss) {
+      const q = gridAt(ctx, x, y), per = boss ? 22 : 14;
+      dashRing(ctx, q, r, boss ? 2 : 1.5, Math.max(8, Math.round((TAU * r) / per)), (boss ? 14 : 8) / per, boss ? MKC.boss : MKC.elite);
+    },
+    /** An elite's warm light on the ground under it, out to R game px: two steps of ochre seen through. */
+    glow(ctx, x, y, R) { const q = gridAt(ctx, x, y), r = R / q.k; washEll(ctx, q, r, r, MKC.glow, 0.13); washEll(ctx, q, r * 0.6, r * 0.6, MKC.glow, 0.15); },
+    /** The reach you pick things up in: a dotted cream ring, barely there. */
+    reach(ctx, x, y, r) { const q = gridAt(ctx, x, y); ctx.save(); ctx.globalAlpha *= 0.12; dashRing(ctx, q, r, 1, Math.max(8, Math.round((TAU * r) / 12)), 1 / 3, MKC.reach); ctx.restore(); },
+    /** A heal's light round you (a: how much is left, 0..1): cream in three steps. */
+    heal(ctx, x, y, R, a) { const q = gridAt(ctx, x, y), r = R / q.k; for (const k of [1, 0.66, 0.33]) washEll(ctx, q, r * k, r * k, MKC.heal, a * 0.33); },
+    /** The small shield: an ink ring th art pixels thick (thinner as it is used up) and a cream line inside it; a: the ink's strength. */
+    shield(ctx, x, y, r, th, a) {
+      const q = gridAt(ctx, x, y), R = Math.max(2, Math.round(r / q.k)), ink = [], cream = [];
+      ringPx(R, R, th, (i, j) => ink.push(i, j, MKC.shield));
+      ringPx(R - th, R - th, 1, (i, j) => cream.push(i, j, MKC.shieldIn));
+      ctx.save(); ctx.globalAlpha *= a; dotsPx(ctx, q, ink); ctx.globalAlpha = 0.7; dotsPx(ctx, q, cream); ctx.restore();
+    },
+    /** The badge at the screen's edge pointing (a) at a chest (ochre) or the boss (persimmon: it hurts): a cream disc, a point. */
+    pointer(ctx, x, y, a, r, tip, boss) {
+      const q = gridAt(ctx, x, y), R = r / q.k, T = (r + tip) / q.k, c = Math.cos(a), s = Math.sin(a), w = R * 0.62, col = boss ? PER : OCH;
+      paintPx(ctx, q, T + 2, T + 2, (P) => {
+        P.poly([[c * T, s * T], [c * R * 0.5 - s * w, s * R * 0.5 + c * w], [c * R * 0.5 + s * w, s * R * 0.5 - c * w]], col);
+        P.disc(0, 0, R, boss ? col : K);
+        P.disc(0, 0, R - (boss ? 1.6 : 1), MKC.badge);
+      }, true);
+    },
+    /** The stick under your thumb: a faint cream ring and its knob (blue) where you hold it. */
+    stick(ctx, x0, y0, R, kx, ky, kr) {
+      const q = gridAt(ctx, x0, y0), r = R / q.k;
+      washRuns(ctx, q, ringRuns(r, r, r), MKC.stick, 0.06);
+      washRuns(ctx, q, ringRuns(r, r, 1), MKC.stick, 0.28);
+      const k = gridAt(ctx, kx, ky), rk = kr / k.k;
+      washRuns(ctx, k, ringRuns(rk, rk, rk), MKC.knob, 0.5);
+    },
+  };
+
   // ---------------------------------------------------------------- switching the game's art over
+  // what was still handed to art style M while the pixel art is on (PixelArt.wood): pictures, things drawn, things painted
+  // ahead. The other jobs' effects are not recorded: they stay M's until those jobs can be played
+  const wood = new Set();
   const M = { draw: WA.draw, ground: WA.ground, townFloor: WA.townFloor, townWall: WA.townWall, warm: WA.warm, icon: WA.icon, iconURL: WA.iconURL, warmIcons: WA.warmIcons };
   const JA = root.JobArt, SA = root.StageArt, MJ = JA ? { iconURL: JA.iconURL } : null;
   // the effects that are WorldArt's, the Swordsman's (JobArt's) and the field's (StageArt's); the other jobs' stay art style M
@@ -1946,6 +2651,7 @@
       for (const q of fxWarm()) queue.push(['#'].concat(q));   // the effects that are things
       queue = queue.concat(legs);   // last: a run starts walking, the fight comes a few seconds later
       const rest = codes.filter((c) => FEET[c] == null);
+      for (const c of rest) wood.add('warm:' + c);
       mDone = rest.length ? M.warm.call(WA, rest, 0, o) : true;
     }
     while (queue.length && now() < end) { const q = queue.shift(); if (q[0] === '@') chunk(q[1], q[2], q[3]); else if (q[0] === '#') fxPic(q[1], q[2], q[3]); else sprite(q[0], q[1]); }
@@ -1953,19 +2659,26 @@
     return !queue.length && mDone === true;
   }
   function install() {
-    WA.draw = function (ctx, code, x, y, o) { return FEET[code] != null ? draw(ctx, code, x, y, o) : M.draw.call(WA, ctx, code, x, y, o); };
+    WA.draw = function (ctx, code, x, y, o) { if (FEET[code] != null) return draw(ctx, code, x, y, o); wood.add('draw:' + code); return M.draw.call(WA, ctx, code, x, y, o); };
     WA.ground = ground; WA.townFloor = townFloor; WA.townWall = townWall; WA.warm = warm;
     WA.icon = icon; WA.iconURL = iconURL; WA.warmIcons = warmIcons;
     for (const k of WORLD_FX) WA.fx[k] = FX[k];
-    if (JA) { JA.iconURL = (code, px, res) => (ICONP[code] ? iconURL(code, px, res) : MJ.iconURL.call(JA, code, px, res)); for (const k of JOB_FX) JA.fx[k] = FX[k]; }
-    if (SA) Object.assign(SA.fx, FX_STAGE);
+    if (JA) { JA.iconURL = (code, px, res) => { if (ICONP[code]) return iconURL(code, px, res); wood.add('job:' + code); return MJ.iconURL.call(JA, code, px, res); }; for (const k of JOB_FX) JA.fx[k] = FX[k]; }
+    if (SA) { Object.assign(SA.fx, FX_STAGE); if (SA.map) Object.assign(SA.map, MAP_PX); }
+    // the pages (style.css .art-pixel): the bands of the book's pages, the end page and the map's card, the gear's empty holes
+    const de = root.document && root.document.documentElement;
+    if (de && de.classList) {
+      de.classList.add('art-pixel');
+      for (const r of ['east', 'west']) de.style.setProperty('--band-' + r, 'url("' + bandURL(r) + '")');
+      for (const [k, N, full] of [['hole', 9, false], ['hole-full', 9, true], ['hole-big', 18, false], ['hole-big-full', 18, true]]) de.style.setProperty('--pic-' + k, 'url("' + holeURL(N, full) + '")');
+    }
     api.on = true;
   }
   let asked = false;
   try { asked = new URLSearchParams(root.location.search).get('art') === 'pixel'; } catch (e) { asked = false; }
 
   const api = { on: false, GRID: G, CODES: CODES, FEET: FEET, TWIN: TWIN, draw: draw, ground: ground, townFloor: townFloor, townWall: townWall, frame: frame, sprite: sprite, flowerSpots: flowerSpots,
-    icon: icon, iconPic: iconPic, iconURL: iconURL, ICONS: ICON_CODES.concat(Object.keys(HEAD)), fx: FX, stageFx: FX_STAGE, clash: () => clash.slice(),
+    icon: icon, iconPic: iconPic, iconURL: iconURL, ICONS: ICON_CODES.concat(Object.keys(HEAD), [...ICON_BEAST]), fx: FX, stageFx: FX_STAGE, mapArt: MAP_PX, marks: MARKS, bandURL: bandURL, wood: () => [...wood], clash: () => clash.concat([...owned].filter(([k, r]) => MAT[k] !== r).map(([k]) => k + ' (taken over later)')),
     colours: () => [...used].concat(NAMES.map((k) => GC[k])), stray: () => [...stray], cacheBytes: () => cacheBytes, install: install,
     /** How many pictures were painted (each one the first time it is drawn) and the first 400 of their keys; reset: start counting again. */
     made: (reset) => { const r = { n: made.n, keys: made.keys.slice() }; if (reset) { made.n = 0; made.keys.length = 0; } return r; } };

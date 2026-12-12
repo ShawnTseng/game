@@ -568,6 +568,19 @@
   }
 
   /**
+   * What one point of a stat adds for a character of this job: { stat, pct } (attrTotals' own
+   * sum), or null when it adds nothing for that job (another job's stat waits for that job), so a
+   * screen can say so before a point goes in.
+   */
+  function attrEffect(job, id) {
+    if (ATTRS.ids.indexOf(id) === -1) return null;
+    const one = {};
+    one[id] = 1;
+    const tot = attrTotals(job, one), k = Object.keys(tot)[0];
+    return k ? { stat: k, pct: tot[k] } : null;
+  }
+
+  /**
    * Where each slot sits on screen: col is its depth inside its tier (0 when it needs nothing
    * from the same tier), row follows the table with children right after their parent.
    * link: how the line from the parent looks (only | first | mid | last), null for a root.
@@ -654,6 +667,7 @@
     attrAuto: attrAuto,
     attrReset: attrReset,
     attrTotals: attrTotals,
+    attrEffect: attrEffect,
     layout: layout,
   };
 });
