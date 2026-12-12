@@ -158,6 +158,11 @@ kbd.key { display: inline-block; min-width: 30px; text-align: center; font-famil
 @keyframes awayWait { from { opacity: .25; } to { opacity: .7; } }
 @media (prefers-reduced-motion: reduce) { .away-run.wait { animation: none; } }
 .map-close { position: absolute; right: 14px; top: 13px; background: var(--cream); border-color: var(--ink); }
+.map-world { position: absolute; left: 14px; top: 13px; display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px 6px 10px; border-radius: 999px; background: var(--cream); border: 2px solid var(--ink); color: var(--ink); font-weight: 800; font-size: 16px; }
+.map-world:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+.mc-regs { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.mc-regs .unmet { filter: brightness(0); opacity: .3; }
+.mc-key { display: flex; align-items: center; gap: 6px; font-weight: 800; font-size: 15px; }
 
 /* The desk and the character maker: whole screens over the canvas, on a wooden desk */
 .screen { position: fixed; inset: 0; z-index: 8; overflow: auto; display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 14px; padding: 64px 20px 28px;

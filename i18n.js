@@ -33,6 +33,12 @@
     'map.lifted': '贏 {n} 次',
     'map.lifted.one': '贏 {n} 次',
     'map.boss': '王',
+    // the world page (W2, world-map.md 3.1): the button back to it on a region's page, the page read
+    // aloud, a region you cannot go into yet (the boss whose defeat opens it), how many of a region's
+    // places are written
+    'map.world': '🗺 世界',
+    'map.worldLabel': '世界地圖',
+    'map.key': '打倒{boss}就能去',
     // 練功 (auto.js): the button on a beaten mountain's card, and the card on coming back
     'auto.train': '練功',
     'auto.away': '你不在 {h} 小時',
@@ -41,6 +47,7 @@
     'place.town': '城',
     'place.beckon': '招搖山',
     'place.wayglow': '迷穀林',
+    'place.lerna': '勒拿',
     'menu.skills': '技能',
     'lobby.hintTouch': '👆 拖曳',
     // ⚙️ 快捷鍵: every key in one place, as the key's own face and a word or two; no screen shows a key
@@ -132,6 +139,14 @@
     'enemy.songstripe': '鹿蜀',
     'enemy.foal': '小馬',
     'enemy.oldglow': '迷穀老樹',
+    // 勒拿 Lerna's (block G1; Duet #6 as checked 12/12): 《蛙鼠之戰》's mouse, frog and crabs, 伊索's
+    // hare, and 《書庫》2.5.2's crab and hydra
+    'enemy.crumbsnatcher': '搶屑鼠',
+    'enemy.naphare': '打盹兔',
+    'enemy.puffjaw': '鼓腮蛙',
+    'enemy.sidestep': '橫行蟹',
+    'enemy.karkinos': '大蟹',
+    'enemy.hydra': '九頭蛇',
     // The library's book (抄書館, book.js): a named beast's line from the old book (≤ 15
     // characters, the words as written), what each beast leaves (where the book says to eat it,
     // you wear its fur or feather), each cell's step read aloud, its drop in words (how rare, the
@@ -162,6 +177,20 @@
     'charm.onehorn': '兕之角',
     'charm.songstripe': '鹿蜀之鬃',
     'charm.oldglow': '迷穀之花',
+    // 勒拿's lines, by their meaning (the Greek is in Duet #6): 《蛙鼠之戰》35, 伊索 Augustana 254,
+    // 《蛙鼠之戰》59 to 60, 294 to 298, 《書庫》2.5.2 twice
+    'say.crumbsnatcher': '籃裡的麵包，逃不過牠',
+    'say.naphare': '仗著腿快，倒在路邊睡著',
+    'say.puffjaw': '地上能跳，水裡能藏',
+    'say.sidestep': '背如鐵砧，八足斜行',
+    'say.karkinos': '來助水蛇，咬住敵人的腳',
+    'say.hydra': '身大九首，中間一首不死',
+    'charm.crumbsnatcher': '搶屑鼠之毛',
+    'charm.naphare': '打盹兔之毛',
+    'charm.puffjaw': '鼓腮蛙之蹼',
+    'charm.sidestep': '橫行蟹之甲',
+    'charm.karkinos': '大蟹之螯',
+    'charm.hydra': '九頭蛇之鱗',
     // the book's pages: turned by ◀ ▶ (read aloud)
     'book.prev': '上一頁',
     'book.next': '下一頁',
@@ -326,6 +355,14 @@
     'eq.wayglow.lamp': '棪木燈',
     'eq.wayglow.coat': '迷穀皮衣',
     'eq.wayglow.crown': '赤金冠',
+    // 勒拿: the plane tree 九頭蛇 grew under (保薩尼亞斯 2.37.4); the frogs' beet-leaf corslets and
+    // snail-shell helmets (《蛙鼠之戰》162, 165)
+    'eq.lerna.sword': '懸鈴木劍',
+    'eq.lerna.bow': '懸鈴木弓',
+    'eq.lerna.staff': '懸鈴木杖',
+    'eq.lerna.lamp': '懸鈴木燈',
+    'eq.lerna.corslet': '甜菜葉甲',
+    'eq.lerna.helm': '蝸殼盔',
     'share.copied': '◆ 已複製',
     'share.copyFail': '△ 請手動複製',
 
@@ -494,12 +531,16 @@
     'map.lifted': '{n} wins',
     'map.lifted.one': '{n} win',
     'map.boss': 'Boss',
+    'map.world': '🗺 World',
+    'map.worldLabel': 'World map',
+    'map.key': 'Beat {boss} to go',
     'auto.train': 'Train',
     'auto.away': 'Away {h} h',
     'auto.take': 'Collect',
     'place.town': 'Town',
     'place.beckon': 'Beckon Mountain',
     'place.wayglow': 'Wayglow Wood',
+    'place.lerna': 'Lerna',
     'menu.skills': 'Skills',
     'lobby.hintTouch': '👆 Drag',
     // ⚙️ Shortcuts: every key in one place, as the key's own face and a word or two; no screen shows a key
@@ -588,6 +629,13 @@
     'enemy.songstripe': 'Songstripe',
     'enemy.foal': 'Foal',
     'enemy.oldglow': 'Old Wayglow',
+    // Lerna's
+    'enemy.crumbsnatcher': 'Crumbsnatch',
+    'enemy.naphare': 'Dozehare',
+    'enemy.puffjaw': 'Puffjaw',
+    'enemy.sidestep': 'Slantcrab',
+    'enemy.karkinos': 'Footbiter',
+    'enemy.hydra': 'Ninehead',
     // The library's book: a named beast's line from the old book (by its meaning), what each
     // beast leaves, each cell's step read aloud, its drop in words, what a full page gives, the
     // end's row of what the beasts left, and the odds behind ⓘ.
@@ -615,6 +663,18 @@
     'charm.onehorn': 'Onehorn Horn',
     'charm.songstripe': 'Songstripe Mane',
     'charm.oldglow': 'Wayglow Blossom',
+    'say.crumbsnatcher': 'No loaf in the round basket escapes it',
+    'say.naphare': 'Sure of its speed, it naps by the road',
+    'say.puffjaw': 'It leaps on land and hides in water',
+    'say.sidestep': 'Anvil-backed and eight-legged, it walks aslant',
+    'say.karkinos': 'It came to the hydra’s aid and bit its foe’s foot',
+    'say.hydra': 'A huge body, nine heads; the middle one never dies',
+    'charm.crumbsnatcher': 'Crumbsnatch Fur',
+    'charm.naphare': 'Dozehare Fur',
+    'charm.puffjaw': 'Puffjaw Webfoot',
+    'charm.sidestep': 'Slantcrab Shell',
+    'charm.karkinos': 'Footbiter Claw',
+    'charm.hydra': 'Ninehead Scale',
     'book.prev': 'Previous page',
     'book.next': 'Next page',
     'book.step.0': 'Not seen yet',
@@ -771,6 +831,12 @@
     'eq.wayglow.lamp': 'Redapple Lamp',
     'eq.wayglow.coat': 'Barkcloth Coat',
     'eq.wayglow.crown': 'Redgold Crown',
+    'eq.lerna.sword': 'Plane Sword',
+    'eq.lerna.bow': 'Plane Bow',
+    'eq.lerna.staff': 'Plane Staff',
+    'eq.lerna.lamp': 'Plane Lamp',
+    'eq.lerna.corslet': 'Beetleaf Mail',
+    'eq.lerna.helm': 'Snail Helm',
     'share.copied': '◆ Copied',
     'share.copyFail': '△ Copy it by hand',
 

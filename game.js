@@ -207,6 +207,9 @@
     threehead: { emoji: '🐔', world: true }, chick: { emoji: '🐤', world: true }, gibbon: { emoji: '🐒', world: true },
     gibbonup: { emoji: '🐒', world: true }, clearmind: { emoji: '🕊️', world: true }, onehorn: { emoji: '🦏', world: true },
     songstripe: { emoji: '🦓', world: true }, foal: { emoji: '🐴', world: true }, oldglow: { emoji: '🌳', world: true },
+    // 勒拿 Lerna (block G1), Greece's first place: drawn in pixels in either art (world-art.js BORROW)
+    crumbsnatcher: { emoji: '🐭', world: true }, naphare: { emoji: '🐇', world: true }, puffjaw: { emoji: '🐸', world: true },
+    sidestep: { emoji: '🦀', world: true }, karkinos: { emoji: '🦀', world: true }, hydra: { emoji: '🐍', world: true },
     light: { glyph: '✦', world: true }, crate: { emoji: '📦', world: true }, page: { emoji: '📜', world: true },
     gate: { emoji: '🚪', world: true }, library: { emoji: '📚', world: true },
     'slot.whirl': { emoji: '🌀' }, 'slot.multi': { glyph: '⇶' }, 'slot.freeze': { emoji: '❄️' }, 'slot.pillar': { emoji: '🔦' },
@@ -733,11 +736,13 @@
   // ------------------------------------------------------------ the book's map (map.js)
 
   /**
-   * The gate: the map, a page of the book, to pick a mountain; pressing the picked one (or its
-   * card's ▶) starts a run there. A mountain drawn on the page that this character has never been
-   * to is picked for you (it was just drawn); else the one it went to last; else the newest one
-   * drawn. The next one is a faint outline with ？ and no name (plan.md 2.3). A beast on a card
-   * is drawn once the book has met it (見, book.js), else it is a shadow.
+   * The gate: the map, pages of the book, to pick a place; pressing the picked one (or its card's ▶)
+   * starts a run there. A place drawn that this character has never been to is picked for you (it
+   * was just drawn); else the one it went to last; else the newest one drawn. The next one is a faint
+   * outline with ？ and no name (plan.md 2.3). A beast on a card is drawn once the book has met it
+   * (見, book.js), else it is a shadow. One page a region, and the world's (W2, world-map.md 3.1):
+   * the map opens at the region of the place it picks, or at the world when a region has just opened
+   * that this character has never been into (beating its home's first boss opens the others).
    */
   function openMap() {
     const c = curChar();
@@ -754,23 +759,61 @@
     closeGear();
     menu = 'map';
     ['lobbyUi', 'langBox'].forEach(hide);
-    const region = homeOf(c); // one region a page: the character's home (block W2 adds the world page and the others)
-    const places = Core.regionPlaces(region).map((id) => {
-      const S = Core.STAGES[id], met = (m) => Book.step(save, m.from || m.type) >= Book.STEP.met;
-      return {
-        id: id, state: Core.placeState(id, c.wins), name: S.ready ? t('place.' + id) : '？', boss: S.boss, lv: S.suggest, wins: (c.wins && c.wins[id]) || 0,
-        foes: Core.placeMonsters(id).map((m) => ({ type: m.type, rank: m.rank, piece: !!m.from, met: met(m) })),
-      };
-    });
+    const home = homeOf(c), met = (m) => Book.step(save, m.from || m.type) >= Book.STEP.met;
+    const went = new Set(save.runs.filter((r) => r.char === c.id).map((r) => knownPlace(r.stage)));
+    const regions = mapRegions().map((r) => ({
+      id: r, name: t('region.' + r), open: Core.regionOpen(r, home, c.wins), pick: mapPick(c, r),
+      key: Core.STAGES[knownPlace(Core.firstPlace(home))].boss, // whose defeat opens it (your home's first boss)
+      places: Core.regionPlaces(r).map((id) => {
+        const S = Core.STAGES[id];
+        return {
+          id: id, ready: S.ready, state: Core.placeState(id, c.wins, home), name: S.ready ? t('place.' + id) : '？', boss: S.boss, lv: S.suggest, wins: (c.wins && c.wins[id]) || 0,
+          foes: Core.placeMonsters(id).map((m) => ({ type: m.type, rank: m.rank, piece: !!m.from, met: met(m) })),
+        };
+      }),
+    }));
+    const pick = mapPick(c), fresh = regions.find((r) => r.open && r.id !== home && !r.places.some((p) => went.has(p.id)));
     PlaceMap.open({
-      region: region, places: places, town: t('place.town'), pick: mapPick(c), label: t('map.title'), still: reduceMotion, lock: lockMark,
-      hero: { job: c.job, look: c.look || {}, gear: Items.gearLooks(save, c) }, card: mapCardOf, go: startRun, close: closeMap,
+      regions: regions, page: fresh ? 'world' : Core.STAGES[knownPlace(pick)].region, pick: fresh ? fresh.id : pick, town: t('place.town'),
+      label: t('map.title'), world: t('map.worldLabel'), still: reduceMotion, lock: lockMark,
+      hero: { job: c.job, look: c.look || {}, gear: Items.gearLooks(save, c) }, card: mapCardOf, regionCard: regionCardOf, go: startRun, close: closeMap,
     });
+  }
+  /** The regions of the world page: every region made that has a place written into the book. */
+  function mapRegions() {
+    return Regions.ready().filter((r) => Core.regionPlaces(r).some((id) => Core.STAGES[id].ready));
   }
 
   /**
-   * The region whose page of the map a character sees: its home (save.js), or the first region
-   * made when this build has no places there (a save from a later build, or one edited by hand).
+   * A region's card on the world page: its name; one you can go into shows each place's boss (drawn
+   * once beaten there, else a shadow: how much of it is written, without a word); one you cannot yet
+   * shows the big 🔒 and the boss whose defeat opens it, with a word.
+   */
+  function regionCardOf(r) {
+    const box = el('div', 'mc-wrap'), head = el('div', 'mc-head');
+    if (!r.open) head.append(lockMark());
+    head.append(el('b', 'mc-name', r.name));
+    box.append(head);
+    if (!r.open) {
+      const k = el('div', 'mc-key');
+      k.append(pic(r.key, 'foe', t('enemy.' + r.key)), el('span', '', t('map.key', { boss: t('enemy.' + r.key) })));
+      box.append(k);
+      return box;
+    }
+    const row = el('div', 'mc-regs'); // each place's boss, drawn once beaten there: the row says how much is written, no words
+    for (const p of r.places) {
+      if (!p.ready) continue;
+      const img = pic(p.boss, 'foe', p.state === 'lit' ? t('enemy.' + p.boss) : '？');
+      if (img.classList && p.state !== 'lit') img.classList.add('unmet');
+      row.append(img);
+    }
+    box.append(row);
+    return box;
+  }
+
+  /**
+   * A character's home region (save.js), or the first region made when this build has no places
+   * there (a save from a later build, or one edited by hand): the regions it can go into start there.
    */
   function homeOf(c) {
     const home = c && c.home;
@@ -778,16 +821,18 @@
   }
 
   /**
-   * The place the map opens at for a character (and the one whose pictures the town draws ahead), on
-   * its region's page: the newest place it can go to and never went, else where it went last, else
-   * the farthest it can go.
+   * The place the map picks for a character (and the one whose pictures the town draws ahead): the
+   * newest place it can go to and never went, else where it went last, else the farthest it can go;
+   * in one region (region: what its page picks when turned to), else in its home region first and
+   * then the others it can go into.
    */
-  function mapPick(c) {
-    const can = Core.regionPlaces(homeOf(c)).filter((id) => Core.placeState(id, c.wins) !== 'unwritten');
+  function mapPick(c, region) {
+    const home = homeOf(c), regs = region ? [region] : [home].concat(mapRegions().filter((r) => r !== home));
+    const can = [].concat(...regs.map((r) => Core.regionPlaces(r))).filter((id) => Core.placeState(id, c.wins, home) !== 'unwritten');
     const went = new Set(save.runs.filter((r) => r.char === c.id).map((r) => r.stage || 'beckon'));
-    const fresh = can.filter((id) => Core.placeState(id, c.wins) === 'open' && !went.has(id)).pop();
+    const fresh = can.filter((id) => Core.placeState(id, c.wins, home) === 'open' && !went.has(id))[0];
     const last = Save.lastStage(save, c.id);
-    return fresh || (can.includes(last) ? last : can[can.length - 1]);
+    return fresh || (can.includes(last) ? last : can.filter((id) => Core.STAGES[id].region === (region || home)).pop() || can[0] || null);
   }
 
   /**
@@ -1699,7 +1744,7 @@
       case 'kill':
         if ((Core.ENEMY_TYPES[e.type] || {}).elite) sfx('killBig');
         else if (!(Core.ENEMY_TYPES[e.type] || {}).boss) { // the boss: the win says it
-          const shell = e.type === 'woodsplit'; // a Woodsplit Turtle's shell knocks
+          const shell = e.type === 'woodsplit' || e.type === 'sidestep'; // a Woodsplit Turtle's shell knocks, and a Slantcrab's
           sound.event(shell ? 'shell' : 'kill');
         }
         break;
@@ -2343,7 +2388,7 @@
       // frame its move had when the drum called it
       const called = drum && e.lure === drum.seq && e.lureEnd > state.time;
       const up = e.mv === MV.root && e.mode === 1, code = up ? 'gibbonup' : e.type;
-      const o = { t: tm, phase: (e.id * 0.618) % 1, facing: faceOf(e, px, tm), still: e.frz > 0, frame: e.frz > 0 ? undefined : mobFrame(e, reduceMotion, called) };
+      const o = { t: tm, phase: (e.id * 0.618) % 1, facing: faceOf(e, px, tm), still: e.frz > 0, frame: e.frz > 0 ? undefined : mobFrame(e, reduceMotion, called), heads: e.heads };
       const k = up && e.cdShot < SWELL.time ? 1 - e.cdShot / SWELL.time : 0;
       if (k > 0) {
         // a gibbon about to throw swells, its arm back with the fruit: the fruit comes next
@@ -4355,12 +4400,13 @@
    */
   /**
    * The book's pages you can turn to (block 3: a page a place): a place some character on the desk
-   * can go to, or one whose beasts the book has met; the first always. The page the book is open at
-   * is bookPage (a place's id): opening it from the library starts at the place the character went
-   * to last. ◀ ▶ (and ← →) turn it; dots under the name show which of how many.
+   * can go to, or one whose beasts the book has met; with nobody on the desk, the first. The page the
+   * book is open at is bookPage (a place's id): opening it from the library starts at the place the
+   * character went to last (one that never went: its home's first). ◀ ▶ (and ← →) turn it; dots under
+   * the name show which of how many.
    */
   function bookPages() {
-    return Book.PAGES.filter((P, i) => i === 0 || save.chars.some((c) => Core.placeState(P.id, c.wins) !== 'unwritten') ||
+    return Book.PAGES.filter((P, i) => (i === 0 && !save.chars.length) || save.chars.some((c) => Core.placeState(P.id, c.wins, homeOf(c)) !== 'unwritten') ||
       P.beasts.some((b) => Book.step(save, b) >= Book.STEP.met));
   }
   function turnBook(d) {
@@ -4373,7 +4419,7 @@
     loadSave();
     const pages = bookPages();
     if (!pages.some((P) => P.id === bookPage)) {
-      const c = curChar(), last = c ? Save.lastStage(save, c.id) : null;
+      const c = curChar(), last = !c ? null : save.runs.some((r) => r.char === c.id) ? Save.lastStage(save, c.id) : Core.firstPlace(homeOf(c));
       bookPage = pages.some((P) => P.id === last) ? last : pages[0].id;
     }
     const at = pages.findIndex((P) => P.id === bookPage), P = pages[at];
@@ -4717,8 +4763,10 @@
       box.append(out);
     }
     const list = Items.charms(save).sort((a, b) => (Fair.CHARM_RARE[b] || 0) - (Fair.CHARM_RARE[a] || 0));
+    // charms already in a hole you wear, or in this piece's other hole, are left out: picking one would only move it
+    const taken = Items.wornCharms(save, curChar()).concat(Items.holesOf(it).filter(Boolean));
     for (const type of list) {
-      if (type === here) continue;
+      if (type === here || taken.indexOf(type) >= 0) continue;
       // its frame and what it does (a picture and a number): what you pick by; its name and where it is are read aloud
       const row = el('button', 'hole-row r' + (Fair.CHARM_RARE[type] || 2));
       row.type = 'button';

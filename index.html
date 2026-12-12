@@ -6,7 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>拾遺</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="style.css?v=9300f98">
+<link rel="stylesheet" href="style.css?v=066a90b">
 </head>
 <body>
 <canvas id="game"></canvas>
@@ -44,8 +44,9 @@
   </div>
 </section>
 
-<!-- The map, a page of the book (map.js): the gate in town opens it. The places are drawn on its canvas, each
-     with a button over it and its name under it; the chosen one's card holds a glowing ▶. -->
+<!-- The map, pages of the book (map.js): the gate in town opens it, at a region's page or the world's. The
+     places (on the world page the regions) are drawn on its canvas, each with a button over it and its name
+     under it; the chosen one's card holds a glowing ▶. -->
 <section id="mapOv" class="map-screen hidden" role="dialog" aria-modal="true">
   <canvas id="mapCv"></canvas>
   <div id="mapPlaces" class="map-places"></div>
@@ -54,6 +55,8 @@
     <button type="button" id="btnMapGo" class="map-go" data-i18n="map.go" data-i18n-label="map.goLabel"></button>
   </div>
   <button type="button" id="btnMapClose" class="icon-btn map-close" data-i18n="panel.close" data-i18n-label="panel.closeLabel"></button>
+  <!-- on a region's page: back to the world page (map.js) -->
+  <button type="button" id="btnMapWorld" class="map-world hidden" data-i18n="map.world" data-i18n-label="map.worldLabel"></button>
 </section>
 
 <!-- Lobby: the plaza is drawn on the canvas and fills the screen. In its top left corner, you: your
@@ -472,25 +475,25 @@
   </div>
 </section>
 
-<script src="fair.js?v=9300f98"></script>
-<script src="i18n.js?v=9300f98"></script>
-<script src="skills.js?v=9300f98"></script>
-<script src="game-core.js?v=9300f98"></script>
-<script src="regions.js?v=9300f98"></script>
-<script src="items.js?v=9300f98"></script>
-<script src="lobby.js?v=9300f98"></script>
-<script src="book.js?v=9300f98"></script>
-<script src="auto.js?v=9300f98"></script>
-<script src="save.js?v=9300f98"></script>
-<script src="world-art.js?v=9300f98"></script>
-<script src="stage-art.js?v=9300f98"></script>
-<script src="job-art.js?v=9300f98"></script>
-<script src="pixel-art.js?v=9300f98"></script>
-<script src="map.js?v=9300f98"></script>
-<script src="sound/sounds.js?v=9300f98"></script>
-<script src="sound/engine.js?v=9300f98"></script>
-<script src="qr.js?v=9300f98"></script>
-<script src="cloud.js?v=9300f98"></script>
-<script src="game.js?v=9300f98"></script>
+<script src="fair.js?v=066a90b"></script>
+<script src="i18n.js?v=066a90b"></script>
+<script src="skills.js?v=066a90b"></script>
+<script src="game-core.js?v=066a90b"></script>
+<script src="regions.js?v=066a90b"></script>
+<script src="items.js?v=066a90b"></script>
+<script src="lobby.js?v=066a90b"></script>
+<script src="book.js?v=066a90b"></script>
+<script src="auto.js?v=066a90b"></script>
+<script src="save.js?v=066a90b"></script>
+<script src="world-art.js?v=066a90b"></script>
+<script src="stage-art.js?v=066a90b"></script>
+<script src="job-art.js?v=066a90b"></script>
+<script src="pixel-art.js?v=066a90b"></script>
+<script src="map.js?v=066a90b"></script>
+<script src="sound/sounds.js?v=066a90b"></script>
+<script src="sound/engine.js?v=066a90b"></script>
+<script src="qr.js?v=066a90b"></script>
+<script src="cloud.js?v=066a90b"></script>
+<script src="game.js?v=066a90b"></script>
 </body>
 </html>

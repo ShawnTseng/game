@@ -72,6 +72,9 @@
   //   招搖山 「多桂，多金玉」, 祝餘 grows there: cassia wood, a gold-and-jade circlet, a 祝餘 grass cloak
   //   迷穀林 堂庭山「多棪木」, 杻陽山「其陽多赤金」, 迷穀「其狀如榖而黑理」 (榖's bark is made into
   //          cloth): redapple wood (棪's fruit is like an apple, but red), a red-gold crown, a barkcloth coat
+  //   勒拿   the plane tree at the spring where the hydra grew (保薩尼亞斯 2.37.4), and what 《蛙鼠之戰》's
+  //          frogs armed themselves with by their lake: corslets of beet leaves (162), helmets of
+  //          snail shells (165): planewood, a beet-leaf corslet, a snail-shell helm
   // stage: the place it belongs to; job: a weapon's job; look: how world-art.js and pixel-art.js draw
   // it on a character (and by itself). Bases are only ever added: an old one keeps its meaning (from
   // block 4 on: gear was off in this world until then, so no save holds the names it replaced).
@@ -88,12 +91,19 @@
     'wayglow.lamp': { slot: 'hand', job: 'lamplighter', stage: 'wayglow', look: 'appleLamp' },
     'wayglow.coat': { slot: 'body', stage: 'wayglow', look: 'barkcloth' },
     'wayglow.crown': { slot: 'head', stage: 'wayglow', look: 'redgold' },
+    'lerna.sword': { slot: 'hand', job: 'swordsman', stage: 'lerna', look: 'plane' },
+    'lerna.bow': { slot: 'hand', job: 'lookout', stage: 'lerna', look: 'planeBow' },
+    'lerna.staff': { slot: 'hand', job: 'stargazer', stage: 'lerna', look: 'planeStaff' },
+    'lerna.lamp': { slot: 'hand', job: 'lamplighter', stage: 'lerna', look: 'planeLamp' },
+    'lerna.corslet': { slot: 'body', stage: 'lerna', look: 'beetleaf' },
+    'lerna.helm': { slot: 'head', stage: 'lerna', look: 'snailshell' },
   });
 
   // Each place: its level and its public loot tables (fair.js LOOT_TABLES).
   const STAGES = deepFreeze({
     beckon: { lv: 1, elite: 'beckon.elite.2', sure: 'beckon.elite.sure.2', boss: 'beckon.boss.2' },
     wayglow: { lv: 2, elite: 'wayglow.elite.1', sure: 'wayglow.elite.sure.1', boss: 'wayglow.boss.1' },
+    lerna: { lv: 1, elite: 'lerna.elite.1', sure: 'lerna.elite.sure.1', boss: 'lerna.boss.1' }, // Greece's first place: Beckon Mountain's level
   });
 
   // What a beast's charm (獸身上的東西, plan.md 2.9) does in a hole of a piece you have on: one simple
@@ -119,6 +129,13 @@
     onehorn: { stat: 'player.shield', v: 2 },   // 兕: the book says nothing of it; nothing pushes it
     songstripe: { stat: 'player.speed', v: 4 }, // 鹿蜀「佩之宜子孫」: a horse
     oldglow: { stat: 'player.speed', v: 5 },    // 迷穀「佩之不迷」: never lost, the shortest way
+    // 勒拿 (Duet #6 as checked 12/12): Beckon Mountain's mix again, healing 2, speed 1, shield 3
+    crumbsnatcher: { stat: 'player.regen', v: 2 }, // 《蛙鼠之戰》35: no loaf escapes it, it is never hungry
+    naphare: { stat: 'player.speed', v: 3 },      // 伊索: sure of its speed (the nap stays out of it)
+    puffjaw: { stat: 'player.shield', v: 2 },     // 《蛙鼠之戰》60: it hides its body in the water
+    sidestep: { stat: 'player.shield', v: 2 },    // 《蛙鼠之戰》300: the spears bent on its back
+    karkinos: { stat: 'player.shield', v: 3 },    // 《書庫》2.5.2: it came to the hydra's help
+    hydra: { stat: 'player.regen', v: 4 },        // 《書庫》2.5.2: for each head cut off, two grew
   });
 
   // ---------------------------------------------------------------- pieces

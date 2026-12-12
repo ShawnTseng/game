@@ -203,6 +203,35 @@
     for (const [gx, gy] of [[-0.12, 0.2], [0.18, 0.21]]) P.MK.grass(ctx, gx * s, gy * s, s * 0.07, 512 + gx * 10);
   }
 
+  /**
+   * 勒拿 Lerna's spring (world-map.md 4.2): the water of Amymone ringed with cut stones, reeds by it and
+   * the plane tree it grew under (保薩尼亞斯 2.37.4). faint draws the outline only.
+   */
+  function marsh(ctx, P, s, faint) {
+    const pool = P.oval(-0.06 * s, 0.1 * s, 0.38 * s, 0.13 * s, 28), crown = P.lump(0.3 * s, -0.24 * s, 0.2 * s, 0.16 * s, 520, 0.22, 22);
+    if (faint) {
+      ctx.save(); ctx.globalAlpha = 0.35;
+      P.penLine(ctx, pool.concat([pool[0], pool[1]]), P.PALETTE.px.ground, 400, P.IK.key);
+      P.penLine(ctx, crown.concat([crown[0], crown[1]]), P.PALETTE.px.ground, 401, P.IK.key);
+      ctx.restore();
+      return;
+    }
+    // the plane tree behind the spring: a pale, mottled trunk, its crown, two of its round seed balls hanging
+    P.shp(ctx, [[0.27 * s, 0.06 * s], [0.28 * s, -0.16 * s], [0.33 * s, -0.16 * s], [0.34 * s, 0.06 * s]], 'cream', { flat: true, line: P.PALETTE.px.ground, sd: 521 });
+    for (const [bx, by] of [[0.295, -0.04], [0.32, -0.1]]) P.inkDot(ctx, bx * s, by * s, s * 0.012, P.IK.gray);
+    P.shp(ctx, crown, 'green', { line: P.PALETTE.px.ground, sd: 522, hk: 0.45 });
+    for (const [bx, by] of [[0.2, -0.1], [0.4, -0.12]]) { P.penLine(ctx, [[bx * s, (by - 0.03) * s], [bx * s, by * s]], P.PALETTE.px.detail, 523 + bx, P.IK.key, 0); P.inkDot(ctx, bx * s, (by + 0.02) * s, s * 0.022, P.IK.brown); }
+    // the water, and the stones round it
+    P.shp(ctx, pool, 'blue', { flat: true, line: P.PALETTE.px.ground, sd: 524 });
+    for (const [wx, wy] of [[-0.2, 0.08], [0.06, 0.12]]) P.MK.water(ctx, wx * s, wy * s, s * 0.1, 525 + wx, P.IK.cream);
+    for (let i = 0; i < 9; i++) { const a = Math.PI * (0.05 + (0.9 * i) / 8); P.shp(ctx, P.lump(-0.06 * s + Math.cos(a) * 0.4 * s, 0.1 * s + Math.sin(a) * 0.15 * s, 0.05 * s, 0.03 * s, 530 + i, 0.15, 10), 'gray', { flat: true, line: P.PALETTE.px.detail, sd: 540 + i }); }
+    // reeds at the water's edge, their brown heads
+    for (const [rx, ry, h] of [[-0.42, 0.04, 0.2], [-0.36, 0.02, 0.26], [-0.3, 0.05, 0.18]]) {
+      P.penLine(ctx, [[rx * s, ry * s], [(rx + 0.01) * s, (ry - h) * s]], P.PALETTE.px.detail * 1.1, 550 + rx, P.IK.green, 0);
+      P.shp(ctx, P.oval((rx + 0.01) * s, (ry - h + 0.03) * s, s * 0.012, s * 0.035, 8), 'brown', { flat: true, line: P.PALETTE.px.detail * 0.8, sd: 560 + rx });
+    }
+  }
+
   const map = {
     /** The page: paper, a thin double frame and the fold down the middle. */
     paper: function (ctx, w, h) {
@@ -234,14 +263,18 @@
         return { gateX: x, gateY: y + gy - R * 0.1 };
       });
     },
-    /** A place: 'lit' (written into the book: inked), else the next one (a faint outline and a question mark). */
+    /**
+     * A place: 'lit' (written into the book: inked), 'faint' (a region you cannot go into yet, on the
+     * world page: its outline), else the next one (a faint outline and a question mark).
+     */
     place: function (ctx, id, x, y, s, look) {
       inPen(ctx, 'ground', (P) => {
         ctx.save(); ctx.translate(x, y);
         const lit = look === 'lit';
         if (id === 'wayglow') wood(ctx, P, s, !lit);
+        else if (id === 'lerna') marsh(ctx, P, s, !lit);
         else mountain(ctx, P, s, !lit, id === 'beckon');
-        if (!lit) query(ctx, P, s * 0.02, -s * 0.12, s * 0.3, 0.7);
+        if (!lit && look !== 'faint') query(ctx, P, s * 0.02, -s * 0.12, s * 0.3, 0.7);
         ctx.restore();
       });
     },

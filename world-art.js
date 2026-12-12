@@ -582,8 +582,12 @@
   // applewood, a deeper red); clothes recolour the top: 祝餘 grass woven into a cloak that also hangs
   // down the back, or 迷穀 bark beaten into cloth, its black grain across it (其狀如榖而黑理); a hat
   // sits on the hair and takes the job's own cap off: a gold circlet with a jade at the front, or a
-  // crown of red gold with three points.
+  // crown of red gold with three points. 勒拿 (Lerna): the plane tree over its spring (Pausanias 2.37.4)
+  // for the wood, and the frogs' own war gear in the Batrachomyomachia: beet leaves for a corslet,
+  // snail shells for a helm (lines 162, 165), the leaf pale green with its red ribs across it.
   const CASSIA = ['#c98a4e', '#8f5a2b', '#e8b47e'];
+  const PLANE = ['#d8c08c', '#a08850', '#f0e0b6'];
+  const SNAIL = ['#dcb983', '#a07c4a', '#f3dfb8'];
   const APPLEWOOD = ['#b0533f', '#73301f', '#d9856c'];
   const BARK = ['#cdb48e', '#977d58', '#e8d8b8'];
   const GEAR = {
@@ -594,7 +598,16 @@
       byJob: { lookout: { vest: ['#e0cfb0', '#ab9775', '#f3e9d6'] } } }, // the lookout is striped already: a pale vest shows the change
     goldjade: { hat: 'goldjade' },
     redgold: { hat: 'redgold' },
+    plane: { blade: PLANE }, planeBow: { bow: PLANE }, planeStaff: { staff: PLANE }, planeLamp: { pole: PLANE },
+    beetleaf: { top: ['#9cc77a', '#6a9550', '#c4e3a6'], stripe: '#a8434f', vest: ['#7fa860', '#557a3e', '#a9d08a'] },
+    snailshell: { hat: 'snailshell' },
   };
+  /** A whorl as points: from radius r0 out to r1 over the given turns (y squashed by sy). */
+  function whorl(cx, cy, r0, r1, turns, sy) {
+    const pts = [], n = Math.round(turns * 18);
+    for (let i = 0; i <= n; i++) { const t = i / n, a = t * turns * TAU, r = r0 + (r1 - r0) * t; pts.push([cx + Math.cos(a) * r, cy + Math.sin(a) * r * sy]); }
+    return pts;
+  }
   const GOLD = ['#e2b45e', '#a97b2c', '#f6dc9c'];
   const JADE = ['#8cc7a2', '#4f8f6a', '#c6ead2'];
   const RED_GOLD = ['#e08f5a', '#a2562c', '#f4c29a'];
@@ -626,6 +639,12 @@
       }
       band(RED_GOLD);
       list.push({ path: Hd((q) => circle(q, 14.6, -8.6, 1.8)), col: GOLD });
+    } else if (kind === 'snailshell') {
+      // 蝸殼: a snail's shell over the crown, its whorl at the side, its lip over the brow
+      const W = whorl(-3, -14.6, 1.2, 9.2, 2.2, 0.86);
+      list.push({ path: Hd((q) => { q.moveTo(-20.2, -2.4); q.bezierCurveTo(-21.6, -20.6, -8.6, -28.6, 2.4, -27.4); q.bezierCurveTo(14.6, -26, 21.6, -17.6, 20.6, -7.4); q.quadraticCurveTo(0, -12.2, -20.2, -2.4); q.closePath(); }), col: SNAIL,
+        detail: Hd((q) => { q.globalAlpha = 0.55; q.beginPath(); q.moveTo(W[0][0], W[0][1]); for (const p of W) q.lineTo(p[0], p[1]); q.stroke(); q.globalAlpha = 1; }) });
+      band(SNAIL);
     }
   }
 
@@ -1191,7 +1210,7 @@
       chestnut: ['#3a2416', '#8a5a2e'], sun: ['#1d5878', '#49b3d8'], mint: ['#2f4a2a', '#6aa45c'],
       berry: ['#5a3418', '#b07a42'], plum: ['#3e2a6e', '#8a6ad0'], silver: ['#2a3a5a', '#6a88b8'],
     };
-    const HAT = { gold: bk(GOLD), jade: bk(JADE), redgold: bk(RED_GOLD) };
+    const HAT = { gold: bk(GOLD), jade: bk(JADE), redgold: bk(RED_GOLD), snail: bk(SNAIL) };
 
     // ---------------------------------------------------------------- shapes and paint
     const E = (cx, cy, rx, ry, r) => (g) => { const a = r || 0; g.moveTo(cx + rx * Math.cos(a), cy + rx * Math.sin(a)); g.ellipse(cx, cy, rx, ry, a, 0, TAU); };
@@ -1529,6 +1548,12 @@
         band(HAT.redgold);
         const bd = A(0.8, -0.5);
         part(g, E(bd[0], bd[1], 0.6, 0.6), HAT.gold, { sh: 0.2, lw: 0.3 });
+      } else if (kind === 'snailshell') {
+        // 蝸殼: a snail's shell over the crown, its whorl at the side, on its band
+        const c = A(-0.08, -0.98), rx = R.hw / 2, ry = R.h / 2;
+        part(g, SM(map(R, [[-1.1, -0.3], [-1.04, -0.86], [-0.66, -1.26], [0, -1.42], [0.62, -1.3], [1.04, -0.9], [1.12, -0.34], [0.5, -0.6], [-0.5, -0.6]])), HAT.snail, {
+          sh: 0.5, lw: 0.45, inside: (h) => line(h, whorl(c[0], c[1], rx * 0.04, rx * 0.36, 2.2, ry / rx * 0.9), 'rgba(90,60,30,0.5)', 0.3) });
+        band(HAT.snail);
       }
     }
 
@@ -1929,8 +1954,9 @@
     // Gear from the bag (items.js looks, GEAR above), in the pen's inks: a weapon's wood is its blade;
     // the clothes take the coat's place (the grass cloak also hangs down the back, the barkcloth
     // carries its black grain); a hat takes the headband's (or her hair tie's) place.
-    const BLADE_INK = { cassia: mixInk('brown', 'ochre', 0.35), apple: mixInk('per', 'brown', 0.45) };
-    const COAT_INK = { grasscloak: IK.green, barkcloth: mixInk('brown', 'cream', 0.45) };
+    const BLADE_INK = { cassia: mixInk('brown', 'ochre', 0.35), apple: mixInk('per', 'brown', 0.45), plane: mixInk('ochre', 'cream', 0.5) };
+    const COAT_INK = { grasscloak: IK.green, barkcloth: mixInk('brown', 'cream', 0.45), beetleaf: mixInk('green', 'cream', 0.3) };
+    const RIB_INK = mixInk('per', 'key', 0.15), SNAIL_INK = mixInk('ochre', 'cream', 0.45), WHORL_INK = mixInk('brown', 'key', 0.2);
     const CLOAK_INK = mixInk('green', 'key', 0.18), GRAIN_INK = mixInk('key', 'brown', 0.25);
     const RED_GOLD_INK = mixInk('ochre', 'per', 0.55);
 
@@ -2150,6 +2176,11 @@
         for (const [x, h] of [[-4.8, 5.4], [0, 7.6], [4.8, 5.4]]) shp(g, [[hx + x - 2, -96.6 + Math.abs(x) * 0.25], [hx + x, -97.4 - h], [hx + x + 2, -96.6 + Math.abs(x) * 0.25]], RED_GOLD_INK, { flat: true, line: DT * 1.3, sd: sd + 62 + x });
         shp(g, S2(band), RED_GOLD_INK, { flat: true, line: DT * 1.4, sd: sd + 68 });
         shp(g, oval(hx, -95.4, 1.4, 1.3, 10), 'ochre', { flat: true, line: DT * 1.2, sd: sd + 69 });
+      } else if (kind === 'snailshell') {
+        // 蝸殼: a snail's shell over the crown, its whorl at the side, its lip over the brow
+        shp(g, S2([[hx - 9.4, -91.6], [hx - 9, -97.4], [hx - 5, -102.6], [hx + 0.8, -104.4], [hx + 6.2, -102.4], [hx + 9.2, -97.4], [hx + 9.4, -92.4], [hx + 4.6, -95.2], [hx, -95.8], [hx - 4.6, -94.8]]), SNAIL_INK, { flat: true, line: DT * 1.4, sd: sd + 62 });
+        penLine(g, whorl(hx - 0.6, -99.4, 0.4, 4.6, 2.2, 0.9), DT * 1.1, sd + 63, WHORL_INK, 0.2);
+        shp(g, S2(band), SNAIL_INK, { flat: true, line: DT * 1.4, sd: sd + 64 });
       }
     }
     function hairBack(g, style, hair, m, P, sd, hat) {
@@ -2188,6 +2219,11 @@
         : [[-9.2, -76.2], [-2, -78.4], [5, -78.4], [11.4, -75.8], [11.6, -67], [9.4, -58.5], [8.2, -54], [10.8, -46], [13.6, -37], [15.4, -31], [1, -29.4], [-12.8, -31], [-11.4, -37], [-8.8, -46], [-7.4, -54], [-8.6, -62], [-10.4, -70]];
       shp(g, S2(body), COAT_INK[gbody] || wear.coat, { sd: sd + 28 });
       if (gbody === 'barkcloth') for (let i = 0; i < 4; i++) { const y = -72 + i * (m ? 7.4 : 9.6); penLine(g, [[-10.4, y + 0.8], [-1, y - 0.4], [11.4, y + 0.6]], DT * 1.2, sd + 80 + i, GRAIN_INK, 0.6); } // 黑理, its black grain
+      if (gbody === 'beetleaf') {
+        // the beet leaf's red midrib down the front, its ribs off it
+        penLine(g, [[0.6, -76], [0.2, -60], [0.8, m ? -42 : -32]], DT * 1.4, sd + 80, RIB_INK, 0.3);
+        for (let i = 0; i < 4; i++) { const y = -72 + i * (m ? 7 : 9); for (const s of [-1, 1]) penLine(g, [[0.4, y], [s * 9.6, y - 3.4]], DT * 1.1, sd + 81 + i * 2 + (s > 0 ? 1 : 0), RIB_INK, 0.4); }
+      }
       shp(g, [[2.4, -78.2], [6.4, -77.6], [-2, -55.4], [-6, -56.6]], wear.collar, { line: DT * 1.4, flat: true, sd: sd + 29 });
       shp(g, [[-2.6, -78], [0.6, -78.2], [-1, -73.2], [-3.8, -73.6]], wear.collar, { line: DT * 1.4, flat: true, sd: sd + 30 });
       if (m) {
@@ -2225,7 +2261,7 @@
       const look = Object.assign({ sex: 'm', face: 'round', hair: 'short', hairColor: 'chestnut', skin: 'tan' }, o.look || {});
       const m = look.sex !== 'f', R = RIG[m ? 'm' : 'f'], sd = m ? 11 : 31;
       const style = STYLE[m ? 'm' : 'f'][look.hair] || (m ? 'short' : 'tail'), hair = HAIR[look.hairColor] || IK.hair, skin = SKIN[look.skin] || IK.skin, wear = WEAR[m ? 'm' : 'f'];
-      const gear = o.gear || {}, hat = gear.head === 'goldjade' || gear.head === 'redgold' ? gear.head : null;
+      const gear = o.gear || {}, hat = (GEAR[gear.head] && GEAR[gear.head].hat) || null;
       if (o.head) {
         // the bare head filling the maker's box: x -27..25, y -51..0 at size 100
         g.save(); g.translate(-1, -25.5); g.scale(2.05, 2.05); bareHead(g, look, sd); g.restore();
@@ -3142,6 +3178,7 @@
    * it comes from the floor picture above; any other transform paints it straight.
    */
   function ground(ctx, x0, y0, w, h, o) {
+    if (o && o.place === 'lerna' && PX()) { PX().ground(ctx, x0, y0, w, h, o); return; } // Lerna's marsh is pixel-art.js's
     const res = (o && o.res) || curRes;
     landPlace = o && o.place === 'wayglow' ? 'wayglow' : 'beckon';
     const m = ctx.getTransform ? ctx.getTransform() : null;
@@ -3632,7 +3669,7 @@
   const WEAPON_KEY = { blade: 'swordsman', bow: 'lookout', staff: 'stargazer', pole: 'lamplighter' };
   // [middle along the weapon from the hand, how much to grow it]: the sword is short, the staff long
   const WEAPON_FIT = { swordsman: [-12.3, 2.15], lookout: [-1.2, 1.7], stargazer: [-24, 1.22], lamplighter: [-19, 1.4] };
-  const HAT_FIT = { goldjade: [0, -11, 1.85], redgold: [0, -17.3, 1.85] };
+  const HAT_FIT = { goldjade: [0, -11, 1.85], redgold: [0, -17.3, 1.85], snailshell: [0, -13.6, 1.85] };
   const PART_GREY = ['#6b7391', '#434a61'];
   /** Lines as thick on the page when the parts are grown k times. */
   function grownStyle(S, k) {
@@ -3967,7 +4004,11 @@
     let p = cache.get(key);
     if (p) { cache.delete(key); cache.set(key, p); return p; }
     const own = ICON[code], sp = SPEC[code];
-    if (!own && !sp) return null;
+    if (!own && !sp) {
+      p = borrowed(code) ? borrowedIcon(code, size, res) : null;
+      if (p) { cache.set(key, p); cacheBytes += p.c.width * p.c.height * 4; }
+      return p;
+    }
     const px = Math.max(8, Math.round(size * res)), c = makeCanvas(px, px), g = c.getContext('2d');
     const rim = size < 18 ? 1 : 1.25;
     let draw, u;
@@ -4335,6 +4376,56 @@
       wayFlower(g, 0, 12, 13, 990, 1);
       charmCord(g, 0, -24, 1000);
     },
+    // 勒拿 Lerna
+    /** 搶屑鼠 Crumbsnatch: a tuft of its brown fur, bound in cream, a crumb of the loaf still caught in it. */
+    crumbsnatcher: (g) => {
+      const tuft = [];
+      for (let i = 0; i <= 14; i++) { const t = i / 14, a = Math.PI * (0.15 + 0.7 * t), r = 28 + (i % 2 ? -7 : 4); tuft.push([Math.cos(a) * r * 0.9, 8 + Math.sin(a) * r * 1.1]); }
+      shp(g, [[-12, -18], [12, -18], ...tuft.reverse()], 'brown', { flat: true, line: PALETTE.px.ui, sd: 1010 });
+      for (const [x, y, a] of [[-11, 14, 1.9], [1, 22, 1.57], [12, 13, 1.25]]) MK.fur(g, x, y, a, 9, 2, 1011 + x);
+      shp(g, oval(8, 26, 5, 4, 12), 'ochre', { flat: true, line: PALETTE.px.detail * 1.3, sd: 1015 });
+      shp(g, [[-14, -20], [14, -20], [13, -10], [-13, -10]], 'cream', { flat: true, line: PALETTE.px.ui * 0.9, sd: 1016 });
+      charmCord(g, 0, -26, 1017);
+    },
+    /** 打盹兔 Dozehare: a long tuft of its pale fur, soft and drooping, in a brown band. */
+    naphare: (g) => {
+      shp(g, spline([[-12, -16], [12, -16], [18, 4], [14, 26], [4, 44], [-6, 30], [-16, 8]], true, 5), 'cream', { flat: true, line: PALETTE.px.ui, sd: 1020 });
+      for (const [x, y, a] of [[-8, 4, 1.9], [8, 12, 1.3], [0, 28, 1.6]]) MK.fur(g, x, y, a, 9, 2, 1021 + y);
+      shp(g, rr(-14, -23, 28, 11, 4), 'brown', { flat: true, line: PALETTE.px.ui * 0.9, sd: 1025 });
+      charmCord(g, 0, -29, 1026);
+    },
+    /** 鼓腮蛙 Puffjaw: its webbed foot, green, three toes and the web between them. */
+    puffjaw: (g) => {
+      const toes = [[-24, 34], [0, 42], [24, 34]], heel = [0, -6];
+      shp(g, spline([[-6, -14], [6, -14], [8, 6], [26, 30], [24, 38], [12, 32], [0, 44], [-12, 32], [-24, 38], [-26, 30], [-8, 6]], true, 5), 'green', { flat: true, line: PALETTE.px.ui, sd: 1030 });
+      for (let i = 0; i < 3; i++) { penLine(g, [heel, toes[i]], PALETTE.px.detail * 1.3, 1031 + i, null, 0); shp(g, oval(toes[i][0], toes[i][1], 3.6, 3.6, 10), 'cream', { flat: true, line: PALETTE.px.detail, sd: 1034 + i }); }
+      shp(g, rr(-11, -22, 22, 10, 4), 'blue', { flat: true, line: PALETTE.px.ui * 0.9, sd: 1037 });
+      charmCord(g, 0, -28, 1038);
+    },
+    /** 橫行蟹 Slantcrab: a plate of its shell, wide and low, its bumps along the front, a hole for the cord. */
+    sidestep: (g) => {
+      shp(g, spline([[-34, 10], [-28, -6], [-12, -14], [12, -14], [28, -6], [34, 10], [24, 28], [0, 34], [-24, 28]], true, 5), 'per', { flat: true, line: PALETTE.px.ui, sd: 1040 });
+      for (const x of [-18, -6, 6, 18]) inkDot(g, x, 0, 2.2);
+      penLine(g, [[-22, 16], [0, 22], [22, 16]], PALETTE.px.detail * 1.3, 1041, null, 0);
+      shp(g, oval(0, -6, 3.6, 3.6, 10), 'paper', { flat: true, line: PALETTE.px.detail * 1.3, sd: 1042 });
+      charmCord(g, 0, -18, 1043);
+    },
+    /** 大蟹 Footbiter: one of its claws, the pincer open, persimmon with a cream tip. */
+    karkinos: (g) => {
+      shp(g, spline([[-10, -14], [10, -14], [16, 8], [24, 30], [16, 42], [10, 26], [2, 22], [-2, 40], [-14, 34], [-16, 12]], true, 5), 'per', { flat: true, line: PALETTE.px.ui, sd: 1050 });
+      for (const [x, y] of [[16, 40], [-8, 37]]) shp(g, oval(x, y, 3.4, 3, 10), 'cream', { flat: true, line: PALETTE.px.detail, sd: 1051 + x });
+      for (const y of [-2, 8]) penLine(g, [[-10, y], [10, y + 1]], PALETTE.px.detail * 1.2, 1055 + y, null, 0);
+      shp(g, rr(-12, -22, 24, 10, 4), 'ochre', { flat: true, line: PALETTE.px.ui * 0.9, sd: 1058 });
+      charmCord(g, 0, -28, 1059);
+    },
+    /** 九頭蛇 Ninehead: one of its scales, green and round-tipped, the marsh water curling under it. */
+    hydra: (g) => {
+      shp(g, spline([[0, -18], [22, -8], [24, 16], [12, 36], [0, 42], [-12, 36], [-24, 16], [-22, -8]], true, 5), 'green', { flat: true, line: PALETTE.px.ui, sd: 1060 });
+      for (const [x, y] of [[-10, 2], [10, 2], [0, 14], [-12, 24], [12, 24], [0, 32]]) MK.scale(g, x, y, 6, 1061 + x + y);
+      MK.water(g, -26, 48, 22, 1070, IK.blue, PALETTE.px.ui);
+      MK.water(g, 4, 50, 20, 1071, IK.blue, PALETTE.px.ui);
+      charmCord(g, 0, -24, 1072);
+    },
   };
 
   // The rarity frames (plan.md 2.10), box -50..50: told apart by their shape before their colour.
@@ -4464,6 +4555,7 @@
     if (codes) {
       warmQueue.length = 0;
       for (const code of codes) {
+        if (borrowed(code) && PX()) { for (const fo of borrowedFrames(code)) warmQueue.push([code, fo, 'pixel']); continue; }
         const sp = SPEC[code]; if (!sp) continue;
         // a picture drawn with the pen faces left as a picture of its own (see prepare)
         for (const facing of sp.handed ? [1, -1] : [1]) {
@@ -4479,7 +4571,7 @@
     // paint each one for real: the frame budget would hand back a resting frame instead
     const end = now() + (ms == null ? 1e9 : ms), keep = budgetMs;
     budgetMs = 0;
-    while (warmQueue.length && now() < end) { const job = warmQueue.shift(); prepare(job[0], job[1], job[2]); }
+    while (warmQueue.length && now() < end) { const job = warmQueue.shift(); if (job[2] === 'pixel') PX().sprite(job[0], job[1]); else prepare(job[0], job[1], job[2]); }
     budgetMs = keep;
     return warmQueue.length === 0;
   }
@@ -4516,10 +4608,43 @@
     return pic;
   }
 
+  // ---------------------------------------------------------------- 勒拿 Lerna: borrowed pixels
+  // Lerna (block G1) is drawn in pixels only (world-map.md 7.1: new pictures go straight to pixels,
+  // and art style M goes when P5 makes pixels the default), so with art style M its beasts and its
+  // ground are pixel-art.js's (loaded after this file), and its beasts' small pictures their pixel
+  // picture fitted to the square. Each beast is its Beckon Mountain twin in size, box and frames, as
+  // pixel-art.js draws it (PixelArt.TWIN, the same table: test-palette checks they agree).
+  const BORROW = Object.freeze({ crumbsnatcher: 'whiteear', naphare: 'spurpig', puffjaw: 'oxfin', sidestep: 'woodsplit', karkinos: 'backeye', hydra: 'floodmoan' });
+  const borrowed = (code) => Object.prototype.hasOwnProperty.call(BORROW, code);
+  const PX = () => (root.PixelArt && root.PixelArt.FEET ? root.PixelArt : null);
+  /** The code whose size, box and frames a code has: its own, or a borrowed one's twin. */
+  const specOf = (code) => SPEC[code] || (borrowed(code) ? SPEC[BORROW[code]] : null);
+  /** Each frame a borrowed beast can show: both ways, lit by a hit or not, 九頭蛇 with each count of heads. */
+  function borrowedFrames(code) {
+    const out = [], A = specOf(code).loop;
+    for (const facing of [1, -1]) for (const flash of [false, true]) for (const heads of code === 'hydra' ? [3, 5, 7, 9] : [0]) {
+      for (let f = 0; f < A.frames; f++) out.push(heads ? { frame: f, facing: facing, flash: flash, heads: heads } : { frame: f, facing: facing, flash: flash });
+    }
+    return out;
+  }
+  /** A borrowed beast's small picture: its pixel picture at rest, the largest whole number of screen pixels an art pixel that fits. */
+  function borrowedIcon(code, size, res) {
+    const P = PX(), src = P && P.sprite(code, { frame: 0 });
+    if (!src) return null;
+    const px = Math.max(8, Math.round(size * res)), rim = Math.max(1, (size < 18 ? 1 : 1.25) * res), room = px - 2 * rim - 2;
+    const n = Math.max(1, Math.floor(room / Math.max(src.width, src.height))), k = n * src.width > room || n * src.height > room ? room / Math.max(src.width, src.height) : n;
+    const c = makeCanvas(px, px), g = c.getContext('2d');
+    g.imageSmoothingEnabled = false;
+    const w = Math.round(src.width * k), h = Math.round(src.height * k);
+    g.drawImage(src, Math.round((px - w) / 2), Math.round((px - h) / 2), w, h);
+    addRim(c, rim);
+    return { c: c, w: size, h: size };
+  }
+
   /** Draw a thing standing at (x, y). See the top of the file for o. */
   function draw(ctx, code, x, y, o) {
     const sp = SPEC[code];
-    if (!sp) return false;
+    if (!sp) { const P = borrowed(code) && PX(); return P ? P.draw(ctx, code, x, y, o || NONE) : false; }
     o = o || NONE;
     const size = o.size || sp.size, u = size / 100;
     if (o.me && sp.anims) meRing(ctx, x, y + (sp.handed ? 34 : 29) * u, 21 * u, o.t || 0);
@@ -4550,16 +4675,18 @@
   const api = {
     CODES: Object.keys(SPEC),
     JOBS: Object.keys(JOBS),
-    MONSTERS: ['whiteear', 'spurpig', 'oxfin', 'woodsplit', 'backeye', 'floodmoan', 'threehead', 'chick', 'gibbon', 'gibbonup', 'clearmind', 'onehorn', 'songstripe', 'foal', 'oldglow'],
+    MONSTERS: ['whiteear', 'spurpig', 'oxfin', 'woodsplit', 'backeye', 'floodmoan', 'threehead', 'chick', 'gibbon', 'gibbonup', 'clearmind', 'onehorn', 'songstripe', 'foal', 'oldglow'].concat(Object.keys(BORROW)),
+    /** 勒拿's beasts, drawn by pixel-art.js in either art, and the Beckon Mountain twin each one is the size of. */
+    BORROW: BORROW,
     /** 迷穀 Old Wayglow's flowers as drawn, in game px from its point: test-palette checks them against Core.glowSpot. */
     wayglowSpot: wayglowSpot,
-    SIZE: Object.keys(SPEC).reduce(function (m, k) { m[k] = SPEC[k].size; return m; }, {}),
+    SIZE: Object.keys(SPEC).concat(Object.keys(BORROW)).reduce(function (m, k) { m[k] = specOf(k).size; return m; }, {}),
     ANIMS: JOB_ANIMS,
     LOOKS: { sex: ['m', 'f'], face: ['round', 'smile', 'sharp'], hair: ['short', 'ponytail', 'bob'], hairColor: Object.keys(HAIRS), skin: Object.keys(SKINS) },
     jobLook: function (code) { return Object.assign({}, JOBS[code] && JOBS[code].look); },
     /** The picture's box around (x, y) in world units at a size: for culling and layout. */
     box: function (code, size) {
-      const sp = SPEC[code]; if (!sp) return null;
+      const sp = specOf(code); if (!sp) return null;
       const u = (size || sp.size) / 100;
       return { x0: sp.box.x0 * u, y0: sp.box.y0 * u, x1: sp.box.x1 * u, y1: sp.box.y1 * u };
     },
@@ -4570,7 +4697,7 @@
     },
     /** How many frames a code (and a job's anim) has, and its speed. */
     frames: function (code, anim) {
-      const sp = SPEC[code]; if (!sp) return null;
+      const sp = specOf(code); if (!sp) return null;
       const A = sp.anims ? sp.anims[anim] || sp.anims.idle : sp.loop;
       return { frames: A.frames, fps: A.fps, loop: !!A.loop, hit: A.hit };
     },

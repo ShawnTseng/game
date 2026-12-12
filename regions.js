@@ -24,11 +24,11 @@
 
   // The regions, in the order the maker shows them (world-map.md 1.2). ready: made, so a new
   // character can start there (2.2); the maker offers only these, and shows its row of homes only
-  // when there are two or more to pick from. Greece's block (G1) adds its places to game-core.js
-  // STAGES (region 'west') and sets its ready here: that one line brings the row of homes.
+  // when there are two or more to pick from. A region's places are in game-core.js STAGES (its
+  // region); beating your home's first boss opens the others (GameCore.regionOpen, 3.1).
   const REGIONS = Object.freeze([
-    Object.freeze({ id: 'east', ready: true }),  // 山海經
-    Object.freeze({ id: 'west', ready: false }), // Greece (block G1)
+    Object.freeze({ id: 'east', ready: true }), // 山海經
+    Object.freeze({ id: 'west', ready: true }), // Greece (block G1: Lerna)
   ]);
   const IDS = Object.freeze(REGIONS.map(function (r) { return r.id; }));
 

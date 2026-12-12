@@ -317,6 +317,10 @@
     'wayglow.elite.1': lootRows([['none', EMPTY]].concat(coinRows())),
     'wayglow.elite.sure.1': lootRows(coinRows()),
     'wayglow.boss.1': lootRows(coinRows()),
+    // 勒拿 (Greece's first place, block G1): the same odds; its pieces are its own set, Beckon Mountain's level.
+    'lerna.elite.1': lootRows([['none', EMPTY]].concat(coinRows())),
+    'lerna.elite.sure.1': lootRows(coinRows()),
+    'lerna.boss.1': lootRows(coinRows()),
   });
 
   /**
@@ -361,6 +365,7 @@
   const CHARM_RARE = Object.freeze({
     whiteear: 2, spurpig: 2, oxfin: 2, woodsplit: 2, backeye: 3, floodmoan: 4, // 招搖山
     threehead: 2, gibbon: 2, clearmind: 2, onehorn: 2, songstripe: 3, oldglow: 4, // 迷穀林
+    crumbsnatcher: 2, naphare: 2, puffjaw: 2, sidestep: 2, karkinos: 3, hydra: 4, // 勒拿
   });
   function charmRows(rows) {
     return Object.freeze(rows.map(function (r) {

@@ -233,6 +233,14 @@
     songstripe: { hp: 480, speed: 105, dmg: 15, r: 34, xp: 10, move: 'roll', elite: true, split: ['foal', 4] }, // Songstripe: gallops straight, stops to sing
     foal: { hp: 8, speed: 115, dmg: 4, r: 11, xp: 1 },                                   // a Songstripe's foal: quick, breaks no more
     oldglow: { hp: 6000, speed: 0, dmg: 22, r: 78, xp: 0, move: 'still', boss: true, push: 0 }, // Old Wayglow, the boss: never walks
+    // Lerna, Greece's first place (world-map.md 4.2): each beast moves and counts as its Beckon
+    // Mountain twin (pixel-art.js TWIN), one for one, so a run there is as hard as Beckon Mountain.
+    crumbsnatcher: { hp: 9, speed: 70, dmg: 5, r: 12, xp: 1, move: 'wiggle' },                // Crumbsnatch: crowds, sways (Whiteear's)
+    naphare: { hp: 22, speed: 85, dmg: 7, r: 14, xp: 1, move: 'rage', luck: [0.15, 3] },      // Dozehare: naps along, bolts when hit (Spurpig's)
+    puffjaw: { hp: 12, speed: 160, dmg: 6, r: 13, xp: 1, move: 'hop' },                       // Puffjaw: leaps where you were (Oxfin's)
+    sidestep: { hp: 80, speed: 70, dmg: 12, r: 18, xp: 3, move: 'zigzag', push: 0.7, luck: [0.15, 10] }, // Slantcrab: sideways, heavy (Woodsplit's)
+    karkinos: { hp: 450, speed: 64, dmg: 14, r: 32, xp: 10, move: 'coil', elite: true },     // Footbiter: circles in, drops a chest (Backeye's)
+    hydra: { hp: 5600, speed: 40, dmg: 22, r: 72, xp: 0, boss: true },                       // Ninehead: at 4:30, dives when hurt, two more heads for each mark it goes under past
   };
 
   // How each kind moves. Times in seconds; mul = times the monster's own speed.
@@ -276,11 +284,27 @@
       rays: { every: 3.2, first: 2.0, count: 2, countLow: 4, low: 0.5, gap: 0.3, warn: 1.0, len: 900, w: 40, dmg: 8, flowers: 7, flower: 0.62 },
       minions: { every: 7, first: 4.0, count: 6, types: ['gibbon', 'threehead'] },
     },
+    // 九頭蛇 Ninehead (world-map.md 4.3): 長右's moves, and heads: it comes with 3 and has two more for
+    // each of its marks (dive.at) it went under past when it comes up out of its spring (「as fast as
+    // one head was smashed there grew up two」, 《書庫》2.5.2), so 5, 7 and 9 (one hit past two marks: four more). Its counts are at its first 3 heads, and each ring of ink has one drop
+    // more for every head grown: 9, 11, 13 and 15 a ring (長右 12), and 14, 16 and 18 as it comes up
+    // (長右 16), so on the whole it throws what 長右 throws, lighter at first and heavier at the end.
+    hydra: {
+      ink: { every: 2.6, first: 2.0, count: 9, speed: 130, dmg: 12, life: 9 },
+      minions: { every: 7, first: 4.0, count: 6, types: ['crumbsnatcher', 'naphare'] },
+      dive: { at: [0.75, 0.5, 0.25], under: 1.6, warn: 0.9, speed: 260, r: 72, dmg: 20, ring: 12 },
+      heads: { first: 3, grow: 2, most: 9 },
+    },
   };
+  /** A boss's drops in one ring: its own count, and one more a head past its first ones (九頭蛇). */
+  function ringCount(b, n) {
+    const H = BOSSES[b.type].heads;
+    return H ? n + (b.heads - H.first) : n;
+  }
 
   // The mountains on the map (plan.md 2.3), in the order they open. mix: [type, from (s),
   // most, seconds per +1] (no ramp = the most from the start); ring: the crowd that closes in
-  // around you; hpMul and rateMul scale the place's monsters and how fast they come; after:
+  // around you (kind 'snakes': a circle of its small beast type, 'grove': white gibbons up a ring of trees); hpMul and rateMul scale the place's monsters and how fast they come; after:
   // the place you must win first; level: the level of the gear found there (gear goes by the
   // place, not by the monster); suggest: the character level it is made for, on the map's card;
   // ready: written into the book, so it can open. A place not ready is the faint outline with ？
@@ -290,7 +314,7 @@
     beckon: Object.freeze({
       id: 'beckon', region: 'east', after: null, level: 1, suggest: 1, ready: true,
       mix: [['whiteear', 0, 10, 0], ['spurpig', 15, 9, 12], ['oxfin', 50, 6, 20], ['woodsplit', 110, 5, 30]],
-      ring: { kind: 'snakes', first: 40, every: 45 },
+      ring: { kind: 'snakes', type: 'whiteear', first: 40, every: 45 },
       elite: 'backeye', boss: 'floodmoan', bossNear: false,
       hpMul: 0.92, rateMul: 1,
     }),
@@ -301,6 +325,14 @@
       elite: 'songstripe', boss: 'oldglow', bossNear: true,
       hpMul: 1.2, rateMul: 0.9,
     }),
+    // Greece's first place (world-map.md 4): Beckon Mountain's numbers, each beast its twin.
+    lerna: Object.freeze({
+      id: 'lerna', region: 'west', after: null, level: 1, suggest: 1, ready: true,
+      mix: [['crumbsnatcher', 0, 10, 0], ['naphare', 15, 9, 12], ['puffjaw', 50, 6, 20], ['sidestep', 110, 5, 30]],
+      ring: { kind: 'snakes', type: 'crumbsnatcher', first: 40, every: 45 },
+      elite: 'karkinos', boss: 'hydra', bossNear: false,
+      hpMul: 0.92, rateMul: 1,
+    }),
   });
   const STAGE_IDS = Object.freeze(Object.keys(STAGES));
   /** A region's places (regions.js), in the order they open: one page of the map. */
@@ -308,16 +340,31 @@
     return STAGE_IDS.filter((id) => STAGES[id].region === region);
   }
 
+  /** A region's first place (the one with no place before it), or null when this build has none there. */
+  function firstPlace(region) {
+    return STAGE_IDS.find((id) => STAGES[id].region === region && !STAGES[id].after) || null;
+  }
   /**
-   * How a place shows on the map for a character, from its wins (place id -> runs won there):
-   * 'lit' once it won there, 'open' once the place before it is lit (the first place always is),
-   * else 'unwritten': not written yet, the faint outline with ？ (a place not ready always is).
+   * Whether a character can go into a region (world-map.md 3.1): its home always; every other once
+   * it beat the boss of its home's first place (won there once: 長右 from 山海經, 九頭蛇 from Greece).
    */
-  function placeState(id, wins) {
+  function regionOpen(region, home, wins) {
+    if (region === home) return true;
+    const first = firstPlace(home), d = wins || {};
+    return !!first && d[first] >= 1;
+  }
+  /**
+   * How a place shows on the map for a character, from its wins (place id -> runs won there) and its
+   * home (a region; missing: the place's own region): 'lit' once it won there, 'open' once the place
+   * before it is lit (a region's first place: once the region is open, regionOpen), else 'unwritten':
+   * not written yet, the faint outline with ？ (a place not ready always is).
+   */
+  function placeState(id, wins, home) {
     const S = STAGES[id], d = wins || {};
     if (!S || !S.ready) return 'unwritten';
     if (d[id] >= 1) return 'lit';
-    return !S.after || d[S.after] >= 1 ? 'open' : 'unwritten';
+    if (S.after) return d[S.after] >= 1 ? 'open' : 'unwritten';
+    return regionOpen(S.region, home == null ? S.region : home, d) ? 'open' : 'unwritten';
   }
   /**
    * The monsters of a place, in the order the map's card shows them: its own ones by the second
@@ -764,6 +811,7 @@
                     // lunge 1 aim (the shout), 2 dash, 3 rest; roll 1 = stopped (singing)
       timer: 0, ax: 0, ay: 0, ph: 0, spin: 1,
       dive: !!(T.boss && BOSSES[type] && BOSSES[type].dive), dives: 0, under: false,
+      heads: T.boss && BOSSES[type] && BOSSES[type].heads ? BOSSES[type].heads.first : 0, // a boss with heads (九頭蛇): how many it has now (surface); 0 for every other
       // set here, never added later: a field added after the monster is made sends the browser to a
       // slow path for every monster (12/8: a run took 3.5 times as long). All read as "none" at 0.
       slamMark: 0, frz: 0, daze: 0, // Ground Slam's crack it was last hit by (seqs start at 1), stopped and reeling until
@@ -797,15 +845,15 @@
     return mix[mix.length - 1][0];
   }
 
-  /** A crowd of the place's small beasts closes in from every side at once. */
+  /** A crowd of the place's small beasts (its ring's type) closes in from every side at once. */
   function spawnRing(st) {
-    const p = st.player;
+    const p = st.player, type = st.stageDef.ring.type;
     const count = Math.min(40, 18 + Math.floor(st.time / 12));
     const radius = Math.max(st.view.w, st.view.h) * 0.62;
     for (let i = 0; i < count; i++) {
       if (st.enemies.length >= MAX_ALIVE) break;
       const a = (Math.PI * 2 * i) / count;
-      spawnEnemy(st, 'whiteear', p.x + Math.cos(a) * radius, p.y + Math.sin(a) * radius);
+      spawnEnemy(st, type, p.x + Math.cos(a) * radius, p.y + Math.sin(a) * radius);
     }
     pushEvent(st, { t: 'ring' });
   }
@@ -1790,12 +1838,15 @@
     }
   }
 
+  /** Up out of the ground (or its spring): a ring of ink; a boss with heads has two more for each mark it went under past (九頭蛇). */
   function surface(st, b) {
+    const B = BOSSES[b.type];
     b.under = false;
     b.mode = 0;
     b.timer = 0;
-    inkRing(st, b, BOSSES[b.type].dive.ring);
-    pushEvent(st, { t: 'surface', x: b.x, y: b.y });
+    if (B.heads) b.heads = Math.min(B.heads.most, B.heads.first + B.heads.grow * b.dives); // two more for each mark it went under past (one hit past two: four)
+    inkRing(st, b, ringCount(b, B.dive.ring));
+    pushEvent(st, B.heads ? { t: 'surface', x: b.x, y: b.y, heads: b.heads } : { t: 'surface', x: b.x, y: b.y });
   }
 
   /** A boss that cannot walk, left far behind, grows out of the ground again near you. */
@@ -1815,7 +1866,7 @@
     b.cdShot -= DT;
     b.cdSpawn -= DT;
     if (b.cdShot <= 0) {
-      if (B.ink) { b.cdShot = B.ink.every; inkRing(st, b, B.ink.count); }
+      if (B.ink) { b.cdShot = B.ink.every; inkRing(st, b, ringCount(b, B.ink.count)); }
       else { b.cdShot = B.rays.every; lightFlowers(st, b); }
     }
     if (b.cdSpawn <= 0) {
@@ -2333,6 +2384,8 @@
     STAGE_IDS: STAGE_IDS,
     placeState: placeState,
     regionPlaces: regionPlaces,
+    firstPlace: firstPlace,
+    regionOpen: regionOpen,
     placeMonsters: placeMonsters,
     glowSpot: glowSpot,
     onRay: onRay,
