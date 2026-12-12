@@ -53,7 +53,6 @@
   R.hair = ramp('hair', 0.25, 0.3, 0.5);
   R.shoe = [C('hair', 'key', 0.1), C('hair', 'key', 0.4), C('key'), C('key')];
   R.steel = [C('cream'), C('gray', 'cream', 0.5), C('gray'), C('gray', 'key', 0.45)];
-  R.glass = [C('cream'), C('blue', 'cream', 0.55), C('blue'), C('blue', 'key', 0.45)];
   R.ink = [C('key', 'cream', 0.35), C('key'), C('key'), C('key')];
   R.seaweed = [C('green', 'cream', 0.2), C('green', 'key', 0.15), C('green', 'key', 0.3), C('green', 'key', 0.55)];
   R.snout = along('pink', 'cream', [0.6, 0.35, 0, 0]); R.snout[3] = C('pink', 'key', 0.3);
@@ -69,8 +68,13 @@
   const MAT = {
     coat: R.blue, sleeve: R.blue, sleeve2: R.blue, cream: R.cream, strap: R.cream, coatF: R.cream, sleeveF: R.cream, sleeveF2: R.cream,
     wrap: R.cream, wrap2: R.cream, band: R.per, belt: R.ochre, pouch: R.ochre, basket: R.ochre, pants: R.hair, pants2: R.hair, pantsF: R.brown, pantsF2: R.brown,
-    shoe: R.shoe, shoe2: R.shoe, blade: R.steel, glass: R.glass, guard: R.ochre, hilt: R.brown, bag: R.brown, beltF: R.per,
-    hat: R.ochre, hat2: R.ochre, finA: R.pink, finB: R.cream, vest: R.cream, cape: R.seaweed, cape2: R.seaweed, leafhat: R.green, leafhat2: R.green,
+    shoe: R.shoe, shoe2: R.shoe, blade: R.steel, guard: R.ochre, hilt: R.brown, bag: R.brown, beltF: R.per,
+    // gear (items.js looks): 桂木 and 棪木 blades, the 祝餘 grass cloak, 迷穀 barkcloth, the gold-and-jade circlet, the red-gold crown
+    cassia: [C('ochre', 'cream', 0.3), C('brown', 'ochre', 0.45), C('brown'), C('brown', 'key', 0.4)],
+    apple: [C('per', 'cream', 0.4), C('per', 'brown', 0.45), C('per', 'key', 0.35), C('per', 'key', 0.6)],
+    cape: R.seaweed,
+    vest: [C('brown', 'cream', 0.6), C('brown', 'cream', 0.35), C('brown'), C('brown', 'key', 0.55)],
+    gold: R.ochre, gold2: R.ochre, jade: R.green, rgold: along('ochre', 'per', [0, 0.35, 0.7, 1]), rgold2: along('ochre', 'per', [0, 0.35, 0.7, 1]),
     fur: R.brown, fur2: R.brown, ear: R.cream, ear2: R.cream, face: R.cream, tail: R.brown,
     pig: R.pink, pig2: R.pink, snout: R.snout, spur: R.cream,
     ox: R.blue, ox2: R.blue, wing: R.cream, horn: R.cream, horn2: R.cream, muzzle: R.cream, fin: R.cream,
@@ -240,8 +244,15 @@
     if (step != null && anim !== 'idle' && anim !== 'walk') { const b = P.bob; walkLegs(P, step); P.bob = Math.max(b, P.bob); }
     return P;
   }
+  // gear (items.js looks, world-art.js GEAR): a weapon's wood is its blade's material; small flat metal is lit, never checkered
+  const BLADE = { cassia: 'cassia', apple: 'apple' };
+  for (const m of ['gold', 'jade', 'rgold']) FLAT.add(m);
+  MAT.cape2 = MAT.cape;   // the cloak over the shoulders, a line where it meets the part down the back
   function backParts(s, Q, gear) {
-    if (gear.body === 'seaweed') s.poly([[Q.tx - 3, Q.chest - 1], [Q.tx + 2, Q.chest - 1], [Q.tx + 1, 28], [Q.tx - 4, 29.5], [Q.tx - 8, 28], [Q.tx - 6, 20]], 'cape').tint('cape', (x, y, px, py) => (px + 2 * py) % 7 === 0, 3);
+    if (gear.body === 'grasscloak') {   // 祝餘 grass down the back, the blades of it in its weave, a few of its 青華 (blue flowers)
+      s.poly([[Q.tx - 3, Q.chest - 1], [Q.tx + 2, Q.chest - 1], [Q.tx + 1, 28], [Q.tx - 4, 29.5], [Q.tx - 8, 28], [Q.tx - 6, 20]], 'cape').tint('cape', (x, y, px, py) => (px + 2 * py) % 7 === 0, 3);
+      for (const [bx, by] of [[Q.tx - 5.5, 23], [Q.tx - 2.5, 26.5], [Q.tx - 6.5, 27]]) s.dot(s.cx(bx), s.cy(by), MAT.coat[1]);
+    }
     if (Q.head) { /* the head alone: no basket, no bag */ }
     else if (!Q.f) s.rect(Q.tx - 9, Q.top + 6, 5, 10, 'basket').tint('basket', (x, y, px, py) => (px + py) % 3 === 0, 2).rect(Q.tx - 9.5, Q.top + 5, 6, 1.5, 'hilt');   // a woven basket
     if (Q.style === 'tail') {
@@ -268,19 +279,19 @@
     if (!Q.f) {
       s.poly([[t - 3.5, c - 0.5], [t + 3.5, c - 0.5], [t + 4.5, Q.hem], [t - 4, Q.hem]], 'coat');
       s.crease('coat', t - 1.6, c + 6.8, t - 2.4, Q.hem - 0.3, 2).crease('coat', t + 2.6, c + 7, t + 3.4, Q.hem - 0.3, 2);   // folds from the belt down
-      if (gear.body === 'stripe') s.poly([[t - 3, c], [t + 3, c], [t + 3.8, Q.hem - 1.5], [t - 3.5, Q.hem - 1.5]], 'vest').tint('vest', (x, y, px, py) => py % 3 === 0, MAT.coat[2]);
+      if (gear.body === 'barkcloth') s.poly([[t - 3, c], [t + 3, c], [t + 3.8, Q.hem - 1.5], [t - 3.5, Q.hem - 1.5]], 'vest').tint('vest', (x, y, px, py) => py % 3 === 0 && (px + py) % 7 !== 0, 3);   // its black grain
       s.line(t - 2, c, t + 3, c + 5, 'strap');
       s.rect(t - 3.5, c + 5, 8, 1.5, 'belt').rect(t + 1, c + 5, 3, 2.5, 'pouch');
       s.dot(s.cx(t - 0.6), s.cy(c + 5.5), MAT.belt[0]).crease('pouch', t + 1.2, c + 6, t + 3.8, c + 6, 3, 0.4);   // the buckle, the pouch's flap
     } else {
       s.poly([[t - 3, c - 0.5], [t + 3, c - 0.5], [t + 5, Q.hem], [t - 5, Q.hem]], 'coatF');
       for (const [a, b] of [[-1.8, -3], [0.4, 0.6], [2.4, 3.6]]) s.crease('coatF', t + a, c + 6, t + b, Q.hem - 0.3, 2);   // pleats below the sash
-      if (gear.body === 'stripe') s.poly([[t - 2.5, c], [t + 2.5, c], [t + 3.5, Q.hem - 3], [t - 3.5, Q.hem - 3]], 'vest').tint('vest', (x, y, px, py) => py % 3 === 0, MAT.coat[1]);
+      if (gear.body === 'barkcloth') s.poly([[t - 2.5, c], [t + 2.5, c], [t + 3.5, Q.hem - 3], [t - 3.5, Q.hem - 3]], 'vest').tint('vest', (x, y, px, py) => py % 3 === 0 && (px + py) % 7 !== 0, 3);
       s.rect(t - 3.5, c + 4, 7.5, 1.5, 'beltF').line(t - 2.8, c + 5.4, t - 3.4, c + 7.4, 'beltF').line(t - 2.2, c + 5.4, t - 2, c + 7.2, 'beltF');   // the sash and its two ends
       s.line(t - 2, c, t + 3, c + 5, 'hilt', { line: false }).rect(t + 2.5, c + 5, 3, 3.5, 'bag').crease('bag', t + 2.6, c + 6, t + 5.4, c + 6, 3, 0.4);
     }
     s.cells(s.cx(t + 0.5) - 2, s.cy(c - 1), ['w..w', '.ww.'], { w: W });     // the collar
-    if (gear.body === 'seaweed') s.rect(t - 3.5, c - 1, 7, 1.5, 'cape2');
+    if (gear.body === 'grasscloak') s.rect(t - 3.5, c - 1, 7, 1.5, 'cape2');
   }
   // the face, front on and the same both sides (art-bible 0.7): two eyes that catch the light, a blush,
   // a small mouth; her lashes at the outer corners
@@ -314,9 +325,8 @@
     if (Q.head) return;
     if (!Q.f && !gear.head) s.rect(x - 3.5, y - 2.5, 8, 1, 'band').line(x - 3.6, y - 2.4, x - 5.8, y - 1.4, 'band').line(x - 3.6, y - 1.8, x - 5.2, y + 0.6, 'band');   // the headband and its two tails
     if (Q.f && st === 'tail' && !gear.head) s.ell(x + 2.6, y - 3.6, 1.1, 0.8, 'band');   // her hair tie
-    if (gear.head === 'straw') s.ell(x + 0.5, y - 2.5, 6, 1.5, 'hat').poly([[x - 2.5, y - 2.5], [x + 3.5, y - 2.5], [x + 1.5, y - 6.5], [x - 0.5, y - 6.5]], 'hat2').tint('hat2', (px, py) => py > y - 4.6 && py < y - 3.9, 2).tint('hat', (px, py, ax) => ax % 3 === 0, 2);
-    if (gear.head === 'treehat') s.ell(x + 0.5, y - 2.5, 5.5, 1.5, 'leafhat').ell(x + 0.5, y - 4.5, 3.5, 2.5, 'leafhat2').crease('leafhat2', x + 0.5, y - 6.6, x + 0.5, y - 2.6, 2).at(x - 0.5, y - 6, ['o.', 'oo'], { o: OCH }).at(x + 2.6, y - 5.8, ['.o', 'oo'], { o: OCH });
-    if (gear.head === 'fincrest') { const o = [x - 1, y - 3]; s.poly([o, [x - 6, y - 7], [x - 4, y - 9], [x - 1.5, y - 4]], 'finA').poly([o, [x - 3, y - 9.5], [x, y - 9.5], [x, y - 4]], 'finB').poly([o, [x + 1, y - 9], [x + 3.5, y - 7], [x + 1, y - 3.5]], 'finA'); s.crease('finA', x - 1.6, y - 3.6, x - 4.6, y - 7.6, 2).crease('finA', x + 0.4, y - 3.8, x + 2, y - 7.6, 2).crease('finB', x - 1, y - 3.6, x - 1.5, y - 9, 2); }
+    if (gear.head === 'goldjade') s.poly([[x - 0.5, y - 3], [x + 1.5, y - 3], [x + 0.5, y - 5.5]], 'gold2').rect(x - 3.5, y - 3, 8, 1.5, 'gold').ell(x + 0.5, y - 2.3, 1.1, 1.1, 'jade');   // 金玉: a circlet, a peak, a jade
+    if (gear.head === 'redgold') { for (const [a, h] of [[-2.5, 1.5], [0.5, 2.5], [3.5, 1.5]]) s.poly([[x + a - 1, y - 3], [x + a + 1, y - 3], [x + a, y - 3 - h]], 'rgold2'); s.rect(x - 3.5, y - 3, 8, 1.5, 'rgold'); }   // 赤金: three points on a band
   }
   /** The sword hand and the sword: where the hand is, which way the blade points. */
   function grip(Q, P) {
@@ -346,7 +356,7 @@
       backParts(s, Q, {}); headParts(s, Q, { face: 'n' }, {});
       return { s: s, fx: Q.hx + 0.5 + 11, fy: Q.hy - 1 + 7 };
     }
-    const G2 = grip(Q, P), bl = gear.hand === 'seaglass' ? 'glass' : 'blade', arm = !o.unarmed;
+    const G2 = grip(Q, P), bl = BLADE[gear.hand] || 'blade', arm = !o.unarmed;
     backParts(s, Q, gear);
     if (arm && G2.behind) swordParts(s, G2, bl);
     legParts(s, Q, P); bodyParts(s, Q, P, gear); headParts(s, Q, P, gear);

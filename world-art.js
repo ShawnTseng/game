@@ -577,27 +577,27 @@
     dancer: { look: { sex: 'f', face: 'sharp', hair: 'bun', skin: 'deep' }, hair: OLD_GREY },
   };
 
-  // Gear on a character (items.js BASES look). A weapon recolours the job's own weapon; clothes
-  // recolour the top (the vest gets stripes, the cape also hangs down the back); a hat sits on the
-  // hair and takes the job's own cap off. The pieces of the nearest place are everyday things.
+  // Gear on a character (items.js BASES look): a set a place, from what its mountain has plenty of in
+  // the old book. A weapon recolours the job's own weapon in the place's wood (招搖山's cassia, 迷穀林's
+  // applewood, a deeper red); clothes recolour the top: 祝餘 grass woven into a cloak that also hangs
+  // down the back, or 迷穀 bark beaten into cloth, its black grain across it (其狀如榖而黑理); a hat
+  // sits on the hair and takes the job's own cap off: a gold circlet with a jade at the front, or a
+  // crown of red gold with three points.
+  const CASSIA = ['#c98a4e', '#8f5a2b', '#e8b47e'];
+  const APPLEWOOD = ['#b0533f', '#73301f', '#d9856c'];
+  const BARK = ['#cdb48e', '#977d58', '#e8d8b8'];
   const GEAR = {
-    seaglass: { blade: ['#9edbd0', '#4f9c92', '#e2fbf6'] },
-    driftwood: { bow: ['#d3d6d0', '#8f948c', '#f1f3ee'], grip: ['#3f9fb0', '#286b78', '#7fcad6'] }, // weathered silver, a sea-blue wrap and its tail
-    coral: { staff: ['#ee907f', '#b45646', '#fbc6ba'], branch: ['#ee907f', '#b45646', '#fbc6ba'] }, // two coral twigs near the top
-    shell: { pole: ['#eadfcf', '#b3a189', '#fbf4e8'], glass: ['#ffd8e2', '#e79ab0', '#fff3f7'] },
-    stripe: { top: WHITE, stripe: '#3f78b5', vest: ['#3f78b5', '#264f80', '#78a6d8'],
-      byJob: { lookout: { vest: ['#d6e6f5', '#93b2d0', '#f3f8fd'] } } }, // the lookout is striped already: a pale vest shows the change
-    seaweed: { top: ['#6fa865', '#45773f', '#a5d49a'], vest: ['#2f6a55', '#1d4536', '#5c9c84'], cape: ['#4f8f4a', '#2f5f2c', '#86c27c'] },
-    straw: { hat: 'straw' },
-    fincrest: { hat: 'fincrest' },
-    treehat: { hat: 'treehat' },
+    cassia: { blade: CASSIA }, cassiaBow: { bow: CASSIA }, cassiaStaff: { staff: CASSIA }, cassiaLamp: { pole: CASSIA },
+    apple: { blade: APPLEWOOD }, appleBow: { bow: APPLEWOOD }, appleStaff: { staff: APPLEWOOD }, appleLamp: { pole: APPLEWOOD },
+    grasscloak: { top: ['#8fbf6e', '#5f8f45', '#bfe09f'], vest: ['#5f9a4a', '#3d6a2f', '#8fc47a'], cape: ['#76ad58', '#4b7d37', '#a6d488'] },
+    barkcloth: { top: BARK, stripe: '#3d3227', vest: ['#a88a62', '#715a3c', '#cdb48e'],
+      byJob: { lookout: { vest: ['#e0cfb0', '#ab9775', '#f3e9d6'] } } }, // the lookout is striped already: a pale vest shows the change
+    goldjade: { hat: 'goldjade' },
+    redgold: { hat: 'redgold' },
   };
-  const STRAW = ['#ecd28c', '#b89a4f', '#faecc0'];
-  const SEA_BLUE = ['#4a7fc0', '#2c568c', '#86b0e2'];
-  const FIN = ['#6cc8c2', '#3a8f8b', '#c0f0ea'];
-  const ROCK = ['#a3a394', '#6e6e62', '#cfcfc0'];
-  const HAT_MOSS = ['#7fae5a', '#557c3a', '#b4d88e'];
-  const LEAF = ['#5fae6a', '#3c7c46', '#a6dca8'];
+  const GOLD = ['#e2b45e', '#a97b2c', '#f6dc9c'];
+  const JADE = ['#8cc7a2', '#4f8f6a', '#c6ead2'];
+  const RED_GOLD = ['#e08f5a', '#a2562c', '#f4c29a'];
   /** The looks a character has on, as GEAR entries: { hand, body, head } (each null when bare). */
   function gearOf(o) {
     const g = (o && o.gear) || {};
@@ -610,33 +610,26 @@
 
   /** A hat in the head's frame (the head a circle of 19 round 0,0, the face toward +x, the hair's top near -23). */
   function hatParts(list, Hd, kind) {
-    if (kind === 'straw') {
-      list.push({ path: Hd((q) => ell(q, 1.4, -14.6, 29, 7.4, -0.1)), col: STRAW,
-        detail: Hd((q) => { q.globalAlpha = 0.45; q.beginPath(); ell(q, 1.4, -14.6, 22, 5.2, -0.1); q.stroke(); q.globalAlpha = 1; }) });
-      list.push({ path: Hd((q) => { q.moveTo(-15.4, -14.6); q.bezierCurveTo(-16, -30, 17, -32.6, 17.2, -17); q.quadraticCurveTo(1, -11.6, -15.4, -14.6); q.closePath(); }), col: STRAW,
-        detail: Hd((q) => { q.globalAlpha = 0.4; q.beginPath(); for (const x of [-8, -1, 6, 12]) { q.moveTo(x, -16 + Math.abs(x) * 0.1); q.quadraticCurveTo(x + 1.6, -24, x + 0.6, -29 + Math.abs(x - 2) * 0.14); } q.stroke(); q.globalAlpha = 1; }) });
-      list.push({ path: Hd((q) => { q.moveTo(-15.6, -16.4); q.quadraticCurveTo(1, -13.4, 17.1, -18.8); q.lineTo(16.7, -22.4); q.quadraticCurveTo(1, -17.2, -15.2, -20.2); q.closePath(); }), col: SEA_BLUE });
-    } else if (kind === 'fincrest') {
-      // three fins along the top, the Backeye's own, and the band that holds them
+    // the band round the head both hats share
+    const band = (col) => list.push({ path: Hd((q) => { q.moveTo(-19.6, -3.6); q.quadraticCurveTo(-1, -17.6, 19.8, -8.6); q.lineTo(19.6, -4); q.quadraticCurveTo(-1, -12.6, -19.8, 1); q.closePath(); }), col: col });
+    if (kind === 'goldjade') {
+      // 金玉: a gold circlet, a low peak at the front and a round jade under it
+      list.push({ path: Hd((q) => { q.moveTo(8.6, -11.2); q.quadraticCurveTo(12, -17.4, 13.6, -21.4); q.quadraticCurveTo(15.6, -16.6, 19.4, -10.2); q.closePath(); }), col: GOLD });
+      band(GOLD);
+      list.push({ path: Hd((q) => circle(q, 14, -9.6, 3.4)), col: JADE,
+        detail: Hd((q) => { q.globalAlpha = 0.5; q.beginPath(); circle(q, 14, -9.6, 1.3); q.stroke(); q.globalAlpha = 1; }) });
+    } else if (kind === 'redgold') {
+      // 赤金: three points of red gold along the top, on its band, a bead at the front
       for (const f of [[-12.6, -20.6, 9], [-3.6, -23.6, 12], [6.4, -22.4, 10]]) {
-        list.push({ path: Hd((q) => { q.moveTo(f[0] - 4.4, f[1] + 3); q.quadraticCurveTo(f[0] - 4.8, f[1] - f[2] * 0.7, f[0] + 1.8, f[1] - f[2]); q.quadraticCurveTo(f[0] + 1.4, f[1] - f[2] * 0.45, f[0] + 4.6, f[1] + 2); q.closePath(); }), col: FIN,
-          detail: Hd((q) => { q.globalAlpha = 0.5; q.beginPath(); q.moveTo(f[0] - 1.6, f[1] + 1.6); q.lineTo(f[0] - 0.4, f[1] - f[2] * 0.62); q.moveTo(f[0] + 1.4, f[1] + 1.6); q.lineTo(f[0] + 1.6, f[1] - f[2] * 0.4); q.stroke(); q.globalAlpha = 1; }) });
+        list.push({ path: Hd((q) => { q.moveTo(f[0] - 4.4, f[1] + 3); q.lineTo(f[0] + 0.2, f[1] - f[2]); q.lineTo(f[0] + 4.6, f[1] + 2); q.closePath(); }), col: RED_GOLD,
+          detail: Hd((q) => { q.globalAlpha = 0.45; q.beginPath(); q.moveTo(f[0] + 0.2, f[1] - f[2] + 2.4); q.lineTo(f[0] + 0.2, f[1] + 1.4); q.stroke(); q.globalAlpha = 1; }) });
       }
-      list.push({ path: Hd((q) => { q.moveTo(-19.6, -3.6); q.quadraticCurveTo(-1, -17.6, 19.8, -8.6); q.lineTo(19.6, -4); q.quadraticCurveTo(-1, -12.6, -19.8, 1); q.closePath(); }), col: ['#3f8f9a', '#28626b', '#7cc4cc'],
-        detail: Hd((q) => { q.beginPath(); circle(q, 14.6, -8.6, 1.6); q.fillStyle = '#f6f2e8'; q.fill(); q.stroke(); }) });
-    } else if (kind === 'treehat') {
-      // a mossy stone cap with a sapling sprouting on it; kept low,
-      // as the pictures on cards and maps leave little room above the hair
-      list.push({ path: Hd((q) => { q.moveTo(9, -27.8); q.quadraticCurveTo(11.4, -29.4, 13, -32); q.lineTo(14.4, -31.2); q.quadraticCurveTo(12.8, -28.4, 10.6, -26.4); q.closePath(); }), col: WOOD });
-      list.push({ path: Hd((q) => { ell(q, 11, -32.4, 3.4, 1.7, -0.5); ell(q, 16.6, -31.8, 3.6, 1.8, 0.35); }), col: LEAF,
-        detail: Hd((q) => { q.globalAlpha = 0.5; q.beginPath(); q.moveTo(8.2, -31); q.lineTo(13.2, -33.2); q.moveTo(19.6, -31); q.lineTo(14, -32.2); q.stroke(); q.globalAlpha = 1; }) });
-      list.push({ path: Hd((q) => { q.moveTo(-20.4, -2.6); q.bezierCurveTo(-22.6, -22, -6, -32.6, 4, -31.6); q.bezierCurveTo(16.4, -30.8, 23.2, -18.6, 20.4, -7); q.quadraticCurveTo(0, -15.6, -20.4, -2.6); q.closePath(); }), col: ROCK,
-        detail: Hd((q) => { q.globalAlpha = 0.45; q.beginPath(); q.moveTo(-8, -26); q.lineTo(-5, -21); q.moveTo(12, -24); q.lineTo(9.4, -19.6); q.stroke(); q.globalAlpha = 1; }) });
-      list.push({ path: Hd((q) => { q.moveTo(-14.6, -22.4); q.quadraticCurveTo(-6, -30.6, 4, -31); q.quadraticCurveTo(-2, -26, -6.4, -24.4); q.quadraticCurveTo(-10, -20, -14.6, -22.4); q.closePath(); ell(q, 14, -22.6, 4.4, 2.6, 0.5); }), col: HAT_MOSS, heavy: false });
+      band(RED_GOLD);
+      list.push({ path: Hd((q) => circle(q, 14.6, -8.6, 1.8)), col: GOLD });
     }
   }
 
-  /** The seaweed cape down the back, in the body frame: from the shoulders to below the hips, a ragged hem. */
+  /** The grass cloak down the back, in the body frame: from the shoulders to below the hips, a ragged hem. */
   function capePart(T, col) {
     return { path: T((q) => {
       q.moveTo(-9.6, -18.4); q.quadraticCurveTo(-15.6, -6, -15.4, 13.4);
@@ -645,7 +638,7 @@
     }), col: col, detail: T((q) => { q.globalAlpha = 0.45; q.beginPath(); q.moveTo(-11, -8); q.quadraticCurveTo(-12, 2, -10.4, 10.4); q.moveTo(-4.6, -9); q.quadraticCurveTo(-5.2, 3, -3.4, 12.6); q.stroke(); q.globalAlpha = 1; }) };
   }
 
-  /** Stripes across the top (the vest of 條紋背心), clipped to the body. */
+  /** Stripes across the top (the black grain of 迷穀皮衣), clipped to the body. */
   function stripesPart(T, hem, flare, colour) {
     const shape = bodyPath(hem, flare);
     return { raw: T((q) => {
@@ -1198,7 +1191,7 @@
       chestnut: ['#3a2416', '#8a5a2e'], sun: ['#1d5878', '#49b3d8'], mint: ['#2f4a2a', '#6aa45c'],
       berry: ['#5a3418', '#b07a42'], plum: ['#3e2a6e', '#8a6ad0'], silver: ['#2a3a5a', '#6a88b8'],
     };
-    const HAT = { straw: bk(STRAW), band: bk(SEA_BLUE), fin: bk(FIN), finBand: ['#7cc4cc', '#3f8f9a', '#28626b'], rock: bk(ROCK), moss: bk(HAT_MOSS), leaf: bk(LEAF) };
+    const HAT = { gold: bk(GOLD), jade: bk(JADE), redgold: bk(RED_GOLD) };
 
     // ---------------------------------------------------------------- shapes and paint
     const E = (cx, cy, rx, ry, r) => (g) => { const a = r || 0; g.moveTo(cx + rx * Math.cos(a), cy + rx * Math.sin(a)); g.ellipse(cx, cy, rx, ry, a, 0, TAU); };
@@ -1518,33 +1511,24 @@
     /** A hat from the bag (GEAR's head pieces), over the hair; it takes the mage's own hat off. */
     function gearHat(g, R, kind) {
       const A = (u, v) => at(R, u, v);
-      if (kind === 'straw') {
-        const c = A(0.04, -0.62);
-        part(g, E(c[0], c[1], R.hw * 1.02, R.h * 0.15, -0.06), HAT.straw, { sh: 0.5, inside: (h) => { h.globalAlpha = 0.4; h.beginPath(); h.ellipse(c[0], c[1], R.hw * 0.74, R.h * 0.1, -0.06, 0, TAU); h.strokeStyle = HAT.straw[2]; h.lineWidth = 0.3; h.stroke(); h.globalAlpha = 1; } });
-        part(g, SM(map(R, [[-0.68, -0.64], [-0.64, -1.08], [-0.28, -1.4], [0.26, -1.4], [0.64, -1.1], [0.72, -0.66]])), HAT.straw, {
-          sh: 0.6, inside: (h) => { h.globalAlpha = 0.4; for (const u of [-0.36, 0, 0.36]) line(h, [A(u, -0.7), A(u + 0.06, -1.32)], HAT.straw[2], 0.3); h.globalAlpha = 1; } });
-        part(g, SM(map(R, [[-0.7, -0.66], [0.73, -0.7], [0.72, -0.9], [-0.68, -0.86]])), HAT.band, { sh: 0.3, lw: 0.4 });
-      } else if (kind === 'fincrest') {
-        // three fins along the top, the sea backeye's own, and the band that holds them
+      const band = (col) => part(g, SM(map(R, [[-1.04, -0.36], [-0.45, -0.9], [0.45, -0.9], [1.04, -0.36], [1.02, -0.14], [0.45, -0.66], [-0.45, -0.66], [-1.02, -0.14]])), col, { sh: 0.4, lw: 0.45 });
+      if (kind === 'goldjade') {
+        // 金玉: a gold circlet over the hair, a low peak in the middle and a round jade under it
+        const b = A(0, -0.84), ht = R.h * 0.3;
+        part(g, P([[b[0] - 1.6, b[1] + 0.5], [b[0], b[1] - ht], [b[0] + 1.6, b[1] + 0.5]]), HAT.gold, { sh: 0.4, lw: 0.4 });
+        band(HAT.gold);
+        const j = A(0, -0.78);
+        part(g, E(j[0], j[1], 1.05, 1.05), HAT.jade, { sh: 0.3, lw: 0.35, inside: (h) => { h.globalAlpha = 0.5; h.beginPath(); h.ellipse(j[0], j[1], 0.4, 0.4, 0, 0, TAU); h.strokeStyle = HAT.jade[2]; h.lineWidth = 0.25; h.stroke(); h.globalAlpha = 1; } });
+      } else if (kind === 'redgold') {
+        // 赤金: three points of red gold along the top, on its band, a gold bead at the front
         for (const fn of [[-0.5, -0.94, 1.0], [0.02, -1.06, 1.3], [0.52, -0.96, 1.1]]) {
           const b = A(fn[0], fn[1]), ht = fn[2] * R.h * 0.34;
-          part(g, Q([b[0] - 1.1, b[1] + 0.7], [[b[0] - 1.3, b[1] - ht * 0.7, b[0] + 0.5, b[1] - ht], [b[0] + 0.2, b[1] - ht * 0.45, b[0] + 1.2, b[1] + 0.6]]), HAT.fin, {
-            sh: 0.4, lw: 0.4, inside: (h) => line(h, [[b[0] - 0.2, b[1] + 0.4], [b[0] + 0.1, b[1] - ht * 0.6]], 'rgba(20,70,70,0.4)', 0.25) });
+          part(g, P([[b[0] - 1.2, b[1] + 0.7], [b[0], b[1] - ht], [b[0] + 1.2, b[1] + 0.6]]), HAT.redgold, {
+            sh: 0.4, lw: 0.4, inside: (h) => line(h, [[b[0], b[1] + 0.3], [b[0], b[1] - ht * 0.6]], 'rgba(90,40,20,0.35)', 0.25) });
         }
-        part(g, SM(map(R, [[-1.04, -0.36], [-0.45, -0.9], [0.45, -0.9], [1.04, -0.36], [1.02, -0.14], [0.45, -0.66], [-0.45, -0.66], [-1.02, -0.14]])), HAT.finBand, { sh: 0.4, lw: 0.45 });
+        band(HAT.redgold);
         const bd = A(0.8, -0.5);
-        part(g, E(bd[0], bd[1], 0.55, 0.55), 'cream', { sh: 0.2, lw: 0.3 });
-      } else if (kind === 'treehat') {
-        // a mossy stone cap with a sapling on it, like the island's back
-        const s0 = A(0.42, -1.26), s1 = [s0[0] + 0.8, s0[1] - 2.2], s2 = [s0[0] + 1.6, s0[1] - 3.4];
-        part(g, taper([s0, s1, s2], 0.42, 0.26), 'wood', { sh: 0.3, lw: 0.35 });
-        part(g, E(s2[0] - 1.1, s2[1] - 0.2, 1.3, 0.62, -0.5), HAT.leaf, { sh: 0.3, lw: 0.35 });
-        part(g, E(s2[0] + 1.0, s2[1] + 0.2, 1.3, 0.62, 0.4), HAT.leaf, { sh: 0.3, lw: 0.35 });
-        part(g, SM(map(R, [[-1.06, -0.3], [-1.0, -0.85], [-0.5, -1.3], [0.1, -1.36], [0.6, -1.24], [1.0, -0.85], [1.06, -0.3], [0.45, -0.6], [-0.45, -0.6]])), HAT.rock, {
-          sh: 0.6, inside: (h) => { line(h, [A(-0.5, -1.0), A(-0.36, -0.78)], 'rgba(70,70,60,0.45)', 0.3); line(h, [A(0.56, -1.02), A(0.44, -0.8)], 'rgba(70,70,60,0.45)', 0.3); } });
-        part(g, SM(map(R, [[-0.86, -0.92], [-0.34, -1.28], [0.18, -1.32], [-0.08, -1.1], [-0.52, -0.94]])), HAT.moss, { sh: 0.3, lw: 0.3 });
-        const m2 = A(0.82, -0.78);
-        part(g, E(m2[0], m2[1], 0.9, 0.5, 0.5), HAT.moss, { sh: 0.2, lw: 0.3 });
+        part(g, E(bd[0], bd[1], 0.6, 0.6), HAT.gold, { sh: 0.2, lw: 0.3 });
       }
     }
 
@@ -1942,6 +1926,13 @@
       m: { coat: IK.blue, collar: IK.cream, sash: IK.ochre, legs: IK.hair },
       f: { coat: IK.cream, collar: IK.cream, sash: IK.per, legs: IK.brown },
     };
+    // Gear from the bag (items.js looks, GEAR above), in the pen's inks: a weapon's wood is its blade;
+    // the clothes take the coat's place (the grass cloak also hangs down the back, the barkcloth
+    // carries its black grain); a hat takes the headband's (or her hair tie's) place.
+    const BLADE_INK = { cassia: mixInk('brown', 'ochre', 0.35), apple: mixInk('per', 'brown', 0.45) };
+    const COAT_INK = { grasscloak: IK.green, barkcloth: mixInk('brown', 'cream', 0.45) };
+    const CLOAK_INK = mixInk('green', 'key', 0.18), GRAIN_INK = mixInk('key', 'brown', 0.25);
+    const RED_GOLD_INK = mixInk('ochre', 'per', 0.55);
 
     // How he moves (art-bible 5). Every frame is two halves drawn apart: the legs (legsOf) and the rest
     // (upper), so a cut or a hit can go on over legs that keep running and no foot slides (World.draw
@@ -2073,10 +2064,11 @@
       const dx = W[0] - E[0], dy = W[1] - E[1], l = Math.hypot(dx, dy) || 1;
       shp(g, oval(W[0] + (dx / l) * 1.4, W[1] + (dy / l) * 1.4, r, r * 0.96, 12), skin, { flat: true, sd: sd });
     }
-    function sword(g, W, a, sd, len) {
+    function sword(g, W, a, sd, len, wood) {
       g.save(); g.translate(W[0], W[1]); g.rotate(a * D); if (len && len !== 1) g.scale(1, len); // len < 1: pointing at you or away
-      // wide enough that the cream shows between its two edge lines at game size
-      shp(g, [[-2.7, -4], [2.7, -4], [2.5, -30], [0, -36], [-2.5, -30]], 'cream', { sd: sd, hk: 0.45, line: DT * 1.7 });
+      // wide enough that the cream shows between its two edge lines at game size; a wooden one shows its grain
+      shp(g, [[-2.7, -4], [2.7, -4], [2.5, -30], [0, -36], [-2.5, -30]], wood || 'cream', { sd: sd, hk: 0.45, line: DT * 1.7 });
+      if (wood) penLine(g, [[0.4, -6], [-0.3, -18], [0.3, -29]], DT * 0.8, sd + 5, null, 0.3);
       shp(g, S2([[-1.3, 4.6], [1.3, 4.6], [1.3, -3.2], [-1.3, -3.2]]), 'brown', { flat: true, line: DT * 1.4, sd: sd + 2 });
       shp(g, S2([[-5, -2.6], [5, -2.6], [5.4, -4.6], [-5.4, -4.6]]), 'ochre', { flat: true, line: DT * 1.5, sd: sd + 3 });
       shp(g, oval(0, 5.8, 1.7, 1.6, 10), 'ochre', { flat: true, line: DT * 1.3, sd: sd + 4 });
@@ -2117,7 +2109,7 @@
       else penLine(g, [[hx - 1.6, -83.2], [hx, -82.5], [hx + 1.6, -83.2]], DT * 1.1, sd + 54, null, 0);
     }
     /** The hair over the head (and a man's headband); behind: the long hair. */
-    function hairFront(g, style, hair, m, sd) {
+    function hairFront(g, style, hair, m, sd, hat) {
       const hx = HX;
       if (m) {
         let cap = [];
@@ -2132,8 +2124,8 @@
         shp(g, cap, hair, { flat: true, sd: sd + 52 });
         if (style === 'swept') penLine(g, [[hx - 5, -97.4], [hx - 1, -95.6], [hx + 3.4, -93.6]], DT, sd + 60, null, 0);
         if (style === 'short') MK.fur(g, hx - 2, -98, -Math.PI / 2 - 0.4, 2.2, 2, sd + 61, IK.cream);
-        // the headband: per, across the brow, its two tails blowing back
-        shp(g, S2([[hx - 8.4, -95.2], [hx, -97.8], [hx + 8.4, -95.2], [hx + 8.2, -93.2], [hx, -95.6], [hx - 8.2, -93.2]]), 'per', { flat: true, line: DT * 1.4, sd: sd + 53 });
+        // the headband: per, across the brow, its two tails blowing back (a hat takes its place)
+        if (!hat) shp(g, S2([[hx - 8.4, -95.2], [hx, -97.8], [hx + 8.4, -95.2], [hx + 8.2, -93.2], [hx, -95.6], [hx - 8.2, -93.2]]), 'per', { flat: true, line: DT * 1.4, sd: sd + 53 });
       } else {
         const cap = [[hx - 9.2, -80.6]];
         const wide = style === 'bob' ? 10.4 : 9.1, low = style === 'bob' ? -79.4 : -80.6;
@@ -2141,13 +2133,29 @@
         for (let i = 0; i <= 14; i++) { const a = Math.PI + (i / 14) * Math.PI; cap.push([hx + Math.cos(a) * wide, -89.4 + Math.sin(a) * 10.9]); }
         cap.push([hx + wide + 0.1, low], [hx + 6.9, low - 0.2], [hx + 7.4, -88], [hx + 6, -92.4], [hx + 3.2, -90.6], [hx + 0.6, -93.2], [hx - 2.4, -90.8], [hx - 5.6, -92.6], [hx - 7.2, -88], [hx - 6.8, low - 0.2]);
         shp(g, cap, hair, { flat: true, sd: sd + 52 });
-        if (style === 'tail') shp(g, S2([[hx - 8.6, -97.4], [hx - 5.4, -97.8], [hx - 4.8, -94.4], [hx - 8, -94]]), 'per', { flat: true, line: DT * 1.3, sd: sd + 53 });
+        if (hat) { /* a hat takes her hair tie's place */ }
+        else if (style === 'tail') shp(g, S2([[hx - 8.6, -97.4], [hx - 5.4, -97.8], [hx - 4.8, -94.4], [hx - 8, -94]]), 'per', { flat: true, line: DT * 1.3, sd: sd + 53 });
         else shp(g, S2([[hx + 4.4, -97.6], [hx + 7.4, -96], [hx + 6.6, -94.4], [hx + 3.8, -95.6]]), 'per', { flat: true, line: DT * 1.3, sd: sd + 53 });
       }
+      if (hat) gearHat(g, hat, sd);
     }
-    function hairBack(g, style, hair, m, P, sd) {
+    /** A hat from the bag over the brow, where his headband goes: 金玉 a gold circlet with a peak and a jade; 赤金 three points of red gold on a band. */
+    function gearHat(g, kind, sd) {
+      const hx = HX, band = [[hx - 8.6, -95.2], [hx, -97.9], [hx + 8.6, -95.2], [hx + 8.4, -92.9], [hx, -95.5], [hx - 8.4, -92.9]];
+      if (kind === 'goldjade') {
+        shp(g, [[hx - 2.4, -96.9], [hx, -102.4], [hx + 2.4, -96.9]], 'ochre', { flat: true, line: DT * 1.3, sd: sd + 62 });
+        shp(g, S2(band), 'ochre', { flat: true, line: DT * 1.4, sd: sd + 63 });
+        shp(g, oval(hx, -95.6, 2.1, 2, 10), 'green', { flat: true, line: DT * 1.3, sd: sd + 64 });
+      } else if (kind === 'redgold') {
+        for (const [x, h] of [[-4.8, 5.4], [0, 7.6], [4.8, 5.4]]) shp(g, [[hx + x - 2, -96.6 + Math.abs(x) * 0.25], [hx + x, -97.4 - h], [hx + x + 2, -96.6 + Math.abs(x) * 0.25]], RED_GOLD_INK, { flat: true, line: DT * 1.3, sd: sd + 62 + x });
+        shp(g, S2(band), RED_GOLD_INK, { flat: true, line: DT * 1.4, sd: sd + 68 });
+        shp(g, oval(hx, -95.4, 1.4, 1.3, 10), 'ochre', { flat: true, line: DT * 1.2, sd: sd + 69 });
+      }
+    }
+    function hairBack(g, style, hair, m, P, sd, hat) {
       const hx = HX, w = P.sway;
-      if (m) {
+      if (m && hat) { /* no headband, no tails */ }
+      else if (m) {
         // the headband's tails behind the head
         shp(g, S2([[hx - 7.6, -95.4], [hx - 13, -94.6 + w * 0.3], [hx - 18, -91.8 + w], [hx - 16.6, -89.8 + w], [hx - 12, -92 + w * 0.3], [hx - 7.8, -93]]), 'per', { flat: true, line: DT * 1.4, sd: sd + 54 });
         shp(g, S2([[hx - 7.4, -94.6], [hx - 12, -97.6 + w * 0.3], [hx - 15.8, -100.6 + w * 0.8], [hx - 13.8, -101.6 + w * 0.8], [hx - 10.4, -99], [hx - 7, -96.4]]), 'per', { flat: true, line: DT * 1.4, sd: sd + 55 });
@@ -2165,12 +2173,21 @@
       for (let i = 1; i < 4; i++) penLine(g, [[-20.6 + i * 4, -86], [-20 + i * 3.6, -51]], DT, sd + 7 + i, null, 0.2);
       shp(g, S2([[-22.5, -88.8], [-5, -89.6], [-4.4, -85.6], [-22.5, -85]]), 'brown', { flat: true, sd: sd + 11 });
     }
-    function torso(g, m, wear, skin, sd) {
+    /** The grass cloak down his or her back, from the shoulders to below the hips, its hem ragged like cut grass. */
+    function cloak(g, m, sd) {
+      const y1 = m ? -36 : -27, pts = [[-9.6, -77.6], [-14.4, -62], [-16.2, y1 + 1]];
+      for (const [x, d] of [[-12.8, -3], [-9.6, 1], [-6.4, -3.4], [-3.2, 1.2], [0, -3], [3.2, 0.8], [6.4, -3.2]]) pts.push([x, y1 + d]);
+      pts.push([9.6, y1 - 1], [11.6, -62], [8, -77.6]);
+      shp(g, pts, CLOAK_INK, { sd: sd + 3 });
+      for (const x of [-11, -5, 1]) penLine(g, [[x + 1, -70], [x, y1 - 4]], DT, sd + 5 + x, null, 0.2);
+    }
+    function torso(g, m, wear, skin, sd, gbody) {
       const hx = HX;
       shp(g, bone([[hx + 0.4, -83], [hx + 0.6, -75]], 5.6, 6.4), skin, { flat: true, sd: sd + 27 });
       const body = m ? [[-11.2, -76.4], [-3, -78.6], [6.5, -78.6], [13.8, -76], [14.6, -67.5], [12.6, -58], [11.6, -50], [12.8, -41], [1, -39.6], [-11.6, -41], [-10.8, -50], [-11.6, -60], [-12.6, -69]]
         : [[-9.2, -76.2], [-2, -78.4], [5, -78.4], [11.4, -75.8], [11.6, -67], [9.4, -58.5], [8.2, -54], [10.8, -46], [13.6, -37], [15.4, -31], [1, -29.4], [-12.8, -31], [-11.4, -37], [-8.8, -46], [-7.4, -54], [-8.6, -62], [-10.4, -70]];
-      shp(g, S2(body), wear.coat, { sd: sd + 28 });
+      shp(g, S2(body), COAT_INK[gbody] || wear.coat, { sd: sd + 28 });
+      if (gbody === 'barkcloth') for (let i = 0; i < 4; i++) { const y = -72 + i * (m ? 7.4 : 9.6); penLine(g, [[-10.4, y + 0.8], [-1, y - 0.4], [11.4, y + 0.6]], DT * 1.2, sd + 80 + i, GRAIN_INK, 0.6); } // 黑理, its black grain
       shp(g, [[2.4, -78.2], [6.4, -77.6], [-2, -55.4], [-6, -56.6]], wear.collar, { line: DT * 1.4, flat: true, sd: sd + 29 });
       shp(g, [[-2.6, -78], [0.6, -78.2], [-1, -73.2], [-3.8, -73.6]], wear.collar, { line: DT * 1.4, flat: true, sd: sd + 30 });
       if (m) {
@@ -2208,6 +2225,7 @@
       const look = Object.assign({ sex: 'm', face: 'round', hair: 'short', hairColor: 'chestnut', skin: 'tan' }, o.look || {});
       const m = look.sex !== 'f', R = RIG[m ? 'm' : 'f'], sd = m ? 11 : 31;
       const style = STYLE[m ? 'm' : 'f'][look.hair] || (m ? 'short' : 'tail'), hair = HAIR[look.hairColor] || IK.hair, skin = SKIN[look.skin] || IK.skin, wear = WEAR[m ? 'm' : 'f'];
+      const gear = o.gear || {}, hat = gear.head === 'goldjade' || gear.head === 'redgold' ? gear.head : null;
       if (o.head) {
         // the bare head filling the maker's box: x -27..25, y -51..0 at size 100
         g.save(); g.translate(-1, -25.5); g.scale(2.05, 2.05); bareHead(g, look, sd); g.restore();
@@ -2230,17 +2248,18 @@
           if (P.mir) g.scale(-1, 1); // Whirlwind: turned round
           // the near arm and the sword in its hand (behind him while the blade points away)
           const swordArm = () => {
-            if (!o.unarmed) sword(g, J.Wn, P.wa + J.L / D * 0.5, sd + 70, P.blade);
+            if (!o.unarmed) sword(g, J.Wn, P.wa + J.L / D * 0.5, sd + 70, P.blade, BLADE_INK[gear.hand]);
             shp(g, bone([J.Sn, J.En, J.Wn], R.arm[0], R.arm[1]), wear.coat, { sd: sd + 58 });
             hand(g, J.Wn, J.En, m ? 3.2 : 2.8, skin, sd + 59);
           };
+          if (gear.body === 'grasscloak') inTorso(g, P, J, () => cloak(g, m, sd));
           if (m) inTorso(g, P, J, () => basket(g, sd));
-          inHead(g, P, J, () => hairBack(g, style, hair, m, P, sd));
+          inHead(g, P, J, () => hairBack(g, style, hair, m, P, sd, hat));
           if (P.behind) swordArm();
           shp(g, bone([J.Sf, J.Ef, J.Wf], R.arm[0], R.arm[1]), wear.coat, { sd: sd + 15 });
           hand(g, J.Wf, J.Ef, m ? 3 : 2.7, skin, sd + 16);
-          inTorso(g, P, J, () => torso(g, m, wear, skin, sd));
-          inHead(g, P, J, () => { face(g, look, m, P.face, skin, sd); hairFront(g, style, hair, m, sd); });
+          inTorso(g, P, J, () => torso(g, m, wear, skin, sd, gear.body));
+          inHead(g, P, J, () => { face(g, look, m, P.face, skin, sd); hairFront(g, style, hair, m, sd, hat); });
           if (!P.behind) swordArm();
         }
       } finally { g.restore(); penW = prev; }
@@ -3613,7 +3632,7 @@
   const WEAPON_KEY = { blade: 'swordsman', bow: 'lookout', staff: 'stargazer', pole: 'lamplighter' };
   // [middle along the weapon from the hand, how much to grow it]: the sword is short, the staff long
   const WEAPON_FIT = { swordsman: [-12.3, 2.15], lookout: [-1.2, 1.7], stargazer: [-24, 1.22], lamplighter: [-19, 1.4] };
-  const HAT_FIT = { straw: [1.4, -19.5, 1.45], fincrest: [0, -17.3, 1.85], treehat: [0.3, -19.2, 1.7] };
+  const HAT_FIT = { goldjade: [0, -11, 1.85], redgold: [0, -17.3, 1.85] };
   const PART_GREY = ['#6b7391', '#434a61'];
   /** Lines as thick on the page when the parts are grown k times. */
   function grownStyle(S, k) {
@@ -4362,7 +4381,7 @@
   };
   const sexKey = (o) => (o.look && o.look.sex === 'f' ? 'f' : 'm');
   SPEC.swordsman = { size: 96, box: { x0: -44, y0: -84, x1: 65, y1: 42 }, anims: SWORD_ANIMS, handed: true, pen: 'char',
-    paint: (g, S, anim, f, o, layer) => Inkman.paint(g, S, anim, f, o, layer), key: (o) => lookKey('swordsman', o.look) + (o.head ? '.head' : '') + (o.unarmed ? '.bare' : ''),
+    paint: (g, S, anim, f, o, layer) => Inkman.paint(g, S, anim, f, o, layer), key: (o) => lookKey('swordsman', o.look) + (o.head ? '.head' : gearKey(o)) + (o.unarmed ? '.bare' : ''),
     legs: { box: { x0: -28, y0: -14, x1: 32, y1: 42 }, anims: Object.assign({}, SWORD_ANIMS, { idle: { frames: 1, fps: 1, loop: true, still: 0 }, whirl: Object.assign({}, SWORD_ANIMS.whirl, { box: { x0: -32, y0: -14, x1: 32, y1: 42 } }) }), handed: true,
       paint: (g, S, anim, f, o) => Inkman.paint(g, S, anim, f, o, 'legs'), key: (o) => sexKey(o) + (o.glow ? '|g' + o.glow : ''),
       hips: (anim, f, layer, o) => Inkman.hips(anim, f, layer, sexKey(o)), glow: (anim, f) => Inkman.flashOf(anim, f) } };
@@ -4439,8 +4458,9 @@
         // a picture drawn with the pen faces left as a picture of its own (see prepare)
         for (const facing of sp.handed ? [1, -1] : [1]) {
           if (sp.anims) {
-            for (const anim in sp.anims) for (let f = 0; f < sp.anims[anim].frames; f++) warmQueue.push([code, { anim: anim, frame: f, look: o && o.look, facing: facing }]);
-            if (sp.legs) for (const anim in sp.legs.anims) for (let f = 0; f < sp.legs.anims[anim].frames; f++) warmQueue.push([code, { anim: anim, frame: f, look: o && o.look, facing: facing }, 'legs']);
+            // in the look and the gear the run will draw (the swordsman's pictures are kept apart by both)
+            for (const anim in sp.anims) for (let f = 0; f < sp.anims[anim].frames; f++) warmQueue.push([code, { anim: anim, frame: f, look: o && o.look, gear: o && o.gear, facing: facing }]);
+            if (sp.legs) for (const anim in sp.legs.anims) for (let f = 0; f < sp.legs.anims[anim].frames; f++) warmQueue.push([code, { anim: anim, frame: f, look: o && o.look, gear: o && o.gear, facing: facing }, 'legs']);
           } else if (code === 'light') { for (let tier = 0; tier < 3; tier++) for (let f = 0; f < sp.loop.frames; f++) warmQueue.push([code, { tier: tier, frame: f, facing: facing }]); }
           else for (let f = 0; f < sp.loop.frames; f++) warmQueue.push([code, { frame: f, facing: facing }]);
         }

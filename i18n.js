@@ -287,8 +287,8 @@
     'end.lobby': '🏠 回城',
     'end.record': '★ 新紀錄',
 
-    // Gear: a run's sacks opened on the end page, a piece's rarity on its frame, and the pieces.
-    // Not on screen until gear's own block (GEAR_ON in game.js, plan.md block 4) renames them.
+    // Gear: a run's sacks opened on the end page, a piece's rarity on its frame, and the pieces: a set
+    // a place, named for what its mountain has plenty of in the old book (items.js BASES).
     'loot.label': '戰利品',
     'loot.wear': '穿上',
     'loot.worn': '✓ 穿著',
@@ -303,15 +303,18 @@
     'rare.2': '精良',
     'rare.3': '稀有',
     'rare.4': '傳說',
-    'eq.beckon.sword': '海玻璃劍',
-    'eq.beckon.bow': '漂流木弓',
-    'eq.beckon.staff': '珊瑚杖',
-    'eq.beckon.lamp': '貝殼燈',
-    'eq.beckon.vest': '條紋背心',
-    'eq.beckon.hat': '草帽',
-    'eq.backeye.crest': '鰭冠頭帶',
-    'eq.floodmoan.cape': '海草披風',
-    'eq.floodmoan.hat': '小樹帽',
+    'eq.beckon.sword': '桂木劍',
+    'eq.beckon.bow': '桂木弓',
+    'eq.beckon.staff': '桂木杖',
+    'eq.beckon.lamp': '桂木燈',
+    'eq.beckon.cloak': '祝餘草衣',
+    'eq.beckon.circlet': '金玉冠',
+    'eq.wayglow.sword': '棪木劍',
+    'eq.wayglow.bow': '棪木弓',
+    'eq.wayglow.staff': '棪木杖',
+    'eq.wayglow.lamp': '棪木燈',
+    'eq.wayglow.coat': '迷穀皮衣',
+    'eq.wayglow.crown': '赤金冠',
     'share.copied': '◆ 已複製',
     'share.copyFail': '△ 請手動複製',
 
@@ -720,8 +723,8 @@
     'end.lobby': '🏠 Back to town',
     'end.record': '★ New record',
 
-    // Gear: a run's sacks opened on the end page, a piece's rarity on its frame, and the pieces.
-    // Not on screen until gear's own block (GEAR_ON in game.js, plan.md block 4) renames them.
+    // Gear: a run's sacks opened on the end page, a piece's rarity on its frame, and the pieces, named
+    // by meaning (棪's fruit is like an apple, but red; 榖's bark is beaten into cloth), 13 letters at most.
     'loot.label': 'Loot',
     'loot.wear': 'Wear',
     'loot.worn': '✓ Worn',
@@ -736,15 +739,18 @@
     'rare.2': 'Fine',
     'rare.3': 'Rare',
     'rare.4': 'Legendary',
-    'eq.beckon.sword': 'Sea Glass Sword',
-    'eq.beckon.bow': 'Driftwood Bow',
-    'eq.beckon.staff': 'Coral Staff',
-    'eq.beckon.lamp': 'Shell Lamp',
-    'eq.beckon.vest': 'Striped Vest',
-    'eq.beckon.hat': 'Straw Hat',
-    'eq.backeye.crest': 'Fin Crest',
-    'eq.floodmoan.cape': 'Seaweed Cape',
-    'eq.floodmoan.hat': 'Sapling Hat',
+    'eq.beckon.sword': 'Cassia Sword',
+    'eq.beckon.bow': 'Cassia Bow',
+    'eq.beckon.staff': 'Cassia Staff',
+    'eq.beckon.lamp': 'Cassia Lamp',
+    'eq.beckon.cloak': 'Sategrass Cape',
+    'eq.beckon.circlet': 'Goldjade Crown',
+    'eq.wayglow.sword': 'Redapple Sword',
+    'eq.wayglow.bow': 'Redapple Bow',
+    'eq.wayglow.staff': 'Redapple Staff',
+    'eq.wayglow.lamp': 'Redapple Lamp',
+    'eq.wayglow.coat': 'Barkcloth Coat',
+    'eq.wayglow.crown': 'Redgold Crown',
     'share.copied': '◆ Copied',
     'share.copyFail': '△ Copy it by hand',
 

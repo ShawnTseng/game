@@ -25,10 +25,10 @@
   // block 1: the Swordsman). The other jobs' rules stay in game-core.js and skills.js for their
   // own blocks.
   const MAKER_JOBS = Object.freeze(['swordsman']);
-  // Gear (items.js: drops, the bag, the end page's cards). Off until its own block (plan.md block 4):
-  // nothing drops and there is no bag; its rules stay in items.js and test-items.mjs. On: sacks
-  // drop again, the bag opens from beside you and I, and the end page turns the cards.
-  const GEAR_ON = false;
+  // Gear (items.js: drops, the bag, the end page's cards; plan.md 2.8, block 4). On: sacks drop, six
+  // coins flip over each as it falls, the bag opens from beside you and I, and the end page turns the
+  // cards. Off: nothing drops and there is no bag; the save keeps its pieces.
+  const GEAR_ON = true;
   // The odds (owner, 12/6: a run is no place for an odds table). Off: a run shows no odds and no
   // draws, and a chest shows only its prize; every draw is still sealed before the run and checked
   // in code (fair.js, test-fair.mjs). On: the odds come back one ⓘ away on the level-up, the pause
@@ -497,7 +497,7 @@
   let lastJob = MAKER_JOBS.includes(savedJob) ? savedJob : MAKER_JOBS[0]; // the job picked last in the maker
   let curId = Number(storageGet(CHAR_KEY)) || 0;              // the character in the plaza (or played last)
   let runChar = null;      // { id, look, gear } of the character in the run, fixed when it starts
-  let warmFor = '';        // whose run pictures are drawn ahead, and of which place: '<character id> <place id>'
+  let warmFor = '';        // whose run pictures are drawn ahead, of which place, in what gear (warmKey)
   let warmPlace = 'beckon'; // that place: the one the map will pick (mapPick)
   const keys = new Set();
   // Touch and mouse: hold anywhere and drag to move, like a floating stick.
@@ -534,6 +534,7 @@
   let warmed = false;              // the run's pictures, drawn ahead while you stand in the plaza
   let bookPage = null;             // the book's page open (a place's id; renderBook)
   let warmedPics = false;          // and the page's small pictures, after them
+  let heroWarm = true;             // 穿上 on the end page: you in the new gear, drawn ahead for 再出發 (warmHero)
   const lightSeen = new WeakMap(); // ink drop: { ph, born } for its own shimmer and how it pops in
   const mobFace = new WeakMap();   // monster: the side it faces and how it walks (faceOf)
 
@@ -664,8 +665,8 @@
     leaveWorld();
     hideScreens();
     const place = mapPick(c); // back from a run too: a mountain just won opens the next, and the map will pick it
-    if (warmFor !== c.id + ' ' + place) {
-      warmFor = c.id + ' ' + place;
+    if (warmFor !== warmKey(c, place)) {
+      warmFor = warmKey(c, place);
       warmPlace = place;
       warmed = warmedPics = false;
     }
@@ -1050,6 +1051,30 @@
     }
   }
 
+  /** Whose run pictures are drawn ahead: the character, the place, and the gear it has on (a run draws you in it). */
+  function warmKey(c, place) {
+    const g = Items.gearLooks(save, c);
+    return c.id + ' ' + place + ' ' + g.hand + '.' + g.body + '.' + g.head;
+  }
+  /** Gear changed in town or on the end page: the pictures drawn ahead show the old gear, so draw them again. True when they must. */
+  function gearChanged() {
+    const c = curChar();
+    if (!c || !warmFor || warmFor === warmKey(c, warmPlace)) return false;
+    warmFor = warmKey(c, warmPlace);
+    warmed = warmedPics = false;
+    return true;
+  }
+  /**
+   * After 穿上 on the end page: you in the new gear, ms at a time (8 a frame while the page is open:
+   * nothing moves on the world behind it), so 再出發 (straight into a run, no town) does not draw you
+   * as it goes; 再出發 gives what is left 50 ms more. The place's beasts were drawn in the run just
+   * played, so they cost nothing. The town draws everything again anyway (gearChanged).
+   */
+  function warmHero(ms) {
+    const c = curChar();
+    if (!World || !c || !state) { heroWarm = true; return; }
+    heroWarm = World.warm(heroWarm ? null : [curJob()].concat(stageCodes(state.stage)), ms, { look: c.look, gear: Items.gearLooks(save, c) }) ? true : 'busy';
+  }
   /** While you stand in the plaza, draw the next run's pictures ahead, a few ms a frame: the world's, then the page's. */
   function warmRun() {
     if (!World) return;
@@ -1779,6 +1804,7 @@
       if (!state && lobby && !panelOpen() && !curChar()) showDesk(); // deleted in another tab, or a restore
       if (!state && lobby) lobbyStep(realDt);
       if (state) drainEvents();
+      if (state && endShown && heroWarm !== true) warmHero(8);
       stepSacks(realDt);
       if (sound) sound.frame();
       stepEffects(simDt);
@@ -1879,16 +1905,30 @@
   // It plays while the run goes on: a window that holds the run before the sack flies (the chest the
   // elite drops often opens as it falls, a level-up, ⏸) puts its light out, and it lights up
   // again once the run goes on, so nothing hides it. When the run is over they are all in the row.
-  const SACK_LIGHT = 0.7, SACK_LAND = 1.25; // seconds: the light, then the flight to its place
+  // Six coins flip over it as it lights up (plan.md 2.8): how many land face up is its stars (items.js
+  // coins), then it flies. A coin face up is solid with its square hole; face down only a dashed ring.
+  const SACK_LIGHT = 1.4, SACK_LAND = 1.95; // seconds: the light and the coins, then the flight to its place
 
-  /** A sack: its picture and its stars in its rarity's frame. cls: 'hud-sack' in the row, 'sack-fly' as it falls. */
-  function sackTile(rare, cls) {
+  /** Six coins in a row: bit i of mask set = coin i face up. flip: they spin as they land. */
+  function coinRow(mask, flip) {
+    const row = el('span', 'sack-coins' + (flip ? ' flip' : ''));
+    row.setAttribute('aria-hidden', 'true');
+    for (let i = 0; i < 6; i++) {
+      const coin = el('span', 'coin ' + ((mask >> i) & 1 ? 'up' : 'down'));
+      coin.style.setProperty('--i', String(i));
+      row.append(coin);
+    }
+    return row;
+  }
+
+  /** A sack: its picture and its stars in its rarity's frame. cls: 'hud-sack' in the row, 'sack-fly' as it falls (coins: the six over it). */
+  function sackTile(rare, cls, coins) {
     const box = el('span', cls + ' r' + rare), frame = el('span', 'sack-frame'), stars = el('span', 'sack-stars', RARE_MARK[rare]);
     stars.setAttribute('aria-hidden', 'true');
     const inRow = cls === 'hud-sack';
     frame.append(stars, pic('sack', inRow ? 'sack' : 'sackFly', '')); // the stars on top, as in the bag
     if (inRow) box.append(frame);
-    else { const pop = el('span', 'sack-pop'); pop.append(frame); box.append(pop); } // it pops up, then the whole of it flies
+    else { const pop = el('span', 'sack-pop'); pop.append(coinRow(coins, true), frame); box.append(pop); } // it pops up under its coins, then the whole of it flies
     return box;
   }
 
@@ -1934,7 +1974,7 @@
     }
     f.x = Math.max(30, Math.min(VW - 30, dx + VW / 2));
     f.y = Math.max(30, Math.min(VH - 30, dy + VH / 2));
-    f.el = sackTile(f.e.rare, 'sack-fly');
+    f.el = sackTile(f.e.rare, 'sack-fly', Items.coins(state.fair.commitment, f.e.k, f.e.rare));
     f.el.style.left = f.x + 'px';
     f.el.style.top = f.y + 'px';
     $('hud').append(f.el);
@@ -3797,7 +3837,7 @@
     if (lobby && c && lobby.me.heroId !== c.job) {
       lobby.me.heroId = c.job;
       warmPlace = mapPick(c);
-      warmFor = c.id + ' ' + warmPlace;
+      warmFor = warmKey(c, warmPlace);
       warmed = warmedPics = false;
     }
     meSig = '';
@@ -4155,6 +4195,8 @@
       const back = el('div', 'loot-back'); // face down: the sack as it fell, its stars and its rarity's word
       const stars = el('span', 'stars', RARE_MARK[it.rare]);
       stars.setAttribute('aria-hidden', 'true');
+      const k = Number(String(it.src && it.src.draw).replace('sack.', ''));
+      if (it.src && Number.isInteger(k)) back.append(coinRow(Items.coins(it.src.seal, k, it.rare), false)); // the coins it fell under
       back.append(stars, pic('sack', 'prize', ''), el('span', 'rare-word', t('rare.' + it.rare)));
       const front = el('div', 'loot-front');
       const art = el('span', 'loot-pic');
@@ -4180,6 +4222,7 @@
   /** 穿上: the piece goes on (the one it replaces stays in the bag); every card's ▲ ▼ and button follow. */
   function wearPiece(id) {
     if (!runChar || !changeSave((s) => Items.wear(s, runChar.id, id))) return;
+    if (gearChanged()) heroWarm = false; // you look different now: draw you ahead for 再出發
     const focusAt = [...$('lootCards').querySelectorAll('button')].findIndex((b) => b === document.activeElement);
     renderLoot(false, 0);
     const btns = $('lootCards').querySelectorAll('button');
@@ -4533,6 +4576,7 @@
     const slot = Items.BASES[it.base].slot, off = c0.gear[slot] === id;
     const before = bagNumbers(c0).map((x) => x[1]);
     if (!changeSave((s) => (off ? Items.takeOff(s, curId, slot) : Items.wear(s, curId, id)))) return;
+    gearChanged();
     renderBag();
     const c = curChar(), after = c ? bagNumbers(c).map((x) => x[1]) : before;
     if (!reduceMotion) [...$('bagNums').children].forEach((n, i) => n.classList.toggle('bump', before[i] !== after[i]));
@@ -4824,7 +4868,7 @@
     Core.surrender(state);
     syncPhase();
   });
-  $('btnAgain').addEventListener('click', () => startRun(state ? state.stage : 'beckon')); // the same place again
+  $('btnAgain').addEventListener('click', () => { if (heroWarm !== true) warmHero(50); startRun(state ? state.stage : 'beckon'); }); // the same place again
   $('btnLobby').addEventListener('click', () => showLobby());
   $('btnVerify').addEventListener('click', runVerify);
   // You in the corner open your skills (with the tree's switch off, it only shows you).

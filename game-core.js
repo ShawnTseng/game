@@ -1180,7 +1180,7 @@
     if (id === 'none') return null;
     const sack = { kind: kind, type: e.type, t: st.time, k: entry.n, table: table, id: id, rare: Number(id.slice(id.lastIndexOf('.') + 1)) };
     st.sacks.push(sack);
-    pushEvent(st, { t: 'sack', kind: kind, rare: sack.rare, x: e.x, y: e.y });
+    pushEvent(st, { t: 'sack', kind: kind, rare: sack.rare, k: sack.k, x: e.x, y: e.y }); // k: its number, for the coins over it (items.js coins)
     return sack;
   }
 

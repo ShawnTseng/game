@@ -1,8 +1,9 @@
 /*
- * items.js: gear (items.md). Elites and the boss leave a sack, drawn the moment it falls
- * (game-core.js dropSack, from the tables lootRules names), so it shows its rarity at once; it
- * is turned over when the run ends, and what it holds is a piece of gear a character can put on. Pure logic: no DOM and no display
- * text; game.js draws, i18n.js names (eq.<base>, rare.<n>).
+ * items.js: gear (plan.md 2.8). Elites may leave a sack and the boss always does, drawn the moment it
+ * falls (game-core.js dropSack, from the tables lootRules names), so it shows its rarity at once:
+ * six coins flip over it, and how many land face up is its stars (coins). It is turned over when
+ * the run ends, and what it holds is a piece of gear a character can put on. Pure logic: no DOM and
+ * no display text; game.js draws, i18n.js names (eq.<base>, rare.<n>).
  *
  * Browser: plain <script> after fair.js and game-core.js; sets globalThis.Items.
  * Node: require it; it requires ./fair.js and ./game-core.js itself.
@@ -13,12 +14,11 @@
  *          number for the pieces of 12/6, drawn after the run)
  *   v      the record's format (ITEM_V)
  *   base   what it is: a key of BASES (its slot, its job for a weapon, its look)
- *   lv     the level of the place it came from (Core.STAGES[id].level: the first mountain 1, the
- *          next one 2); the place's
- *          pieces are its level's, never a monster's (systems.md)
- *   rare   rarity: 1 普通, 2 精良, 3 稀有, 4 傳說 (gear and cards share these four, systems.md)
- *   plus   強化, 0 until that step (roadmap 13)
- *   holes  one entry per hole, null while empty (a card later, roadmap 12); how many follows the rarity
+ *   lv     the level of the place it came from (STAGES[stage].lv, Core.STAGES' level: the first
+ *          mountain 1, the next one 2); the place's pieces are its level's, never a monster's (plan.md 2.8)
+ *   rare   rarity: 1 普通, 2 精良, 3 稀有, 4 傳說 (everything that drops shares these four, plan.md 2.10)
+ *   plus   強化, 0 until that step
+ *   holes  one entry per hole, null while empty (a beast's charm goes in later, plan.md 2.9); how many follows the rarity
  *   src    where it came from: { how: 'drop', at (local day), char, job, stage, from (the monster
  *          type), run (the save's run number), seal, draw, table }
  *
@@ -49,36 +49,49 @@
   const ITEM_V = 1;
   const SLOTS = Object.freeze(['hand', 'body', 'head']);
   const RARITIES = Object.freeze([1, 2, 3, 4]);
-  const HOLES = Object.freeze([0, 1, 1, 2]); // by rarity: the rarer, the more (systems.md, 0 to 2)
+  const HOLES = Object.freeze([0, 1, 1, 2]); // by rarity: the rarer, the more (plan.md 2.9, 0 to 2)
   const SURE_AFTER = 2; // after this many elite draws in a row that left no sack, the next one leaves one
   const BAG_MAX = 200;  // pieces not worn, all characters together; past it the plainest, oldest go
 
   // What one piece adds, by its level (the highest row not above it) and rarity 1 to 4.
   // hand: the job's own attack +%; body: max HP +; head: move speed +%. Kept small: a quarter more
   // damage is 22 to 42 points of win rate (jobs.md), and levels and skills add to the same sums.
+  // Each level up the map adds half of the first one's (plan.md 2.8 gives the first; the next place
+  // is about 1.3 times as hard and gives 1.49 times the experience, so its set is 1.5 times as strong).
   const STATS = deepFreeze({
     1: { hand: [4, 8, 12, 16], body: [8, 16, 24, 32], head: [2, 4, 6, 8] },
+    2: { hand: [6, 12, 18, 24], body: [12, 24, 36, 48], head: [3, 6, 9, 12] },
   });
   const SLOT_STAT = Object.freeze({ body: 'player.hp', head: 'player.speed' });
 
-  // Every piece there is. stage: the place it belongs to; job: a weapon's job; from: the monster a
-  // signature piece belongs to (the rest drop from any elite or boss of the place); look: how
-  // world-art.js draws it on a character. Bases are only ever added: an old one keeps its meaning.
+  // Every piece there is: one set a place, named for what the old book says its mountain has plenty of
+  // (plan.md 2.8: gear goes by the place's level, never by a monster; a beast carries only its charm).
+  // The weapon is of the place's wood, the hat of its metal, the clothes of what grows there:
+  //   招搖山 「多桂，多金玉」, 祝餘 grows there: cassia wood, a gold-and-jade circlet, a 祝餘 grass cloak
+  //   迷穀林 堂庭山「多棪木」, 杻陽山「其陽多赤金」, 迷穀「其狀如榖而黑理」 (榖's bark is made into
+  //          cloth): redapple wood (棪's fruit is like an apple, but red), a red-gold crown, a barkcloth coat
+  // stage: the place it belongs to; job: a weapon's job; look: how world-art.js and pixel-art.js draw
+  // it on a character (and by itself). Bases are only ever added: an old one keeps its meaning (from
+  // block 4 on: gear was off in this world until then, so no save holds the names it replaced).
   const BASES = deepFreeze({
-    'beckon.sword': { slot: 'hand', job: 'swordsman', stage: 'beckon', look: 'seaglass' },
-    'beckon.bow': { slot: 'hand', job: 'lookout', stage: 'beckon', look: 'driftwood' },
-    'beckon.staff': { slot: 'hand', job: 'stargazer', stage: 'beckon', look: 'coral' },
-    'beckon.lamp': { slot: 'hand', job: 'lamplighter', stage: 'beckon', look: 'shell' },
-    'beckon.vest': { slot: 'body', stage: 'beckon', look: 'stripe' },
-    'beckon.hat': { slot: 'head', stage: 'beckon', look: 'straw' },
-    'backeye.crest': { slot: 'head', stage: 'beckon', from: 'backeye', look: 'fincrest' },
-    'floodmoan.cape': { slot: 'body', stage: 'beckon', from: 'floodmoan', look: 'seaweed' },
-    'floodmoan.hat': { slot: 'head', stage: 'beckon', from: 'floodmoan', look: 'treehat' },
+    'beckon.sword': { slot: 'hand', job: 'swordsman', stage: 'beckon', look: 'cassia' },
+    'beckon.bow': { slot: 'hand', job: 'lookout', stage: 'beckon', look: 'cassiaBow' },
+    'beckon.staff': { slot: 'hand', job: 'stargazer', stage: 'beckon', look: 'cassiaStaff' },
+    'beckon.lamp': { slot: 'hand', job: 'lamplighter', stage: 'beckon', look: 'cassiaLamp' },
+    'beckon.cloak': { slot: 'body', stage: 'beckon', look: 'grasscloak' },
+    'beckon.circlet': { slot: 'head', stage: 'beckon', look: 'goldjade' },
+    'wayglow.sword': { slot: 'hand', job: 'swordsman', stage: 'wayglow', look: 'apple' },
+    'wayglow.bow': { slot: 'hand', job: 'lookout', stage: 'wayglow', look: 'appleBow' },
+    'wayglow.staff': { slot: 'hand', job: 'stargazer', stage: 'wayglow', look: 'appleStaff' },
+    'wayglow.lamp': { slot: 'hand', job: 'lamplighter', stage: 'wayglow', look: 'appleLamp' },
+    'wayglow.coat': { slot: 'body', stage: 'wayglow', look: 'barkcloth' },
+    'wayglow.crown': { slot: 'head', stage: 'wayglow', look: 'redgold' },
   });
 
   // Each place: its level and its public loot tables (fair.js LOOT_TABLES).
   const STAGES = deepFreeze({
-    beckon: { lv: 1, elite: 'beckon.elite.1', sure: 'beckon.elite.sure.1', boss: 'beckon.boss.1' },
+    beckon: { lv: 1, elite: 'beckon.elite.2', sure: 'beckon.elite.sure.2', boss: 'beckon.boss.2' },
+    wayglow: { lv: 2, elite: 'wayglow.elite.1', sure: 'wayglow.elite.sure.1', boss: 'wayglow.boss.1' },
   });
 
   // ---------------------------------------------------------------- pieces
@@ -109,19 +122,41 @@
   function stageBase(stage, slot, job) {
     for (const id of Object.keys(BASES)) {
       const b = BASES[id];
-      if (b.stage === stage && !b.from && b.slot === slot && (slot !== 'hand' || b.job === job)) return id;
+      if (b.stage === stage && b.slot === slot && (slot !== 'hand' || b.job === job)) return id;
     }
     return null;
   }
 
-  /** A loot result ('head.2', 'backeye.crest.3', 'none') as { base, rare }, or null for 'none' (no sack fell). */
+  /** A loot result ('head.2', 'none') as { base, rare }: the place's piece for that slot (a weapon the job's own); null for 'none' (no sack fell). */
   function resolve(resultId, stage, job) {
     if (resultId === 'none') return null;
     const dot = resultId.lastIndexOf('.');
-    const head = resultId.slice(0, dot), rare = Number(resultId.slice(dot + 1));
-    const base = SLOTS.indexOf(head) >= 0 ? stageBase(stage, head, job) : head;
-    if (!base || !BASES[base] || RARITIES.indexOf(rare) < 0) throw new Error('unknown loot result ' + resultId);
+    const slot = resultId.slice(0, dot), rare = Number(resultId.slice(dot + 1));
+    const base = SLOTS.indexOf(slot) >= 0 ? stageBase(stage, slot, job) : null;
+    if (!base || RARITIES.indexOf(rare) < 0) throw new Error('unknown loot result ' + resultId);
     return { base: base, rare: rare };
+  }
+
+  // The six coins over a sack as it falls (plan.md 2.8, 2.10): face up 0 to 3 is 普通, 4 精良, 5 稀有,
+  // 6 傳說, and the loot tables weigh each rarity as six fair coins do (fair.js coinRows: 42, 15, 6, 1
+  // in 64). The sack's draw gives the rarity; which coins show face up is one of the ways six coins
+  // can land for it, picked evenly from the run's seal and the sack's number (looks only: the draw
+  // itself is fair.js's, checked after the run), so the coins land as six real coins would.
+  const COIN_SETS = (function () {
+    const out = { 1: [], 2: [], 3: [], 4: [] };
+    for (let m = 0; m < 64; m++) {
+      let up = 0;
+      for (let b = m; b; b >>= 1) up += b & 1;
+      out[up <= 3 ? 1 : up - 2].push(m);
+    }
+    return out;
+  })();
+  /** The coins over the run's k-th sack of rarity rare: six bits, bit i set when coin i lands face up. */
+  function coins(commitment, k, rare) {
+    const set = COIN_SETS[rare];
+    if (!set) return 0;
+    const h = Fair.sha256('coins|' + String(commitment).toLowerCase() + '|sack.' + k);
+    return set[(((h[0] << 24) | (h[1] << 16) | (h[2] << 8) | h[3]) >>> 0) % set.length];
   }
 
   /** A piece from a draw has an id anyone can work out: SHA-256('item|' + seal + '|' + draw), its first 16 bytes. */
@@ -225,7 +260,7 @@
     return st.v > was ? 1 : st.v < was ? -1 : 0;
   }
 
-  // The bag's order of slots: top to bottom on a character (items.md: by slot, then level).
+  // The bag's order of slots: top to bottom on a character (plan.md 2.8: by slot, then level).
   const BAG_ORDER = Object.freeze(['head', 'body', 'hand']);
 
   /**
@@ -350,6 +385,7 @@
     canWear: canWear,
     stageBase: stageBase,
     resolve: resolve,
+    coins: coins,
     idFromDraw: idFromDraw,
     makeItem: makeItem,
     lootRules: lootRules,

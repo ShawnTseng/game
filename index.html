@@ -6,7 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>拾遺</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="style.css?v=4858bee">
+<link rel="stylesheet" href="style.css?v=07ca74d">
 </head>
 <body>
 <canvas id="game"></canvas>
@@ -203,6 +203,25 @@
         <b id="endPlace" class="end-place"></b>
         <h2 id="endTitle" class="end-title"></h2>
       </div>
+      <!-- What the run gave comes first (12/11): the level and its bar, then the cards in one row beside
+           it, so the bar fills and the cards turn in reading order; under them what the run did and
+           what the beasts left. A phone stacks them in the same order. -->
+      <div class="end-gain">
+        <div class="end-lv">
+          <div id="lvBox" class="lv-box hidden">
+            <div class="lv-row"><span id="lvNum" class="lv-num"></span><span id="lvUp" class="lv-up hidden" data-i18n="end.lvUp"></span></div>
+            <span id="lvBar" class="lv-bar"><i></i></span>
+            <span id="lvGain" class="lv-gain"></span>
+          </div>
+          <p class="sp-line hidden" id="spLine"></p>
+        </div>
+        <!-- What the run dropped: a card per piece (face down, the sack as it fell; then turned over:
+             its rarity, the piece, its name, what it adds, 穿上), or 這局沒掉裝備 where gear can drop. -->
+        <div id="endLoot" class="end-loot hidden" role="group">
+          <div id="lootCards" class="loot-cards"></div>
+          <p id="lootNone" class="loot-none hidden" data-i18n="loot.none"></p>
+        </div>
+      </div>
       <div class="end-body">
         <div class="end-did">
           <div class="end-nums">
@@ -219,22 +238,10 @@
           </div>
         </div>
         <div class="end-got">
-          <div id="lvBox" class="lv-box hidden">
-            <div class="lv-row"><span id="lvNum" class="lv-num"></span><span id="lvUp" class="lv-up hidden" data-i18n="end.lvUp"></span></div>
-            <span id="lvBar" class="lv-bar"><i></i></span>
-            <span id="lvGain" class="lv-gain"></span>
-          </div>
-          <p class="sp-line hidden" id="spLine"></p>
           <!-- What the beasts left (獸身上的東西, book.js), under its name: a card per kind defeated,
                turning over once the bar has filled: the charm in its frame, its name and stars, and
                ✓ 拿到了 or 沒掉 with how soon the sure one comes; a page this run filled says what it gives. -->
           <div id="endCharms" class="end-charms hidden" role="group"></div>
-          <!-- What the run dropped: a card per piece (face down, the sack as it fell; then turned over:
-               its rarity, the piece, its name, what it adds, 穿上), or 這局沒掉裝備 where gear can drop. -->
-          <div id="endLoot" class="end-loot hidden" role="group">
-            <div id="lootCards" class="loot-cards"></div>
-            <p id="lootNone" class="loot-none hidden" data-i18n="loot.none"></p>
-          </div>
         </div>
       </div>
       <!-- A run's own draws stay sealed and checked in code, one ⓘ away; only odds that stay with the
@@ -463,25 +470,25 @@
   </div>
 </section>
 
-<script src="fair.js?v=4858bee"></script>
-<script src="i18n.js?v=4858bee"></script>
-<script src="skills.js?v=4858bee"></script>
-<script src="game-core.js?v=4858bee"></script>
-<script src="regions.js?v=4858bee"></script>
-<script src="items.js?v=4858bee"></script>
-<script src="lobby.js?v=4858bee"></script>
-<script src="book.js?v=4858bee"></script>
-<script src="auto.js?v=4858bee"></script>
-<script src="save.js?v=4858bee"></script>
-<script src="world-art.js?v=4858bee"></script>
-<script src="stage-art.js?v=4858bee"></script>
-<script src="job-art.js?v=4858bee"></script>
-<script src="pixel-art.js?v=4858bee"></script>
-<script src="map.js?v=4858bee"></script>
-<script src="sound/sounds.js?v=4858bee"></script>
-<script src="sound/engine.js?v=4858bee"></script>
-<script src="qr.js?v=4858bee"></script>
-<script src="cloud.js?v=4858bee"></script>
-<script src="game.js?v=4858bee"></script>
+<script src="fair.js?v=07ca74d"></script>
+<script src="i18n.js?v=07ca74d"></script>
+<script src="skills.js?v=07ca74d"></script>
+<script src="game-core.js?v=07ca74d"></script>
+<script src="regions.js?v=07ca74d"></script>
+<script src="items.js?v=07ca74d"></script>
+<script src="lobby.js?v=07ca74d"></script>
+<script src="book.js?v=07ca74d"></script>
+<script src="auto.js?v=07ca74d"></script>
+<script src="save.js?v=07ca74d"></script>
+<script src="world-art.js?v=07ca74d"></script>
+<script src="stage-art.js?v=07ca74d"></script>
+<script src="job-art.js?v=07ca74d"></script>
+<script src="pixel-art.js?v=07ca74d"></script>
+<script src="map.js?v=07ca74d"></script>
+<script src="sound/sounds.js?v=07ca74d"></script>
+<script src="sound/engine.js?v=07ca74d"></script>
+<script src="qr.js?v=07ca74d"></script>
+<script src="cloud.js?v=07ca74d"></script>
+<script src="game.js?v=07ca74d"></script>
 </body>
 </html>

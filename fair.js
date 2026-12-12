@@ -278,40 +278,45 @@
   ]);
 
   /**
-   * The loot tables (items.md): what a sack holds. A sack is drawn the moment its elite or boss
+   * The loot tables (plan.md 2.8): what a sack holds. A sack is drawn the moment its elite or boss
    * falls, with the run's seal, on a line of draws of its own (drawSack), so the level-up and
    * chest draws keep their numbers. A table is never changed in place: a new one gets a new name (the
-   * number at the end). A result id is a piece and its rarity (1 普通 to 4 傳說): '<slot>.<rarity>'
-   * is the place's own piece for that slot (a weapon is the job's own), '<base>.<rarity>' a
-   * monster's signature piece; 'none' means no sack falls. label is the same language-neutral key;
-   * w is the public weight.
+   * number at the end). A result id is a slot and a rarity (1 普通 to 4 傳說): '<slot>.<rarity>' is
+   * the place's own piece for that slot (a weapon is the job's own, items.js); 'none' means no sack
+   * falls. label is the same language-neutral key; w is the public weight.
    */
   function lootRows(rows) {
     return Object.freeze(rows.map(function (r) {
       return Object.freeze({ id: r[0], label: r[0], category: 'loot', w: r[1] });
     }));
   }
-  const BECKON_ELITE = [
-    ['hand.1', 16], ['body.1', 16], ['head.1', 16],
-    ['hand.2', 8], ['body.2', 8], ['head.2', 8],
-    ['hand.3', 2], ['body.3', 2], ['head.3', 2],
-    ['backeye.crest.3', 3], ['backeye.crest.4', 1],
-  ];
+  // Every slot alike, each rarity as six fair coins land (plan.md 2.10: 0 to 3 face up 普通, 4 精良,
+  // 5 稀有, 6 傳說, that is 42, 15, 6 and 1 in 64); the coins themselves show over the sack (items.js coins).
+  const COIN_WEIGHTS = [42, 15, 6, 1];
+  function coinRows() {
+    const rows = [];
+    COIN_WEIGHTS.forEach(function (w, i) {
+      for (const slot of ['hand', 'body', 'head']) rows.push([slot + '.' + (i + 1), w]);
+    });
+    return rows;
+  }
+  // An elite's sack is empty 59% of the time (276 in 468), as the first tables' (118 in 200) were.
+  // The first tables (beckon.elite.1, beckon.elite.sure.1, beckon.boss.1) went: they never went live
+  // (gear was off until block 4) and no save or log ever named them, so nothing needs them to check.
+  // From here on a table is never removed or changed: test-fair pins each one's rows.
+  const EMPTY = 276;
   const LOOT_TABLES = Object.freeze({
-    // A Backeye's sack: empty a bit more often than not; its fin crest now and then.
-    'beckon.elite.1': lootRows([['none', 118]].concat(BECKON_ELITE)),
-    // The same without the empty sack: a character's first Backeye, and after two empty
+    // 招搖山. An elite's (猼訑's) sack: empty a bit more often than not.
+    'beckon.elite.2': lootRows([['none', EMPTY]].concat(coinRows())),
+    // The same without the empty sack: a character's first elite of the place, and after two empty
     // sacks in a row (the count is kept in the save, items.js).
-    'beckon.elite.sure.1': lootRows(BECKON_ELITE),
-    // Floodmoan's sack: always a piece; its seaweed cape and sapling hat now and then.
-    'beckon.boss.1': lootRows([
-      ['hand.1', 20], ['body.1', 20], ['head.1', 20],
-      ['hand.2', 25], ['body.2', 25], ['head.2', 25],
-      ['hand.3', 15], ['body.3', 15], ['head.3', 15],
-      ['hand.4', 2], ['body.4', 2], ['head.4', 2],
-      ['floodmoan.cape.3', 6], ['floodmoan.cape.4', 1],
-      ['floodmoan.hat.3', 6], ['floodmoan.hat.4', 1],
-    ]),
+    'beckon.elite.sure.2': lootRows(coinRows()),
+    // The boss's (長右's) sack: always a piece.
+    'beckon.boss.2': lootRows(coinRows()),
+    // 迷穀林: the same odds; its pieces are its own set, a level up (items.js).
+    'wayglow.elite.1': lootRows([['none', EMPTY]].concat(coinRows())),
+    'wayglow.elite.sure.1': lootRows(coinRows()),
+    'wayglow.boss.1': lootRows(coinRows()),
   });
 
   /**
