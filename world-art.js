@@ -4,8 +4,9 @@
  * widths in PALETTE, the regions marked <palette-checked> held to them by test-palette.mjs;
  * WorldArt.pen lends that pen to stage-art.js and job-art.js.
  *
- *   jobs      swordsman (the Swordsman, man and woman, in the pen; handed) lookout stargazer lamplighter
- *             dancer: seen from above at a slant, picture-book people about 4 heads tall
+ *   jobs      swordsman (the Swordsman, man and woman, in the pen; handed), lookout (the Archer on the
+ *             same body, in the pen; handed); stargazer lamplighter dancer: seen from above at a
+ *             slant, picture-book people about 4 heads tall
  *   monsters  招搖山's beasts in the pen (block1.md): whiteear = 狌狌, spurpig = 狸力, oxfin = 鯥,
  *             woodsplit = 旋龜, backeye = 猼訑 (elite), floodmoan = 長右 (boss); their small pictures are
  *             their heads
@@ -26,7 +27,8 @@
  *                                       sprites were centred on; o is optional:
  *     size   box in world units (default WorldArt.SIZE[code])
  *     t      seconds, for looping motion; phase 0..1 to keep a crowd out of step
- *     facing 1 right (default) or -1 left
+ *     facing 1 right (default) or -1 left; legFacing: the legs' own way (the Archer shooting back as
+ *            she runs turns only her upper half)
  *     anim   jobs: 'idle' 'walk' 'attack' 'hurt'; at = seconds since attack or hurt began
  *     flash  white hit flash          tier  light: 0 small, 1, 2 big
  *     look   jobs: { sex, face, hair, hairColor, skin } (char.js names; sex m or f, else the job's own)
@@ -1959,6 +1961,16 @@
     const RIB_INK = mixInk('per', 'key', 0.15), SNAIL_INK = mixInk('ochre', 'cream', 0.45), WHORL_INK = mixInk('brown', 'key', 0.2);
     const CLOAK_INK = mixInk('green', 'key', 0.18), GRAIN_INK = mixInk('key', 'brown', 0.25);
     const RED_GOLD_INK = mixInk('ochre', 'per', 0.55);
+    // The Archer (block 5) in the same pen and on the same body: green to his blue and her cream, a
+    // quiver on the back for his basket and her bag, a longbow in the near hand held slanting out from
+    // the body (art-bible 4: never across the face), and no headband: a feather in his hair, an ochre
+    // tie in hers. Told from the Swordsman by the bow and the quiver first, then the green.
+    const WEAR_BOW = {
+      m: { coat: IK.green, collar: IK.cream, sash: IK.brown, legs: IK.hair },
+      f: { coat: IK.green, collar: IK.cream, sash: IK.ochre, legs: IK.brown },
+    };
+    const BOW_INK = { cassiaBow: BLADE_INK.cassia, appleBow: BLADE_INK.apple, planeBow: BLADE_INK.plane };
+    const QUIVER_INK = mixInk('brown', 'key', 0.2);
 
     // How he moves (art-bible 5). Every frame is two halves drawn apart: the legs (legsOf) and the rest
     // (upper), so a cut or a hit can go on over legs that keep running and no foot slides (World.draw
@@ -2008,6 +2020,22 @@
       [0.6, 6, 35, -67, 90, -16, -58, 'focus', 2, -3, 2, [0, -1], 1, 0, 1],
       [0.8, 1, -4, -74, -25, -15, -56, 'normal', 2, -3, 1, [1, 0], 1, 1, 0.75],
     ];
+    // The Archer's shot ('attack'; she has no backhand: she turns to the monster, and running she turns
+    // only the upper half, the legs running on): the bow comes up in the near hand, the far hand nocks
+    // and draws to the chest, looses on frame 3 (where the game lets the arrow go) and lets the bow
+    // down. The bow stands out in front at shoulder height, below the face. Per frame: as SWING (the
+    // near hand holds the bow at its grip, its angle 0 upright and + its top leaning forward), then
+    // [how far the string is drawn 0..1, an arrow on it].
+    const SHOOT = [
+      [0.3, 2, 27, -66, 14, 22, -67, 'focus', 2, -1, 0, [0, 1], 0.1, 1],
+      [0.5, 1, 32, -71, 10, 13, -71, 'focus', 3, -1.5, 0.5, [0, 1], 0.6, 1],
+      [0.4, 0, 35, -73, 8, 5, -73, 'focus', 3, -2, 1, [0, 1], 1, 1],
+      [0, 3, 35, -73, 8, -3, -75, 'focus', 3, -2, 1.5, [0, 1], 0, 0],
+      [0, 3, 31, -69, 12, -6, -69, 'normal', 2.5, -1.5, 1, [0, 1], 0, 0],
+      [0, 2, 25, -62, 18, -9, -60, 'normal', 1.5, -1, 0.5, [0, 1], 0, 0],
+    ];
+    /** The cuts a job's art has: the Swordsman's strokes, the Archer's shot. */
+    const strokesOf = (job) => (job === 'lookout' ? { attack: SHOOT } : SWING);
     // Hit: he flinches where he stands, whichever side it came from: ducks, pulls his hands in, then
     // straightens. [bob, lean, tilt, sword hand x, y, sword angle, other hand x, y, flash]
     const HURT = [
@@ -2025,9 +2053,10 @@
     const GAIT = [[1, 0], [0, 0], [-1, 0], [-1.15, 6.5], [-0.35, 9], [0.45, 7], [1.05, 3.6], [1.2, 1.2]]; // one foot: [x in strides, lift]
     const RUN_BOB = [3, 4.2, 3, 1.8, 3, 4.2, 3, 1.8];
     const REST = 25;
-    /** The upper half's pose: everything but the legs. */
-    function upper(anim, f, R) {
-      const P = { x: 0, bob: 0, lean: 2, tilt: 0, wh: R.wn.slice(), oh: R.wf.slice(), wa: REST, face: 'normal', sway: 0, flash: 0, eln: [1, 0], mir: 0, behind: 0, blade: 1 };
+    /** The upper half's pose: everything but the legs (job: whose cuts; the Swordsman's by default). */
+    function upper(anim, f, R, job) {
+      const P = { x: 0, bob: 0, lean: 2, tilt: 0, wh: R.wn.slice(), oh: R.wf.slice(), wa: REST, face: 'normal', sway: 0, flash: 0, eln: [1, 0], mir: 0, behind: 0, blade: 1, pull: 0, nock: 0, front: 0 };
+      const SWING = strokesOf(job);
       if (anim === 'idle') {
         const s = Math.sin((f / 8) * TAU);
         P.bob = 0.7 * s; P.wh[1] += 0.6 * s; P.oh[1] += 0.5 * s; P.tilt = 1.2 * s; P.wa += 1.5 * s; P.sway = s;
@@ -2042,16 +2071,19 @@
         const K = (SWING[anim] || WHIRL)[f];
         P.bob = K[0]; P.lean = K[1]; P.wh = [K[2], K[3]]; P.wa = K[4]; P.oh = [K[5], K[6]]; P.face = K[7]; P.sway = K[10]; P.eln = K[11];
         if (anim === 'whirl') { P.mir = K[12]; P.behind = K[13]; P.blade = K[14]; }
+        if (job === 'lookout') { P.pull = K[12]; P.nock = K[13]; P.front = 1; } // her drawing hand comes out over the chest
       } else if (anim === 'hurt') {
         const K = HURT[f];
         P.bob = K[0]; P.lean = K[1]; P.tilt = K[2]; P.wh = [K[3], K[4]]; P.wa = K[5]; P.oh = [K[6], K[7]]; P.flash = K[8];
         P.face = f < 3 ? 'hurt' : 'normal'; P.sway = [2, 1.4, 0.8, 0][f];
       }
+      if (job === 'lookout' && !SWING[anim]) P.wa -= 13; // the bow hangs straighter than the sword, its foot clear of the legs
       return P;
     }
     /** The legs' pose: the hips' drop and where each ankle goes. */
-    function legsOf(anim, f, R) {
+    function legsOf(anim, f, R, job) {
       const P = { x: 0, bob: 0, an: R.an.slice(), af: R.af.slice(), flash: 0, mir: 0 };
+      const SWING = strokesOf(job);
       if (anim === 'walk') {
         const n = GAIT[f], fr = GAIT[(f + 4) % 8];
         P.bob = RUN_BOB[f];
@@ -2100,6 +2132,39 @@
       shp(g, oval(0, 5.8, 1.7, 1.6, 10), 'ochre', { flat: true, line: DT * 1.3, sd: sd + 4 });
       g.restore();
     }
+    /**
+     * The Archer's longbow held at its grip in W, its top leaning a degrees forward: two limbs curving
+     * back toward her at the tips, a cream wrap at the grip, the string straight between the tips, or
+     * drawn back to the drawing hand H with an arrow on it (nock), its head past the bow.
+     */
+    function longbow(g, W, a, sd, wood, H, nock) {
+      const c = Math.cos(a * D), s = Math.sin(a * D), at = (x, y) => [W[0] + x * c - y * s, W[1] + x * s + y * c];
+      const L = 28, top = [[-5, -L], [-1.6, -L * 0.78], [1.1, -L * 0.5], [1.5, -L * 0.25], [0.8, 0]];
+      const T1 = at(-5, -L), T2 = at(-5, L);
+      if (H && nock) {
+        const ux = W[0] - H[0], uy = W[1] - H[1], l = Math.hypot(ux, uy) || 1, dx = ux / l, dy = uy / l, tip = [W[0] + dx * 9, W[1] + dy * 9];
+        penLine(g, [H, tip], DT * 3, sd + 10, IK.key, 0);
+        penLine(g, [H, tip], DT * 1.2, sd + 11, IK.brown, 0);
+        shp(g, [[tip[0] + dx * 4.4, tip[1] + dy * 4.4], [tip[0] - dy * 2.2, tip[1] + dx * 2.2], [tip[0] + dx * 0.6, tip[1] + dy * 0.6], [tip[0] + dy * 2.2, tip[1] - dx * 2.2]], 'gray', { flat: true, line: DT * 1.2, sd: sd + 12 });
+        shp(g, [[H[0] + dx * 1, H[1] + dy * 1], [H[0] + dx * 5.4 - dy * 2.2, H[1] + dy * 5.4 + dx * 2.2], [H[0] + dx * 4, H[1] + dy * 4], [H[0] + dx * 5.4 + dy * 2.2, H[1] + dy * 5.4 - dx * 2.2]], 'cream', { flat: true, line: DT * 1.1, sd: sd + 13 });
+      }
+      penLine(g, H ? [T1, H, T2] : [T1, T2], DT * 0.9, sd + 1, null, 0);
+      g.save(); g.translate(W[0], W[1]); g.rotate(a * D);
+      shp(g, bone(top, 1.8, 3.6), wood || 'brown', { flat: true, line: DT * 1.5, sd: sd + 2 });
+      shp(g, bone(top.map(([x, y]) => [x, -y]), 1.8, 3.6), wood || 'brown', { flat: true, line: DT * 1.5, sd: sd + 3 });
+      shp(g, S2([[-1.4, -4.4], [3, -4.4], [3, 4.4], [-1.4, 4.4]]), 'cream', { flat: true, line: DT * 1.3, sd: sd + 4 });
+      g.restore();
+    }
+    /** The quiver on the Archer's back (for his basket, her bag): a brown tube slanting to the far hip, three arrows' feathers over its mouth. */
+    function quiver(g, sd) {
+      for (const [x, y, k] of [[-12.8, -96.4, 0], [-9.8, -98.6, 1], [-6.8, -95.8, 2]]) {
+        penLine(g, [[x + 0.8, y + 6], [x, y]], DT * 1.1, sd + 90 + k, null, 0);
+        shp(g, S2([[x, y + 1.4], [x - 1.9, y - 1.6], [x, y - 5.2], [x + 1.9, y - 1.6]]), 'cream', { flat: true, line: DT * 1.2, sd: sd + 93 + k });
+      }
+      shp(g, S2([[-13.4, -90], [-6.2, -91.2], [-11.4, -51.8], [-17.6, -52.4]]), 'brown', { sd: sd + 96 });
+      shp(g, oval(-9.8, -90.6, 3.8, 1.5, 14), QUIVER_INK, { flat: true, line: DT * 1.3, sd: sd + 97 });
+      for (const t of [0.3, 0.75]) { const y = -90.4 + t * 38.4; penLine(g, [[-13.4 - t * 4.2, y + 0.5], [-6.2 - t * 5.2, y - 0.7]], DT * 1.1, sd + 98 + t * 4, null, 0.2); }
+    }
     function leg(g, H, Kn, A, R, wear, s, sd) {
       shp(g, bone([H, Kn, A], R.leg[0], R.leg[1]), wear.legs, { sd: sd });
       const kk = [Kn[0] + (A[0] - Kn[0]) * 0.08, Kn[1] + (A[1] - Kn[1]) * 0.08];
@@ -2134,8 +2199,8 @@
       else if (expr === 'focus') penLine(g, [[hx - 1.4, -83], [hx + 1.4, -83]], DT * 1.1, sd + 54, null, 0);
       else penLine(g, [[hx - 1.6, -83.2], [hx, -82.5], [hx + 1.6, -83.2]], DT * 1.1, sd + 54, null, 0);
     }
-    /** The hair over the head (and a man's headband); behind: the long hair. */
-    function hairFront(g, style, hair, m, sd, hat) {
+    /** The hair over the head (and a man's headband; bow: the Archer's, none); behind: the long hair. */
+    function hairFront(g, style, hair, m, sd, hat, bow) {
       const hx = HX;
       if (m) {
         let cap = [];
@@ -2151,7 +2216,7 @@
         if (style === 'swept') penLine(g, [[hx - 5, -97.4], [hx - 1, -95.6], [hx + 3.4, -93.6]], DT, sd + 60, null, 0);
         if (style === 'short') MK.fur(g, hx - 2, -98, -Math.PI / 2 - 0.4, 2.2, 2, sd + 61, IK.cream);
         // the headband: per, across the brow, its two tails blowing back (a hat takes its place)
-        if (!hat) shp(g, S2([[hx - 8.4, -95.2], [hx, -97.8], [hx + 8.4, -95.2], [hx + 8.2, -93.2], [hx, -95.6], [hx - 8.2, -93.2]]), 'per', { flat: true, line: DT * 1.4, sd: sd + 53 });
+        if (!hat && !bow) shp(g, S2([[hx - 8.4, -95.2], [hx, -97.8], [hx + 8.4, -95.2], [hx + 8.2, -93.2], [hx, -95.6], [hx - 8.2, -93.2]]), 'per', { flat: true, line: DT * 1.4, sd: sd + 53 });
       } else {
         const cap = [[hx - 9.2, -80.6]];
         const wide = style === 'bob' ? 10.4 : 9.1, low = style === 'bob' ? -79.4 : -80.6;
@@ -2160,8 +2225,8 @@
         cap.push([hx + wide + 0.1, low], [hx + 6.9, low - 0.2], [hx + 7.4, -88], [hx + 6, -92.4], [hx + 3.2, -90.6], [hx + 0.6, -93.2], [hx - 2.4, -90.8], [hx - 5.6, -92.6], [hx - 7.2, -88], [hx - 6.8, low - 0.2]);
         shp(g, cap, hair, { flat: true, sd: sd + 52 });
         if (hat) { /* a hat takes her hair tie's place */ }
-        else if (style === 'tail') shp(g, S2([[hx - 8.6, -97.4], [hx - 5.4, -97.8], [hx - 4.8, -94.4], [hx - 8, -94]]), 'per', { flat: true, line: DT * 1.3, sd: sd + 53 });
-        else shp(g, S2([[hx + 4.4, -97.6], [hx + 7.4, -96], [hx + 6.6, -94.4], [hx + 3.8, -95.6]]), 'per', { flat: true, line: DT * 1.3, sd: sd + 53 });
+        else if (style === 'tail') shp(g, S2([[hx - 8.6, -97.4], [hx - 5.4, -97.8], [hx - 4.8, -94.4], [hx - 8, -94]]), bow ? 'ochre' : 'per', { flat: true, line: DT * 1.3, sd: sd + 53 });
+        else shp(g, S2([[hx + 4.4, -97.6], [hx + 7.4, -96], [hx + 6.6, -94.4], [hx + 3.8, -95.6]]), bow ? 'ochre' : 'per', { flat: true, line: DT * 1.3, sd: sd + 53 });
       }
       if (hat) gearHat(g, hat, sd);
     }
@@ -2183,10 +2248,15 @@
         shp(g, S2(band), SNAIL_INK, { flat: true, line: DT * 1.4, sd: sd + 64 });
       }
     }
-    function hairBack(g, style, hair, m, P, sd, hat) {
+    function hairBack(g, style, hair, m, P, sd, hat, bow) {
       const hx = HX, w = P.sway;
       if (m && hat) { /* no headband, no tails */ }
-      else if (m) {
+      else if (m && bow) {
+        // the Archer's feather, stuck in his hair behind the crown and leaning back, cream with an ink quill
+        const q = [[hx - 5, -95.6], [hx - 9.6, -102 + w * 0.2], [hx - 14.6 + w * 0.3, -107.6 + w * 0.4]];
+        shp(g, S2([[hx - 5.4, -95], [hx - 11.4, -100.4 + w * 0.2], [hx - 15.4 + w * 0.3, -108.4 + w * 0.4], [hx - 12 + w * 0.2, -103.2 + w * 0.2], [hx - 7.6, -98.2]]), 'cream', { flat: true, line: DT * 1.3, sd: sd + 56 });
+        penLine(g, q, DT, sd + 57, null, 0);
+      } else if (m) {
         // the headband's tails behind the head
         shp(g, S2([[hx - 7.6, -95.4], [hx - 13, -94.6 + w * 0.3], [hx - 18, -91.8 + w], [hx - 16.6, -89.8 + w], [hx - 12, -92 + w * 0.3], [hx - 7.8, -93]]), 'per', { flat: true, line: DT * 1.4, sd: sd + 54 });
         shp(g, S2([[hx - 7.4, -94.6], [hx - 12, -97.6 + w * 0.3], [hx - 15.8, -100.6 + w * 0.8], [hx - 13.8, -101.6 + w * 0.8], [hx - 10.4, -99], [hx - 7, -96.4]]), 'per', { flat: true, line: DT * 1.4, sd: sd + 55 });
@@ -2212,7 +2282,7 @@
       shp(g, pts, CLOAK_INK, { sd: sd + 3 });
       for (const x of [-11, -5, 1]) penLine(g, [[x + 1, -70], [x, y1 - 4]], DT, sd + 5 + x, null, 0.2);
     }
-    function torso(g, m, wear, skin, sd, gbody) {
+    function torso(g, m, wear, skin, sd, gbody, bow) {
       const hx = HX;
       shp(g, bone([[hx + 0.4, -83], [hx + 0.6, -75]], 5.6, 6.4), skin, { flat: true, sd: sd + 27 });
       const body = m ? [[-11.2, -76.4], [-3, -78.6], [6.5, -78.6], [13.8, -76], [14.6, -67.5], [12.6, -58], [11.6, -50], [12.8, -41], [1, -39.6], [-11.6, -41], [-10.8, -50], [-11.6, -60], [-12.6, -69]]
@@ -2230,8 +2300,16 @@
         penLine(g, [[-5.6, -51.5], [-4, -41]], DT, sd + 31, null, 0);
         shp(g, S2([[-11.4, -57.8], [1, -58.6], [12.4, -57.8], [12, -51.4], [1, -50.8], [-11, -51.6]]), wear.sash, { flat: true, sd: sd + 32 });
         shp(g, [[7, -52], [9.6, -52], [10.6, -42.5], [7.8, -43]], wear.sash, { flat: true, sd: sd + 33 });
-        // the basket's strap over the near shoulder
-        penLine(g, [[7.6, -78.4], [10.2, -70], [12.2, -63.5]], DT * 2.4, sd + 34, IK.brown, 0); penLine(g, [[7.6, -78.4], [10.2, -70], [12.2, -63.5]], DT * 0.8, sd + 35, null, 0);
+        // the basket's strap over the near shoulder (the Archer's quiver strap: across the chest from the far shoulder)
+        const strap = bow ? [[-7.6, -76.4], [1.5, -66], [11.6, -58.4]] : [[7.6, -78.4], [10.2, -70], [12.2, -63.5]];
+        penLine(g, strap, DT * 2.4, sd + 34, IK.brown, 0); penLine(g, strap, DT * 0.8, sd + 35, null, 0);
+      } else if (bow) {
+        // the Archer: her sash and its knot, the quiver's strap across her (no bag)
+        penLine(g, [[-2.2, -52.5], [-3.6, -31]], DT, sd + 31, null, 0); penLine(g, [[5.6, -52.5], [8, -31]], DT, sd + 34, null, 0);
+        shp(g, S2([[-7.8, -58.4], [1, -59], [9, -58.4], [8.6, -52.6], [1, -52], [-7.6, -52.8]]), wear.sash, { flat: true, sd: sd + 32 });
+        shp(g, S2([[3.6, -53.6], [6, -53.4], [7.8, -40.5], [5, -41]]), wear.sash, { flat: true, sd: sd + 33 });
+        shp(g, oval(5.2, -55.6, 2.5, 2.1, 10), wear.sash, { flat: true, sd: sd + 36 });
+        penLine(g, [[-7.6, -76.2], [1.5, -66.4], [9.4, -59]], DT * 2.4, sd + 37, IK.brown, 0); penLine(g, [[-7.6, -76.2], [1.5, -66.4], [9.4, -59]], DT * 0.8, sd + 38, null, 0);
       } else {
         penLine(g, [[-2.2, -52.5], [-3.6, -31]], DT, sd + 31, null, 0); penLine(g, [[5.6, -52.5], [8, -31]], DT, sd + 34, null, 0);
         shp(g, S2([[-7.8, -58.4], [1, -59], [9, -58.4], [8.6, -52.6], [1, -52], [-7.6, -52.8]]), wear.sash, { flat: true, sd: sd + 32 });
@@ -2243,12 +2321,12 @@
         penLine(g, [[6.8, -47.6], [16, -48]], DT, sd + 40, null, 0);
       }
     }
-    /** The head alone, centred on (0, 0) in head units (about 26 across). */
-    function bareHead(g, look, sd) {
+    /** The head alone, centred on (0, 0) in head units (about 26 across); bow: the Archer's (a feather, no headband). */
+    function bareHead(g, look, sd, bow) {
       const m = look.sex !== 'f', style = STYLE[m ? 'm' : 'f'][look.hair] || (m ? 'short' : 'tail'), hair = HAIR[look.hairColor] || IK.hair, skin = SKIN[look.skin] || IK.skin;
       g.save(); g.translate(-HX, 89.5);
       const P0 = { sway: 0 };
-      withCls('char', () => { hairBack(g, style, hair, m, P0, sd); face(g, look, m, 'normal', skin, sd); hairFront(g, style, hair, m, sd); });
+      withCls('char', () => { hairBack(g, style, hair, m, P0, sd, null, bow); face(g, look, m, 'normal', skin, sd); hairFront(g, style, hair, m, sd, null, bow); });
       g.restore();
     }
     function withCls(cls, fn) { const w0 = penW; penW = PALETTE.px[cls]; try { fn(); } finally { penW = w0; } }
@@ -2256,18 +2334,19 @@
     // a figure's soles 34 units below the point it stands on at size 100, its hair's top near -51 (the
     // character maker lays its boxes out by these); KM: units a figure unit
     const FEET = 34, KM = 0.85;
-    // layer: 'legs' or 'body' paints only that half (World.draw puts them together); none, both
-    function paint(g, S, anim, fr, o, layer) {
+    // layer: 'legs' or 'body' paints only that half (World.draw puts them together); none, both.
+    // job: 'lookout' paints the Archer on the same body (her clothes, quiver, bow and shot); else the Swordsman
+    function paint(g, S, anim, fr, o, layer, job) {
       const look = Object.assign({ sex: 'm', face: 'round', hair: 'short', hairColor: 'chestnut', skin: 'tan' }, o.look || {});
-      const m = look.sex !== 'f', R = RIG[m ? 'm' : 'f'], sd = m ? 11 : 31;
-      const style = STYLE[m ? 'm' : 'f'][look.hair] || (m ? 'short' : 'tail'), hair = HAIR[look.hairColor] || IK.hair, skin = SKIN[look.skin] || IK.skin, wear = WEAR[m ? 'm' : 'f'];
+      const bow = job === 'lookout', m = look.sex !== 'f', R = RIG[m ? 'm' : 'f'], sd = m ? 11 : 31;
+      const style = STYLE[m ? 'm' : 'f'][look.hair] || (m ? 'short' : 'tail'), hair = HAIR[look.hairColor] || IK.hair, skin = SKIN[look.skin] || IK.skin, wear = (bow ? WEAR_BOW : WEAR)[m ? 'm' : 'f'];
       const gear = o.gear || {}, hat = (GEAR[gear.head] && GEAR[gear.head].hat) || null;
       if (o.head) {
         // the bare head filling the maker's box: x -27..25, y -51..0 at size 100
-        g.save(); g.translate(-1, -25.5); g.scale(2.05, 2.05); bareHead(g, look, sd); g.restore();
+        g.save(); g.translate(-1, -25.5); g.scale(2.05, 2.05); bareHead(g, look, sd, bow); g.restore();
         return 0;
       }
-      const a = anim || 'idle', P = upper(a, fr, R), G = legsOf(a, fr, R), J = joints(R, P, G);
+      const a = anim || 'idle', P = upper(a, fr, R, job), G = legsOf(a, fr, R, job), J = joints(R, P, G);
       const prev = penW; penW = PALETTE.px.char;
       g.save();
       try {
@@ -2284,18 +2363,25 @@
           if (P.mir) g.scale(-1, 1); // Whirlwind: turned round
           // the near arm and the sword in its hand (behind him while the blade points away)
           const swordArm = () => {
-            if (!o.unarmed) sword(g, J.Wn, P.wa + J.L / D * 0.5, sd + 70, P.blade, BLADE_INK[gear.hand]);
+            if (bow) { if (!o.unarmed) longbow(g, J.Wn, P.wa + J.L / D * 0.5, sd + 70, BOW_INK[gear.hand], P.pull > 0 ? J.Wf : null, P.nock); }
+            else if (!o.unarmed) sword(g, J.Wn, P.wa + J.L / D * 0.5, sd + 70, P.blade, BLADE_INK[gear.hand]);
             shp(g, bone([J.Sn, J.En, J.Wn], R.arm[0], R.arm[1]), wear.coat, { sd: sd + 58 });
             hand(g, J.Wn, J.En, m ? 3.2 : 2.8, skin, sd + 59);
           };
+          // the far arm: behind the body, or (her drawing hand) out over the chest
+          const farArm = () => {
+            shp(g, bone([J.Sf, J.Ef, J.Wf], R.arm[0], R.arm[1]), wear.coat, { sd: sd + 15 });
+            hand(g, J.Wf, J.Ef, m ? 3 : 2.7, skin, sd + 16);
+          };
           if (gear.body === 'grasscloak') inTorso(g, P, J, () => cloak(g, m, sd));
-          if (m) inTorso(g, P, J, () => basket(g, sd));
-          inHead(g, P, J, () => hairBack(g, style, hair, m, P, sd, hat));
+          if (bow) inTorso(g, P, J, () => quiver(g, sd));
+          else if (m) inTorso(g, P, J, () => basket(g, sd));
+          inHead(g, P, J, () => hairBack(g, style, hair, m, P, sd, hat, bow));
           if (P.behind) swordArm();
-          shp(g, bone([J.Sf, J.Ef, J.Wf], R.arm[0], R.arm[1]), wear.coat, { sd: sd + 15 });
-          hand(g, J.Wf, J.Ef, m ? 3 : 2.7, skin, sd + 16);
-          inTorso(g, P, J, () => torso(g, m, wear, skin, sd, gear.body));
-          inHead(g, P, J, () => { face(g, look, m, P.face, skin, sd); hairFront(g, style, hair, m, sd, hat); });
+          if (!P.front) farArm();
+          inTorso(g, P, J, () => torso(g, m, wear, skin, sd, gear.body, bow));
+          inHead(g, P, J, () => { face(g, look, m, P.face, skin, sd); hairFront(g, style, hair, m, sd, hat, bow); });
+          if (P.front) farArm();
           if (!P.behind) swordArm();
         }
       } finally { g.restore(); penW = prev; }
@@ -2303,9 +2389,9 @@
       return layer === 'legs' ? Math.max(G.flash, o.glow || 0) : P.flash;
     }
     /** How far a half's hips drop in a frame, in units at size 100 (World.draw lays the upper half on the legs). */
-    function hips(anim, f, layer, sex) {
+    function hips(anim, f, layer, sex, job) {
       const R = RIG[sex === 'f' ? 'f' : 'm'];
-      return (layer === 'legs' ? legsOf(anim, f, R) : upper(anim, f, R)).bob * KM * R.k;
+      return (layer === 'legs' ? legsOf(anim, f, R, job) : upper(anim, f, R, job)).bob * KM * R.k;
     }
     /** A hit's flash in a frame (for the legs running under it). */
     function flashOf(anim, f) { return anim === 'hurt' ? HURT[f][8] : 0; }
@@ -3217,20 +3303,8 @@
   // ================================================================ attacks (drawn live, optional)
 
   const fx = {
-    /** Lookout: an arrow flying at angle; a dashed line behind it fades fast. */
-    arrow: function (ctx, x, y, angle, trail) {
-      ctx.save();
-      if (trail) {
-        ctx.setLineDash([5, 5]); ctx.lineWidth = 1.6; ctx.strokeStyle = 'rgba(244,240,226,0.55)';
-        ctx.beginPath(); ctx.moveTo(x - Math.cos(angle) * trail, y - Math.sin(angle) * trail); ctx.lineTo(x, y); ctx.stroke(); ctx.setLineDash([]);
-      }
-      ctx.translate(x, y); ctx.rotate(angle);
-      ctx.lineCap = 'round'; ctx.strokeStyle = INK; ctx.lineWidth = 3.2; ctx.beginPath(); ctx.moveTo(-14, 0); ctx.lineTo(4, 0); ctx.stroke();
-      ctx.strokeStyle = WOOD[2]; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(-14, 0); ctx.lineTo(4, 0); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(9, 0); ctx.lineTo(2, -3.6); ctx.lineTo(3.4, 0); ctx.lineTo(2, 3.6); ctx.closePath(); ctx.fillStyle = STEEL[0]; ctx.fill(); ctx.lineWidth = 1.1; ctx.strokeStyle = INK; ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(-10, 0); ctx.lineTo(-16, -4); ctx.lineTo(-13, 0); ctx.lineTo(-16, 4); ctx.closePath(); ctx.fillStyle = '#ffffff'; ctx.fill(); ctx.stroke();
-      ctx.restore();
-    },
+    /** Lookout (the Archer's first): an arrow flying at angle, in the pen (fx.arrow below); a dashed cream line behind it as long as trail. */
+    arrow: function (ctx, x, y, angle, trail) { arrowFx(ctx, x, y, angle, trail); },
     /** Stargazer: where the star will land. k 0..1 until it lands. */
     mark: function (ctx, x, y, r, k) {
       ctx.save();
@@ -3730,6 +3804,7 @@
   PIECE_ICONS['part.head'] = (g, S) => drawAlone(g, S, [HAT_OUTLINE, 0, -6, 1.05], true);
   PIECE_ICONS['part.body'] = (g, S) => drawAlone(g, S, clothesAlone(null), true);
   PIECE_ICONS['part.hand'] = (g, S) => drawAlone(g, S, weaponAlone('swordsman', {}), true);
+  PIECE_ICONS['part.bow'] = (g, S) => drawAlone(g, S, weaponAlone('lookout', {}), true); // the Archer's empty hand
   const FLAT = new Set(Object.keys(PIECE_ICONS).filter((k) => k.startsWith('part.'))); // no paper rim: an outline, not a sticker
 
   // <palette-checked>
@@ -4086,6 +4161,23 @@
     ctx.drawImage(p.c, p.x0, p.y0, p.w, p.h);
     ctx.restore();
   };
+  /** The Archer's arrow in the pen (block 5): a brown shaft edged in ink, an iron head, cream feathers; its tip at +9, its nock at -16. */
+  function paintArrow(g) {
+    penLine(g, [[-14, 0], [4, 0]], PALETTE.px.mob * 1.5, 1030, IK.key, 0);
+    penLine(g, [[-14, 0], [4, 0]], PALETTE.px.mob * 0.7, 1031, IK.brown, 0);
+    shp(g, [[9, 0], [2, -3.6], [3.4, 0], [2, 3.6]], 'gray', { flat: true, line: PALETTE.px.detail * 1.2, sd: 1032 });
+    shp(g, [[-9.6, 0], [-16, -4], [-13, 0], [-16, 4]], 'cream', { flat: true, line: PALETTE.px.detail * 1.2, sd: 1033 });
+  }
+  function arrowFx(ctx, x, y, angle, trail) {
+    if (trail) {
+      ctx.save(); ctx.setLineDash([5, 5]); ctx.lineWidth = 1.6; ctx.strokeStyle = inkA('cream', 0.55);
+      ctx.beginPath(); ctx.moveTo(x - Math.cos(angle) * trail, y - Math.sin(angle) * trail); ctx.lineTo(x, y); ctx.stroke(); ctx.restore();
+    }
+    const p = picture('arrow|' + curRes.toFixed(3), { x0: -19, y0: -7, x1: 12, y1: 7 }, 1, curRes, (g) => withPen(curRes, 'mob', () => paintArrow(g)));
+    ctx.save(); ctx.translate(x, y); ctx.rotate(angle || 0);
+    ctx.drawImage(p.c, p.x0, p.y0, p.w, p.h);
+    ctx.restore();
+  }
   fx.shot = function (ctx, x, y, angle, r) {
     const R = r || 9, box = { x0: -R * 2.6, y0: -R * 2.3, x1: R * 2.3, y1: R * 2.3 };
     const p = picture('shot|' + R + '|' + curRes.toFixed(3), box, 1, curRes, (g) => withPen(curRes, 'mob', () => paintShot(g, R)));
@@ -4466,7 +4558,7 @@
     SPEC[code] = { size: 76, box: { x0: -46, y0: -92, x1: 62, y1: 40 }, anims: JOB_ANIMS, paint: Book.paint(code),
       key: (o) => lookKey(code, o.look) + (o.head ? '.head' : gearKey(o)) + (o.elder ? '.elder' : '') + (o.lines ? '.ink' : '') + (o.unarmed ? '.bare' : '') + (o.nod ? '.nod' + clamp(o.nod | 0, 0, 2) : '') };
   }
-  ['lookout', 'stargazer', 'lamplighter', 'dancer'].forEach(job);
+  ['stargazer', 'lamplighter', 'dancer'].forEach(job); // the Archer is in the pen now (SPEC.lookout below)
   // the Swordsman in the pen (餘山): 82 game px a man at size 96, the soles 34 units below the point;
   // handed: drawn again facing left, so the light and the hatching stay where they are on the screen;
   // the box a unit wider each side than the body needs, so the head's small picture keeps its scarf's tail
@@ -4486,6 +4578,14 @@
     legs: { box: { x0: -28, y0: -14, x1: 32, y1: 42 }, anims: Object.assign({}, SWORD_ANIMS, { idle: { frames: 1, fps: 1, loop: true, still: 0 }, whirl: Object.assign({}, SWORD_ANIMS.whirl, { box: { x0: -32, y0: -14, x1: 32, y1: 42 } }) }), handed: true,
       paint: (g, S, anim, f, o) => Inkman.paint(g, S, anim, f, o, 'legs'), key: (o) => sexKey(o) + (o.glow ? '|g' + o.glow : ''),
       hips: (anim, f, layer, o) => Inkman.hips(anim, f, layer, sexKey(o)), glow: (anim, f) => Inkman.flashOf(anim, f) } };
+  // the Archer in the pen (block 5): the Swordsman's body, size and running legs; her own shot
+  // ('attack'), no backhand and no spin (she turns her upper half to shoot, the legs running on)
+  const BOW_ANIMS = { idle: SWORD_ANIMS.idle, walk: SWORD_ANIMS.walk, attack: { frames: 6, fps: 14, loop: false, still: 3, hit: 3 }, hurt: SWORD_ANIMS.hurt };
+  SPEC.lookout = { size: 96, box: { x0: -44, y0: -84, x1: 65, y1: 42 }, anims: BOW_ANIMS, handed: true, pen: 'char',
+    paint: (g, S, anim, f, o, layer) => Inkman.paint(g, S, anim, f, o, layer, 'lookout'), key: (o) => lookKey('lookout', o.look) + (o.head ? '.head' : gearKey(o)) + (o.unarmed ? '.bare' : ''),
+    legs: { box: SPEC.swordsman.legs.box, anims: Object.assign({}, BOW_ANIMS, { idle: { frames: 1, fps: 1, loop: true, still: 0 } }), handed: true,
+      paint: (g, S, anim, f, o) => Inkman.paint(g, S, anim, f, o, 'legs', 'lookout'), key: (o) => sexKey(o) + (o.glow ? '|g' + o.glow : ''),
+      hips: (anim, f, layer, o) => Inkman.hips(anim, f, layer, sexKey(o), 'lookout'), glow: (anim, f) => Inkman.flashOf(anim, f) } };
   /**
    * A beast drawn by Beast (the codes and sizes stay the game's): which beast, how far its feet are below
    * the point it stands on (game px; the point is the middle of its body), game px a beast unit, its box
@@ -4655,7 +4755,8 @@
       const anim = sp.anims[o.anim] ? o.anim : 'idle', f = frameOf(sp.anims[anim], o);
       const run = o.step != null && !o.still && anim !== 'idle' && anim !== 'walk';
       const lo = run ? { anim: 'walk', frame: o.step, glow: sp.legs.glow(anim, f) } : { anim: anim, frame: f };
-      lo.facing = o.facing; lo.look = o.look; lo.size = o.size; lo.res = o.res; lo.flash = o.flash;
+      // o.legFacing: the legs run one way while the upper half turns the other (the Archer shooting back as she runs)
+      lo.facing = o.legFacing || o.facing; lo.look = o.look; lo.size = o.size; lo.res = o.res; lo.flash = o.flash;
       blit(ctx, prepare(code, lo, 'legs'), x, y, o);
       if (run) dy = (sp.legs.hips('walk', o.step, 'legs', o) - sp.legs.hips(anim, f, 'body', o)) * u;
     }

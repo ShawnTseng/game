@@ -22,9 +22,9 @@
   // characters, their levels and the save stay. The levels switch (Skills.LEVELS) is read by save.js.
   const SKILLS_ON = !!Skills.ON;
   // The jobs the character maker offers: only the ones made for the new world so far (plan.md
-  // block 1: the Swordsman). The other jobs' rules stay in game-core.js and skills.js for their
-  // own blocks.
-  const MAKER_JOBS = Object.freeze(['swordsman']);
+  // block 1: the Swordsman; block 5: the Archer). The other jobs' rules stay in game-core.js and
+  // skills.js for their own blocks.
+  const MAKER_JOBS = Object.freeze(['swordsman', 'lookout']);
   // Gear (items.js: drops, the bag, the end page's cards; plan.md 2.8, block 4). On: sacks drop, six
   // coins flip over each as it falls, the bag opens from beside you and I, and the end page turns the
   // cards. Off: nothing drops and there is no bag; the save keeps its pieces.
@@ -197,7 +197,7 @@
     slash: { emoji: '🗡️' }, arrow: { emoji: '🎯' }, star: { emoji: '🌠' }, lamp: { emoji: '🔆' },
     // each job's own attacks past its first: the Swordsman's, the Archer's, the Mage's, the Priest's
     wave: { emoji: '🌙' }, slam: { emoji: '🪨' }, cry: { emoji: '🥁' },
-    dagger: { emoji: '🔪' }, rain: { emoji: '🌧️' }, gale: { emoji: '🌪️' },
+    rain: { emoji: '🌧️' }, caltrop: { glyph: '⁂' }, gale: { emoji: '🌪️' },
     flame: { emoji: '🔥' }, bolt: { emoji: '🔮' }, ward: { glyph: '⬡' },
     hammer: { emoji: '🔨' }, ray: { emoji: '💫' }, judge: { emoji: '⚖️' },
     stew: { emoji: '🍲' }, tailwind: { emoji: '💨' }, courage: { emoji: '💪' }, lodestone: { emoji: '🧲' },
@@ -294,18 +294,21 @@
     stat: [30, 30, 26], gear: [18, 18, 18], dmg: [22, 22, 20], me: [26, 26, 24], tile: [15, 15, 14],
     foe: [32, 32, 26], elite: [38, 38, 32], chief: [50, 50, 42], bit: [24, 24, 20], // the map card's monsters (bit: a small one that pops out of a bigger one)
     piece: [44, 44, 34], pieceBig: [76, 76, 54], partRow: [26, 26, 22], // the bag: a piece, the picked one, a row's slot
-    pieceCard: [88, 88, 76], // a loot card's piece
+    pieceCard: [76, 76, 76], // a loot card's piece: its box's height (style.css .loot-pic), so it is never scaled
     sack: [34, 34, 26], sackFly: [48, 48, 40], // a run's sacks: in the row under ⏸, and as one falls
     foeRow: [26, 26, 24], // the end's table of what hurt you: a kind of monster
     bar: [17, 17, 14], kills: [17, 17, 14], hudBtn: [24, 24, 22], gearBtn: [24, 24, 22], lock: [20, 20, 18],
-    tool: [28, 28, 26], endNum: [32, 32, 26], book: [30, 30, 24], page: [128, 128, 100],
+    tool: [28, 28, 26], endNum: [32, 32, 26], book: [30, 30, 24], page: [128, 128, 100], pageShort: [64, 64, 64],
     // the library's book: a beast in its cell, a charm in its frame, the page's seal; the end's row
     // of charms: the charm in its frame, the beast's head on a card's back and in the frame's corner
     bookBeast: [64, 60, 46], charm: [48, 44, 38], seal: [40, 40, 34], endCharm: [36, 36, 34], endBeast: [34, 34, 32], endWho: [20, 20, 18],
+    newMark: [18, 18, 18], // the book in a charm's 新 (style.css .cc-new img: 18 px), drawn at that size rather than shrunk
     // a piece's holes (plan.md 2.9): a charm in a tile's or a card's hole, in the bar's, in the list of charms
     hole: [16, 16, 14], holeBig: [30, 30, 26], holeRow: [34, 34, 30],
   };
   const NARROW = matchMedia('(max-width: 600px)'), MID = matchMedia('(max-width: 760px)');
+  // a short desktop window: the end page's picture is 64 px there (style.css), drawn at that size rather than shrunk
+  const SHORT = matchMedia('(min-width: 761px) and (max-height: 820px)');
   function picPx(where) {
     const s = PIC_PX[where] || PIC_PX.line;
     return NARROW.matches ? s[2] : MID.matches ? s[1] : s[0];
@@ -532,9 +535,10 @@
   let dmgNums = [], booms = [], slashes = [], trails = [], heals = [], puffs = [], frosts = [], pillars = [], rayFlashes = [];
   let drumBeat = -9; // when the War Drum last beat (its head gives, rings go out)
   let cracks = [], calls = [], sparks = [], whirls = []; // the Swordsman's: Ground Slam's cracks, War Drum's call going out, seeds cut in the air, Whirlwind
+  let gales = []; // the Archer's: Gale's gust going out (Arrow Rain and the caltrops are drawn from the run's own state)
   let shakeT = 0, hurtT = 0, bombT = 0, healT = 0, blockT = 0, shieldT = 0; // blockT: the shield took a hit; shieldT: it grew back
   // seconds a cut, a monster's last ink flecks, Freeze's frost, a Light Pillar, a crack, the drum's call, a cut seed and a Whirlwind last
-  const LIFE = { slash: 0.22, puff: 0.4, frost: 0.45, pillar: 0.4, crack: 0.55, call: 0.6, spark: 0.3, whirl: 0.5 };
+  const LIFE = { slash: 0.22, puff: 0.4, frost: 0.45, pillar: 0.4, crack: 0.55, call: 0.6, spark: 0.3, whirl: 0.5, gale: 0.4 };
   let pose = null;                 // how your job moves in a run (jobPose)
   let avatarFace = 1;              // which way you face in the plaza: right 1, left -1
   const avatarRun = { dist: 0, x: null, y: 0 }; // how far you ran there: the running frame (drawAvatar)
@@ -859,8 +863,10 @@
         img.classList.add('mc-' + m.rank);
         if (!m.met) img.classList.add('unmet');
       }
-      foes.append(img);
-      if (m.rank === 'boss') foes.append(el('b', 'mc-bosstag', t('map.boss'))); // beside it, shadow or not
+      if (m.rank !== 'boss') { foes.append(img); continue; }
+      const chief = el('span', 'mc-chief'); // 王 beside it, shadow or not: one piece, so a narrow card never leaves 王 on a line alone
+      chief.append(img, el('b', 'mc-bosstag', t('map.boss')));
+      foes.append(chief);
     }
     box.append(foes);
     if (p.state === 'lit') box.append(trainBtn(p.id));
@@ -1501,8 +1507,9 @@
         const b = pickEl(part === 'sex' ? t('look.sex.' + v) : t('look.' + part) + ' ' + (i + 1), () => pickLook(part, v));
         b.dataset.part = part;
         b.dataset.v = v;
-        // the head alone and bare, on one job's pose, so the choices stay put when the job changes
-        figs.push({ cv: b.firstChild, kind: 'head', still: true, drawn: '', src: () => ({ job: 'swordsman', look: Object.assign({}, make.look, { [part]: v }) }) });
+        // the head alone and bare, the picked job's (the Swordsman's headband, the Archer's feather): one body,
+        // so the choices stay put when the job changes
+        figs.push({ cv: b.firstChild, kind: 'head', still: true, drawn: '', src: () => ({ job: make.job, look: Object.assign({}, make.look, { [part]: v }) }) });
         row.append(b);
       });
     }
@@ -1684,7 +1691,7 @@
     toolArmed = null;
     endShown = false;
     dmgNums = []; booms = []; slashes = []; trails = []; heals = []; puffs = []; frosts = []; pillars = []; rayFlashes = [];
-    cracks = []; calls = []; sparks = []; whirls = []; drumBeat = -9;
+    cracks = []; calls = []; sparks = []; whirls = []; gales = []; drumBeat = -9;
     gemsBefore = 0; arrowWait = waveWait = Infinity; // the counted moments start over (countMoments)
     inkFly = []; bookAt = null;
     pose = newPose();
@@ -1777,6 +1784,10 @@
         else if (e.t === 'crack') sound.event('boom');
         else if (e.t === 'cut') sound.event('dmg');
         else if (e.t === 'cry') sfx('drum'); // the War Drum going in (its beats: 'drum')
+        // the Archer's own borrow too: Arrow Rain a volley of arrows, caltrops strewn a knock, Gale Whirlwind's swish
+        else if (e.t === 'rain') sound.event('arrow');
+        else if (e.t === 'caltrop') sound.event('shell');
+        else if (e.t === 'gale') sfx('whirl');
         break;
     }
   }
@@ -1934,6 +1945,7 @@
         case 'cry': calls.push({ x: e.x, y: e.y, r: e.r, age: 0 }); drumBeat = state.time; break;
         case 'drum': drumBeat = state.time; break;
         case 'cut': if (sparks.length < 40) sparks.push({ x: e.x, y: e.y, age: 0 }); break;
+        case 'gale': if (gales.length < 6) gales.push({ x: e.x, y: e.y, r: e.r, age: 0 }); break;
         case 'block': blockT = 0.3; break;
         case 'shield': shieldT = 0.3; break;
         case 'heal':
@@ -2081,6 +2093,7 @@
     age(calls, LIFE.call);
     age(sparks, LIFE.spark);
     age(whirls, LIFE.whirl);
+    age(gales, LIFE.gale);
     age(trails, 0.25);
     age(heals, 0.7);
     healT = Math.max(0, healT - dt);
@@ -2120,6 +2133,8 @@
     drawStarMarks();
     drawPulses();
     drawCracks(); // on the ground, under the monsters it stopped
+    drawCaltrops(tm); // on the ground too, under the ones they tripped
+    drawRainGround(tm); // where the arrows come down, under the monsters they hit
     drawDrum(tm); // the monsters it calls stand round it
     drawFrosts();
     drawDangerMarks(v, tm);
@@ -2133,10 +2148,12 @@
     drawWaves();
     drawWhirls(); // under him: he spins on top of it
     drawPlayer(nowSec, tm); // after the monsters, so you are never lost under them
+    drawGales();
     drawCalls();
     drawSlashes();
     drawSparks();
     drawFallingStars();
+    drawRain(tm);
     drawPillars(camY);
     drawBooms();
     drawHeals();
@@ -2643,7 +2660,7 @@
     const blink = p.inv > 0 && Math.floor(nowSec * 14) % 2 === 0;
     ctx.globalAlpha = blink ? 0.35 : 1;
     const ps = jobPose(tm);
-    drawArt(state.hero.id, p.x, p.y, 44, false, { anim: ps.anim, at: ps.at, frame: ps.frame, step: ps.step, t: tm, facing: ps.facing, me: true, look: runChar ? runChar.look : null, gear: runChar ? runChar.gear : null, size: personSize(state.hero.id) });
+    drawArt(state.hero.id, p.x, p.y, 44, false, { anim: ps.anim, at: ps.at, frame: ps.frame, step: ps.step, t: tm, facing: ps.facing, legFacing: ps.legFacing, me: true, look: runChar ? runChar.look : null, gear: runChar ? runChar.gear : null, size: personSize(state.hero.id) });
     ctx.globalAlpha = 1;
   }
 
@@ -2654,8 +2671,8 @@
   // the first comes down (the wind-up starts so that it lands when the cut does), the next of a
   // volley goes back up, the third down again, and the brush stroke sweeps the same way round
   // (cutStroke). His legs take their running frame from the distance run (World.stride), under a cut
-  // or a hit too, so a foot on the ground stays put. Other jobs (the old art) turn to the monster they
-  // are about to hit.
+  // or a hit too, so a foot on the ground stays put. The Archer and the other jobs turn to the monster
+  // they are about to hit (the Archer running turns only her upper half, her legs running on).
   const CD_OF = { slash: 'slashCd', arrow: 'arrowCd', star: 'starCd', lamp: 'lampCd' };
   const VOLLEY = 0.25;    // a cut this soon after the last is the next stroke of the same swing (cuts are 0.15 s apart)
   const TURN_AFTER = 2.5; // seconds
@@ -2692,22 +2709,29 @@
       P.winding = false;
     }
     P.prevCd = cd;
+    // a job drawn with its legs apart (the Swordsman, the Archer) runs on under a cut, a shot or a hit
+    const look = runChar ? runChar.look : null, stride = World.stride(id, personSize(id), look);
+    const run = stride && p.moving && !reduceMotion ? Math.floor(P.dist / stride) % 8 : null;
     if (!sword) {
-      if (tm - P.hurtAt < H.frames / H.fps) return { anim: 'hurt', at: tm - P.hurtAt, facing: P.face };
+      // The Archer (and the old art) turns to the monster it shoots; running, the Archer turns only
+      // her upper half (legFacing: the legs run on the way she goes); standing, she turns round.
+      if (tm - P.hurtAt < H.frames / H.fps) return { anim: 'hurt', at: tm - P.hurtAt, facing: P.face, step: run };
       const since = tm - P.fireAt;
-      if (since >= 0 && since < end - hit) return { anim: 'attack', at: hit + since, facing: P.aim };
+      const aimed = (at) => {
+        if (stride && P.still) P.face = P.aim;
+        return { anim: 'attack', at: at, facing: P.aim, legFacing: run != null ? P.face : undefined, step: run };
+      };
+      if (since >= 0 && since < end - hit) return aimed(hit + since);
       if (P.full && cd > 0 && cd <= hit) {
         if (!P.winding) {
           P.winding = true;
           P.aim = w === 'lamp' ? P.face : nearestSide(P.face);
         }
-        return { anim: 'attack', at: hit - cd, facing: P.aim };
+        return aimed(hit - cd);
       }
       P.winding = false;
-      return { anim: p.moving ? 'walk' : 'idle', at: 0, facing: P.face };
+      return run != null ? { anim: 'walk', frame: run, facing: P.face } : { anim: p.moving ? 'walk' : 'idle', at: 0, facing: P.face };
     }
-    const look = runChar ? runChar.look : null;
-    const run = p.moving && !reduceMotion ? Math.floor(P.dist / World.stride(id, personSize(id), look)) % 8 : null;
     const Wh = World.frames(id, 'whirl');
     if (Wh && tm - P.whirlAt < Wh.frames / Wh.fps) return { anim: 'whirl', at: tm - P.whirlAt, facing: P.face, step: run }; // he spins (it is why it was cast)
     if (tm - P.hurtAt < H.frames / H.fps) return { anim: 'hurt', at: tm - P.hurtAt, facing: P.face, step: run };
@@ -2808,6 +2832,30 @@
   function drawCalls() {
     if (!Job) return;
     for (const c of calls) Job.fx.call(ctx, c.x, c.y, c.r, c.age / LIFE.call);
+  }
+
+  /** The Archer's caltrops where they were strewn, fading as their time runs out. */
+  function drawCaltrops(tm) {
+    if (!Job) return;
+    for (const c of state.caltrops) Job.fx.caltrop(ctx, c.x, c.y, c.r, 1 - c.t / c.dur, c.x * 0.37 + c.y * 0.11);
+  }
+
+  /** Arrow Rain on the ground: the spot it covers and the arrows already down in it. */
+  function drawRainGround(tm) {
+    if (!Job) return;
+    for (const r of state.rains) Job.fx.rainGround(ctx, r.x, r.y, r.r, 1 - r.t / r.dur, r.x * 0.29 + r.y * 0.13);
+  }
+
+  /** Arrow Rain coming down onto its spot, over the monsters it hits (still, with reduced motion). */
+  function drawRain(tm) {
+    if (!Job) return;
+    for (const r of state.rains) Job.fx.rain(ctx, r.x, r.y, r.r, 1 - r.t / r.dur, reduceMotion ? 0 : tm, r.x * 0.29 + r.y * 0.13);
+  }
+
+  /** Gale: the gust going out from where you stood as far as it blows them back. */
+  function drawGales() {
+    if (!Job) return;
+    for (const g of gales) Job.fx.gale(ctx, g.x, g.y, g.r, g.age / LIFE.gale);
   }
 
   /** A seed or a drop of ink cut in the air by a crescent: a quick cross and a spark. */
@@ -3296,7 +3344,8 @@
   function renderPage(st, outcome) {
     const S = Core.STAGES[knownPlace(st.stage)], won = outcome === 'win';
     const code = st.stage === 'beckon' && PICS.has('page') ? 'page' : S.boss; // 迷穀林 has no page drawn: its boss stands there
-    const p = pic(code, code === 'page' ? 'page' : 'outcome', won ? t('enemy.' + S.boss) : '？');
+    const short = SHORT.matches ? 'pageShort' : '';
+    const p = pic(code, code === 'page' ? short || 'page' : short || 'outcome', won ? t('enemy.' + S.boss) : '？');
     if (p.classList && !won) p.classList.add('unmet');
     $('endPic').replaceChildren(p);
     $('endPlace').textContent = t('place.' + st.stage);
@@ -3696,6 +3745,15 @@
     return b;
   }
 
+  /**
+   * Whether the skill tree and the sheet show a stat to a character of this job: a job's stat shows
+   * once the character can be that job. Until block 7 (兼職) a character is only its own job, so only
+   * its own stat shows (a Swordsman sees no Agility he could put points in for nothing).
+   */
+  function attrShown(job, id) {
+    return Skills.ATTRS.job[id] === job;
+  }
+
   function pickAttr(id) {
     selAttr = id;
     grown = null;
@@ -3713,7 +3771,7 @@
     const row = $('attrRow');
     const back = row.contains(document.activeElement) ? document.activeElement.dataset.attr : null; // keep the focus on it
     row.textContent = '';
-    for (const a of Skills.ATTRS.ids) if (MAKER_JOBS.includes(Skills.ATTRS.job[a])) row.append(attrEl(h, a)); // a job's stat shows once a character can be that job (block 7 opens the rest)
+    for (const a of Skills.ATTRS.ids) if (attrShown(plan.job, a)) row.append(attrEl(h, a));
     if (back) row.querySelector('[data-attr="' + back + '"]').focus();
     $('btnSkillsOk').disabled = saveLocked;
     $('skillsLocked').classList.toggle('hidden', !saveLocked);
@@ -4584,7 +4642,7 @@
       else words.append(el('span', 'cc-state', t('book.miss')), el('span', 'cc-sure', sureText(o)));
       if (d.first) { // in the words' flow, beside ✓: on a narrow card it never covers the name
         const mark = el('span', 'cc-new');
-        mark.append(pic('hud.book', 'tool', ''), t('book.new'));
+        mark.append(pic('hud.book', 'newMark', ''), t('book.new'));
         words.append(mark);
       }
       front.append(art, words);
@@ -4752,7 +4810,7 @@
     attrs.textContent = '';
     const vals = Skills.attrValues(job, S.put);
     for (const a of Skills.ATTRS.ids) {
-      if (!MAKER_JOBS.includes(Skills.ATTRS.job[a])) continue; // the stats the skill tree shows (block 7 opens the rest)
+      if (!attrShown(job, a)) continue; // the stats the skill tree shows
       const e = Skills.attrEffect(job, a), row = el('div', 'sheet-attr' + (e ? '' : ' idle'));
       const name = el('span', 'sr-name');
       name.append(pic(Skills.ATTRS.job[a], 'gear', ''), el('span', null, t('attr.' + a)));
@@ -4773,6 +4831,8 @@
   // Every piece shows by itself (WorldArt piece.<look>), so a hat reads as a hat; an empty slot,
   // and the start of each of the bag's rows, shows the slot's grey outline: a hat, a shirt, a sword.
   const PART_PIC = { head: 'part.head', body: 'part.body', hand: 'part.hand' };
+  /** An empty slot's outline: the hand's is the job's own weapon (a sword, or the Archer's bow). */
+  const partPic = (slot, job) => (slot === 'hand' && job === 'lookout' ? 'part.bow' : PART_PIC[slot]);
   function piecePic(it, where) {
     return pic('piece.' + Items.BASES[it.base].look, where, '');
   }
@@ -4806,7 +4866,7 @@
   function bagRows(c) {
     return Items.bagRows(save, c.job).map((r) => (r.job
       ? { job: r.job, head: r.job, label: t('hero.' + r.job + '.name'), tiles: r.items }
-      : { head: PART_PIC[r.slot], label: t('part.' + r.slot), tiles: r.items }));
+      : { head: partPic(r.slot, c.job), label: t('part.' + r.slot), tiles: r.items }));
   }
 
   /** The bag opens on its first piece, or on what you have on when it is empty. */
@@ -4848,7 +4908,7 @@
       if (on[s]) box.append(tileEl(c, on[s]));
       else {
         const empty = el('span', 'bag-tile empty');
-        empty.append(pic(PART_PIC[s], 'piece', ''));
+        empty.append(pic(partPic(s, c.job), 'piece', ''));
         box.append(empty);
       }
       box.append(el('span', 'slot-word', t('part.' + s)));

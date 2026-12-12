@@ -84,7 +84,9 @@
     const page = PAGES[cur.page] || PAGES.east;
     const w = root.innerWidth, h = root.innerHeight, tall = w < h, set = tall ? page.tall : page.wide;
     const at = (id) => { const f = set[id] || [0.5, 0.12]; return { x: f[0] * w, y: f[1] * h }; };
-    return { w: w, h: h, tall: tall, res: Math.min(2, root.devicePixelRatio || 1), s: Math.max(80, Math.min(200, Math.min(w, h) * 0.26)), town: at('town'), at: at };
+    // pixel art gets the screen's own pixels, as the game's canvas does (game.js resize): a 2x map stretched 1.5 times on a 3x phone has uneven pixels
+    const res = Math.min(root.PixelArt && root.PixelArt.on ? 3 : 2, root.devicePixelRatio || 1);
+    return { w: w, h: h, tall: tall, res: res, s: Math.max(80, Math.min(200, Math.min(w, h) * 0.26)), town: at('town'), at: at };
   }
 
   const seen = () => cur.items.filter((p) => p.state !== 'unwritten');
@@ -179,7 +181,8 @@
       card.classList.add('docked');
       return;
     }
-    const top = Math.round(Math.max(12, Math.min(L.h - h - 12, p.y - h / 2)));
+    const edge = root.PixelArt && root.PixelArt.on ? 30 : 12; // the pixel page has a band 22 px tall top and bottom
+    const top = Math.round(Math.max(edge, Math.min(L.h - h - edge, p.y - h / 2)));
     card.style.left = Math.round(left) + 'px';
     card.style.top = top + 'px';
     card.dataset.side = onLeft ? 'left' : 'right'; // the card's side of the place; its point faces the place

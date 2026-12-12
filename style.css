@@ -128,7 +128,7 @@ kbd.key { display: inline-block; min-width: 30px; text-align: center; font-famil
 .mc-name { padding: 1px 11px 2px; border-radius: 999px; background: var(--cream); border: 1.5px solid rgba(38,40,58,.5); color: var(--ink); font-weight: 800; font-size: 18px; line-height: 1.35; }
 .mc-lv, .mc-lifted { font-weight: 800; font-size: 15px; font-variant-numeric: tabular-nums; }
 .mc-foes { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 4px; }
-.mc-foes .mc-boss { margin-left: 6px; }
+.mc-chief { display: inline-flex; align-items: center; gap: 4px; margin-left: 6px; }
 .mc-foes .unmet { filter: brightness(0); opacity: .3; }
 .mc-bosstag { font-weight: 800; font-size: 15px; color: var(--ink); }
 .bc-head .mc-bosstag { padding: 0 7px; border: 1.5px solid var(--ink); border-radius: 999px; font-size: 13px; line-height: 1.4; white-space: nowrap; } /* 王 a tag, never part of the name */
@@ -429,7 +429,7 @@ table.odds tr.picked td { background: rgba(226,180,94,.3); font-weight: 800; }
   .cc-front { padding-block: 3px; }
 }
 .end-nums { display: flex; justify-content: center; gap: 12px; margin: 0 0 14px; }
-.end-num { display: flex; align-items: center; justify-content: center; gap: 6px; flex: 1 1 0; padding: 10px 8px; border-radius: 14px; background: var(--panel2); border: 1px solid var(--line); font-size: 34px; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.end-num { display: flex; align-items: center; justify-content: center; gap: 6px; flex: 1 1 0; padding: 10px 8px; border-radius: 14px; background: var(--panel2); border: 1px solid var(--line); font-size: 34px; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; flex-wrap: wrap; } /* ★ New record goes under its number when the two do not fit side by side */
 .end-go { justify-content: center; }
 
 /* What the run dropped, on the end page (items.md): one card per piece. Rarity is the frame's shape,
@@ -460,10 +460,10 @@ table.odds tr.picked td { background: rgba(226,180,94,.3); font-weight: 800; }
 .loot-rare .stars { font-size: 15px; line-height: 16px; }
 .loot-back .stars { font-size: 19px; line-height: 20px; }
 .loot-rare .rare-word, .loot-back .rare-word, .pick-rare .rare-word { padding: 1px 10px; border-radius: 999px; background: var(--rc); color: var(--ink); font-size: 13px; font-weight: 800; letter-spacing: .06em; }
-.loot-pic { display: flex; align-items: center; justify-content: center; width: 92px; height: 86px; }
+.loot-pic { display: flex; align-items: center; justify-content: center; width: 92px; height: 76px; } /* the piece's own size (game.js pieceCard): a piece with holes still leaves room for 穿上 */
 .loot-pic > img.pic { display: block; max-width: 100%; max-height: 100%; object-fit: contain; }
 .loot-name { font-size: 15px; font-weight: 800; line-height: 1.25; min-height: 1.25em; }
-.loot-stat { display: inline-flex; align-items: center; gap: 3px; font-size: 15px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.loot-stat { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; font-size: 15px; font-weight: 800; font-variant-numeric: tabular-nums; }
 .loot-stat .pic { vertical-align: middle; }
 .loot-up { color: var(--ink); }
 .loot-down { color: var(--muted); }
@@ -548,6 +548,7 @@ table.odds tr.picked td { background: rgba(226,180,94,.3); font-weight: 800; }
 .bag-row.job + .bag-row, .bag-row + .bag-row.job { border-top-style: dashed; } /* below the line: for your other characters */
 .tile-pic > img.pic, .pick-pic > img.pic, .row-pic > img.pic, .bag-tile.empty > img.pic { display: block; max-width: 100%; max-height: 100%; object-fit: contain; } /* made for the width it opened at: a phone turned upright keeps them in */
 .tile-v { display: inline-flex; align-items: center; gap: 2px; margin-top: auto; padding-top: 2px; font-size: 12.5px; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
+:lang(en) .tile-v { flex-wrap: wrap; justify-content: center; row-gap: 0; } /* an English word (Run speed) too long for the tile puts the number under it, never past the frame */
 .bag-pick { grid-column: 1 / -1; display: flex; align-items: center; gap: 18px; padding: 10px 16px; border: 1px solid var(--line); border-radius: 14px; background: rgba(38,40,58,.03); }
 .bag-pick.none { visibility: hidden; }
 .tile-frame.pick-frame { flex: none; width: 104px; height: 104px; padding: 7px; justify-content: center; --cut: 14px; }
@@ -644,7 +645,7 @@ table.odds tr.picked td { background: rgba(226,180,94,.3); font-weight: 800; }
 .pick-real { color: var(--muted); }
 .attr.idle { border-style: dashed; color: var(--muted); }
 .a-idle { flex-basis: 100%; font-size: 11.5px; font-weight: 700; }
-.attr:has(.a-idle) { flex-wrap: wrap; }
+.attr:has(.a-idle) { flex-wrap: wrap; width: 140px; } /* its note under the name, not beside it */
 /* words by a picture, so a picture says what it is: 傷害 by the sword's number, 血量 by the coat's */
 .stat-word, .bn-word { font-size: .72em; font-weight: 700; color: var(--muted); }
 button.bag-nums { width: 100%; margin: 0; padding: 4px 6px; border: 1.5px dashed transparent; border-radius: 10px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
@@ -713,8 +714,8 @@ button.bag-nums:hover:not(:disabled), button.bag-nums:focus-visible { border-col
 .locked-note { margin: 0 0 10px; padding: 8px 12px; border: 2px dotted var(--ink); border-radius: 10px; background: rgba(226,180,94,.25); font-weight: 700; font-size: 14px; }
 /* The stats (素質): the job that leans on each, its name and number; ＋ while stat points wait. A point
    the plan adds or takes back shows as +1 or −1 by the number until 確定. */
-.attr-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; margin-bottom: 10px; } /* one stat per job a character can be */
-.attr { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 8px 10px; border-radius: 12px; border: 2px solid var(--line); background: var(--panel2); text-align: left; }
+.attr-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; } /* one stat per job a character can be */
+.attr { flex: 0 1 auto; display: flex; align-items: center; gap: 6px; min-width: 140px; max-width: 100%; padding: 8px 10px; border-radius: 12px; border: 2px solid var(--line); background: var(--panel2); text-align: left; }
 .a-icon { flex: none; line-height: 1; }
 .a-name { min-width: 0; font-size: 14px; font-weight: 700; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .a-n { margin-left: auto; font-size: 17px; font-weight: 800; font-variant-numeric: tabular-nums; }
@@ -1082,3 +1083,13 @@ button.bag-nums:hover:not(:disabled), button.bag-nums:focus-visible { border-col
 .art-pixel .hole.big.full { background-image: var(--pic-hole-big-full); }
 .art-pixel .charm-frame.got > img.pic + img.pic { transform: none; }
 .art-pixel #mapCv { image-rendering: pixelated; } /* the map's canvas is at most 2x: a 3x phone shows each art pixel as whole screen pixels */
+/* The full check (P5, 12/13). A figure turned with its map on the desk loses its square pixels: the maps lie straight.
+   The bands are the page's edge: ✕ and 世界 sit under the top one, the docked card above the bottom one (map.js keeps
+   a card beside its place clear of both), and a phone's book that scrolls carries its bands with the page, so no
+   line runs under them. A boss's picture is square: it shows whole over its bar, whose fill keeps the bar's round ends. */
+.art-pixel .map-open { transform: none; }
+.art-pixel .book-panel > .panel-x, .art-pixel .map-close, .art-pixel .map-world { top: 28px; }
+.art-pixel .map-card.docked { bottom: max(30px, env(safe-area-inset-bottom)); }
+.art-pixel .book-panel { background-attachment: local; }
+.art-pixel .boss-bar { overflow: visible; }
+.art-pixel .boss-bar .fill { border-radius: 11px; }

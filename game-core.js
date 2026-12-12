@@ -53,24 +53,25 @@
 
   // The four first jobs (jobs.md). Each starts its run with its own attack (weapon) and draws only
   // its own others (jobs.md 第 11b 塊, 12/6): `attacks` names each one, by the weapon whose numbers
-  // and moves it uses. The Swordsman's are his own weapons, each with a way of its own (第 15 塊);
-  // the other three still borrow the four first ways to hit (a cut in front, a shot that flies, a
-  // strike where they crowd, a ring from you) under names and looks of their own, until their turn.
+  // and moves it uses. The Swordsman's are his own weapons, each with a way of its own (第 15 塊), and
+  // so are the Archer's (block 5, 12/13); the other two still borrow the four first ways to hit (a cut
+  // in front, a shot that flies, a strike where they crowd, a ring from you) under names and looks of
+  // their own, until their turn.
   const HEROES = Object.freeze([
     Object.freeze({ id: 'swordsman', weapon: 'slash', attacks: Object.freeze({ slash: 'slash', wave: 'wave', slam: 'slam', cry: 'cry' }) }),
-    Object.freeze({ id: 'lookout', weapon: 'arrow', attacks: Object.freeze({ slash: 'dagger', arrow: 'arrow', star: 'rain', lamp: 'gale' }) }),
+    Object.freeze({ id: 'lookout', weapon: 'arrow', attacks: Object.freeze({ arrow: 'arrow', rain: 'rain', caltrop: 'caltrop', gale: 'gale' }) }),
     Object.freeze({ id: 'stargazer', weapon: 'star', attacks: Object.freeze({ slash: 'flame', arrow: 'bolt', star: 'star', lamp: 'ward' }) }),
     Object.freeze({ id: 'lamplighter', weapon: 'lamp', attacks: Object.freeze({ slash: 'hammer', arrow: 'ray', star: 'judge', lamp: 'lamp' }) }),
   ]);
 
-  /** The job's own attack that uses a weapon's numbers (its name and look): attackOf('lookout', 'slash') is 'dagger'. */
+  /** The job's own attack that uses a weapon's numbers (its name and look): attackOf('stargazer', 'slash') is 'flame'. */
   function attackOf(heroId, weapon) {
     const h = HEROES.find(function (x) { return x.id === heroId; });
     return h && h.attacks[weapon] ? h.attacks[weapon] : weapon;
   }
 
-  // The Swordsman's own three come after the first four, so the other jobs' pools and records stay as they were.
-  const WEAPON_IDS = Object.freeze(['slash', 'arrow', 'star', 'lamp', 'wave', 'slam', 'cry']);
+  // The Swordsman's own three come after the first four, then the Archer's, so the other jobs' pools and records stay as they were.
+  const WEAPON_IDS = Object.freeze(['slash', 'arrow', 'star', 'lamp', 'wave', 'slam', 'cry', 'rain', 'caltrop', 'gale']);
   const PASSIVE_IDS = Object.freeze(['stew', 'tailwind', 'courage', 'lodestone']);
 
   // Each attack: the stats shown on cards, and one row per level (Lv1 to Lv5).
@@ -197,10 +198,66 @@
         { radius: 420, dur: 3.5, dmg: 25, cd: 6.25 },
       ],
     },
+    // The Archer's own (block 5, 12/13). The longbow reaches far; what the Archer fears is what gets
+    // close (the Swordsman fears what comes from afar), so the other three hold a crowd off, trip what
+    // follows and blow back what reaches you. Tuned 12/13 with the test autopilot (100 runs a place):
+    // 58% on Beckon, 72% in Wayglow, 61% at Lerna (the Swordsman 70, 49, 68); four rounds, the last
+    // two moved Wayglow no lower, so it stops there.
+    // Arrow Rain (箭雨): with monsters in range, every cd s arrows rain for dur s on the spot where they
+    // crowd most (the boss counts as four, an elite as two); every tick each one under it is hit and
+    // slowed by slow while it stays (an elite half as much, the boss a quarter). Levels: harder, a
+    // wider spot, longer, two spots, all of it.
+    rain: {
+      stats: ['count', 'dmg', 'radius', 'dur'],
+      range: 440,      // looks for the crowd this close
+      tick: 0.25,      // seconds between the arrows' hits
+      slow: 0.35,
+      levels: [
+        { count: 1, dmg: 9, radius: 90, dur: 1.5, cd: 2.8 },
+        { count: 1, dmg: 12, radius: 90, dur: 1.5, cd: 2.8 },
+        { count: 1, dmg: 12, radius: 105, dur: 2, cd: 2.8 },
+        { count: 2, dmg: 12, radius: 105, dur: 2, cd: 2.8 },
+        { count: 2, dmg: 15, radius: 120, dur: 2.5, cd: 2.6 },
+      ],
+    },
+    // Caltrops (蒺藜): with a monster within near, every cd s iron caltrops are strewn round your feet
+    // (radius) and lie there dur s; each monster that steps on them is hit once and trips, stopped for
+    // stop s (an elite half as long, the boss not at all). You walk on, and what follows walks onto
+    // them. With two or more, the others go down on the way to the nearest monster, ahead of it.
+    // Levels: harder, a wider patch, two patches, longer and a longer trip, three.
+    caltrop: {
+      stats: ['count', 'dmg', 'radius', 'stop'],
+      near: 180,       // a monster this close: strew them
+      ahead: 70,       // how far toward the nearest monster the second and third go down
+      levels: [
+        { count: 1, dmg: 40, radius: 70, dur: 4, stop: 0.8, cd: 1.8 },
+        { count: 1, dmg: 52, radius: 70, dur: 4, stop: 0.8, cd: 1.8 },
+        { count: 1, dmg: 52, radius: 85, dur: 4, stop: 0.8, cd: 1.8 },
+        { count: 2, dmg: 52, radius: 85, dur: 4.5, stop: 1.0, cd: 1.8 },
+        { count: 3, dmg: 64, radius: 95, dur: 4.5, stop: 1.0, cd: 1.6 },
+      ],
+    },
+    // Gale (疾風): once a monster comes within near, or a shot coming at you within radius, a gust
+    // bursts out from you: each monster within radius is hit and blown back (an elite a quarter as
+    // far, the boss hardly: their own push) and every shot within it is blown away (her answer to
+    // what throws from afar; the Swordsman cuts them). Then it gathers again for cd s. Levels:
+    // wider, harder, quicker.
+    gale: {
+      stats: ['radius', 'dmg', 'cd'],
+      near: 60,        // a monster this close (beyond your body and its own) sets it off
+      push: 420,
+      levels: [
+        { radius: 130, dmg: 24, cd: 2.5 },
+        { radius: 150, dmg: 24, cd: 2.5 },
+        { radius: 150, dmg: 34, cd: 2.2 },
+        { radius: 170, dmg: 34, cd: 2 },
+        { radius: 190, dmg: 44, cd: 1.6 },
+      ],
+    },
   };
 
   // The stat each attack's "range" skill changes (jobs.md: 攻擊範圍).
-  const AREA_STAT = Object.freeze({ slash: 'reach', arrow: 'range', star: 'blast', lamp: 'radius', wave: 'width', slam: 'len', cry: 'radius' });
+  const AREA_STAT = Object.freeze({ slash: 'reach', arrow: 'range', star: 'blast', lamp: 'radius', wave: 'width', slam: 'len', cry: 'radius', rain: 'radius', caltrop: 'radius', gale: 'radius' });
 
   // Per level.
   const PASSIVES = {
@@ -757,6 +814,8 @@
       arrows: [],
       waves: [],    // the Swordsman's crescents in flight: { x, y, a, vx, vy, life, half, dmg, hits }
       drum: null,   // his War Drum while it sounds: { x, y, t, end, next (beat), r, dmg, seq }
+      rains: [],    // the Archer's Arrow Rain on the ground: { x, y, r, t (left), dur, next (its next hit), dmg }
+      caltrops: [], // the Archer's caltrops on the ground: { x, y, r, t (left), dur, dmg, stop, hits (ids) }
       stars: [],
       pulses: [],
       shots: [],    // { kind: 'ink' | 'fruit', x, y, vx, vy, r, dmg, life, src }
@@ -765,7 +824,7 @@
       bombs: [],
       glow: [],     // a boss's flowers to light next: { t (when), i (which flower) }
       glowNext: 0,  // the flower the next volley starts at
-      ws: { slashCd: 0.5, cuts: [], arrowCd: 0.4, starCd: 0.6, lampCd: 0.3, waveCd: 0.4, slamCd: 0.6, slamSeq: 0, cryCd: 0.5, drumSeq: 0 },
+      ws: { slashCd: 0.5, cuts: [], arrowCd: 0.4, starCd: 0.6, lampCd: 0.3, waveCd: 0.4, slamCd: 0.6, slamSeq: 0, cryCd: 0.5, drumSeq: 0, rainCd: 0.6, caltropCd: 0.5, galeCd: 0.3 },
       grid: { head: new Int32Array(GRID * GRID), next: new Int32Array(1024), ox: 0, oy: 0 },
       qa: [], qb: [], qc: [],
       mixW: new Float64Array(place.mix.length),
@@ -1812,6 +1871,130 @@
     pushEvent(st, { t: 'cry', x: dr.x, y: dr.y, r: r, dur: L.dur });
   }
 
+  // Archer's own --------------------------------------------------------------
+
+  /** A monster slowed by the Archer's arrows for a while: by s, an elite half as much, the boss a quarter (the most slowing counts). */
+  function slowDown(e, s, t) {
+    const k = e.boss ? s / 4 : e.elite ? s / 2 : s;
+    e.slow = e.slowT > 0 ? Math.max(e.slow, k) : k;
+    e.slowT = Math.max(e.slowT, t);
+  }
+
+  /** Arrow Rain: with monsters in range, every cd seconds arrows rain on the spots where they crowd most. */
+  function rainStep(st, mul) {
+    const p = st.player, ws = st.ws, W = WEAPONS.rain, m = st.mods.rain;
+    const L = W.levels[p.weapons.rain - 1];
+    ws.rainCd -= DT;
+    if (ws.rainCd > 0) return;
+    const r = L.radius * m.radius;
+    const spots = crowdSpots(st, W.range, r, L.count);
+    if (!spots.length) { ws.rainCd = 0.15; return; }
+    ws.rainCd = L.cd * m.cd;
+    for (const s of spots) {
+      st.rains.push({ x: s.x, y: s.y, r: r, t: L.dur, dur: L.dur, next: 0, dmg: L.dmg * mul * m.dmg });
+      pushEvent(st, { t: 'rain', x: s.x, y: s.y, r: r, dur: L.dur });
+    }
+  }
+
+  /** The rain on the ground: every tick it hits and slows each monster under it, until its time is up. */
+  function rainsStep(st) {
+    const rs = st.rains, W = WEAPONS.rain;
+    for (let i = rs.length - 1; i >= 0; i--) {
+      const r = rs[i];
+      r.next -= DT;
+      if (r.next <= 0) {
+        r.next += W.tick;
+        const n = queryCircle(st, r.x, r.y, r.r, st.qa);
+        for (let k = 0; k < n; k++) {
+          const e = st.qa[k];
+          damageEnemy(st, e, r.dmg, r.x, r.y, 0, 'rain');
+          if (!e.dead) slowDown(e, W.slow, W.tick + DT);
+        }
+      }
+      r.t -= DT;
+      if (r.t <= 0) {
+        rs[i] = rs[rs.length - 1];
+        rs.pop();
+      }
+    }
+  }
+
+  /** Caltrops: with a monster near, every cd seconds a patch at your feet (and the others on the way to the nearest monster). */
+  function caltropStep(st, mul) {
+    const p = st.player, ws = st.ws, W = WEAPONS.caltrop, m = st.mods.caltrop;
+    const L = W.levels[p.weapons.caltrop - 1];
+    ws.caltropCd -= DT;
+    if (ws.caltropCd > 0) return;
+    const tgt = nearestEnemy(st, p.x, p.y, W.near, null);
+    if (!tgt) { ws.caltropCd = 0.1; return; }
+    ws.caltropCd = L.cd * m.cd;
+    const r = L.radius * m.radius, a = Math.atan2(tgt.y - p.y, tgt.x - p.x), dmg = L.dmg * mul * m.dmg;
+    for (let k = 0; k < L.count; k++) {
+      // the first at your feet; the next ahead toward it, the third ahead and to one side
+      const off = k === 0 ? 0 : W.ahead, b = a + (k === 2 ? 0.9 : 0);
+      const x = p.x + Math.cos(b) * off, y = p.y + Math.sin(b) * off;
+      st.caltrops.push({ x: x, y: y, r: r, t: L.dur, dur: L.dur, dmg: dmg, stop: L.stop, hits: [] });
+      pushEvent(st, { t: 'caltrop', x: x, y: y, r: r, dur: L.dur });
+    }
+  }
+
+  /** Caltrops on the ground: each monster that steps on a patch is hit once and trips (stopped a moment). */
+  function caltropsStep(st) {
+    const cs = st.caltrops;
+    for (let i = cs.length - 1; i >= 0; i--) {
+      const c = cs[i];
+      const n = queryCircle(st, c.x, c.y, c.r, st.qa);
+      for (let k = 0; k < n; k++) {
+        const e = st.qa[k];
+        if (c.hits.indexOf(e.id) !== -1) continue;
+        c.hits.push(e.id);
+        damageEnemy(st, e, c.dmg, c.x, c.y, 0, 'caltrop');
+        if (e.dead || e.boss) continue;
+        const d = e.elite ? c.stop / 2 : c.stop;
+        e.frz = Math.max(e.frz || 0, d);
+        e.daze = Math.max(e.daze || 0, st.time + d); // it reels (the look; e.frz stops it)
+      }
+      c.t -= DT;
+      if (c.t <= 0) {
+        cs[i] = cs[cs.length - 1];
+        cs.pop();
+      }
+    }
+  }
+
+  /** A shot within r of (x, y) coming toward it. */
+  function shotComing(st, x, y, r) {
+    const ss = st.shots;
+    for (let i = 0; i < ss.length; i++) {
+      const sh = ss[i], dx = sh.x - x, dy = sh.y - y;
+      if (dx * dx + dy * dy <= r * r && dx * sh.vx + dy * sh.vy < 0) return true;
+    }
+    return false;
+  }
+
+  /** Gale: once a monster is close or a shot comes at you, a gust from you hits and blows back each monster within its radius and blows away the shots in it; then it gathers again. */
+  function galeStep(st, mul) {
+    const p = st.player, ws = st.ws, W = WEAPONS.gale, m = st.mods.gale;
+    const L = W.levels[p.weapons.gale - 1];
+    ws.galeCd -= DT;
+    if (ws.galeCd > 0) return;
+    const r = L.radius * m.radius;
+    if (!nearestEnemy(st, p.x, p.y, p.r + W.near, null) && !shotComing(st, p.x, p.y, r)) { ws.galeCd = 0.05; return; }
+    ws.galeCd = L.cd * m.cd;
+    const dmg = L.dmg * mul * m.dmg;
+    const n = queryCircle(st, p.x, p.y, r, st.qb);
+    for (let k = 0; k < n; k++) damageEnemy(st, st.qb[k], dmg, p.x, p.y, W.push, 'gale');
+    const ss = st.shots;
+    for (let j = ss.length - 1; j >= 0; j--) {
+      const sh = ss[j], dx = sh.x - p.x, dy = sh.y - p.y;
+      if (dx * dx + dy * dy > (r + sh.r) * (r + sh.r)) continue;
+      st.stats.cut++;
+      ss[j] = ss[ss.length - 1];
+      ss.pop();
+    }
+    pushEvent(st, { t: 'gale', x: p.x, y: p.y, r: r });
+  }
+
   // Each job's own skill ------------------------------------------------------
 
   /** The job's own attack as it is now: its level, its skills (Whetstone and the like), Courage. */
@@ -1879,10 +2062,15 @@
     if (w.wave) waveStep(st, mul);
     if (w.slam) slamStep(st, mul);
     if (w.cry) cryStep(st, mul);
+    if (w.rain) rainStep(st, mul);
+    if (w.caltrop) caltropStep(st, mul);
+    if (w.gale) galeStep(st, mul);
     if (st.act) ownStep(st, mul);
     cutsStep(st);
     arrowsStep(st);
     wavesStep(st);
+    if (st.rains.length) rainsStep(st);
+    if (st.caltrops.length) caltropsStep(st);
     starsStep(st);
     pulsesStep(st);
   }

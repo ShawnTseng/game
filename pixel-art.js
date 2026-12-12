@@ -107,6 +107,9 @@
   const THIN = new Set(['tail', '~']);   // '~': a mark placed by hand outside the body (a bark, a note): no outline
   // skin, faces and small flat things: lit one pixel each side, never checkered (a face stays clean)
   const FLAT = new Set(['face', 'bface', 'ear', 'ear2', 'inner', 'snout', 'sign', 'horn', 'horn2', 'muzzle', 'bullM', 'apeface', 'hhead', 'hwhite', 'hwhite2', 'spur', 'strap', 'band', 'beltF', 'belt', 'guard', 'rope', 'eyeR', 'ink']);
+  // the Archer (block 5): green for his blue and her cream, his belt and the quiver's strap brown, her sash and tie ochre; the quiver, the bow's wood, the feathers
+  Object.assign(MAT, { coatG: R.green, sleeveG: R.green, sleeveG2: R.green, coatGF: R.green, sleeveGF: R.green, sleeveGF2: R.green, beltG: R.brown, strapG: R.brown, beltGF: R.ochre, bandG: R.ochre, quiver: R.brown, quiver2: R.brown, bowW: R.brown, fletch: R.cream });
+  for (const m of ['beltG', 'strapG', 'beltGF', 'bandG', 'fletch']) FLAT.add(m);
   const LINE = C('key'), K = C('key'), W = C('cream'), PINK = C('pink'), PINKL = C('pink', 'cream', 0.35), OCH = C('ochre'), PER = C('per'), PERL = C('per', 'cream', 0.45);
   const SHADOW_A = 61; // 墨 at 24%
   // </palette-checked>
@@ -265,7 +268,9 @@
       s.poly([[Q.tx - 3, Q.chest - 1], [Q.tx + 2, Q.chest - 1], [Q.tx + 1, 28], [Q.tx - 4, 29.5], [Q.tx - 8, 28], [Q.tx - 6, 20]], 'cape').tint('cape', (x, y, px, py) => (px + 2 * py) % 7 === 0, 3);
       for (const [bx, by] of [[Q.tx - 5.5, 23], [Q.tx - 2.5, 26.5], [Q.tx - 6.5, 27]]) s.dot(s.cx(bx), s.cy(by), MAT.coat[1]);
     }
+    if (Q.bow && !Q.f && !gear.head) featherParts(s, Q);   // the Archer: a feather in his hair
     if (Q.head) { /* the head alone: no basket, no bag */ }
+    else if (Q.bow) quiverParts(s, Q);   // the Archer: a quiver for his basket and her bag
     else if (!Q.f) s.rect(Q.tx - 9, Q.top + 6, 5, 10, 'basket').tint('basket', (x, y, px, py) => (px + py) % 3 === 0, 2).rect(Q.tx - 9.5, Q.top + 5, 6, 1.5, 'hilt');   // a woven basket
     if (Q.style === 'tail') {
       s.poly([[Q.hx - 3, Q.hy - 3], [Q.hx - 1, Q.hy - 2], [Q.hx - 4, Q.hy + 7], [Q.hx - 7, Q.hy + 9], [Q.hx - 6, Q.hy + 3]], Q.H2);
@@ -287,7 +292,7 @@
   }
   function bodyParts(s, Q, P, gear) {
     const t = Q.tx, c = Q.chest, sw = P.swing;
-    s.rect(t - 4.5 - sw, c + 1, 2, 4, Q.f ? 'sleeveF2' : 'sleeve2').ell(t - 3.5 - sw, c + 5.5, 1.2, 1.2, Q.SK2);   // far arm, behind
+    if (!P.draw) s.rect(t - 4.5 - sw, c + 1, 2, 4, Q.f ? 'sleeveF2' : 'sleeve2').ell(t - 3.5 - sw, c + 5.5, 1.2, 1.2, Q.SK2);   // far arm, behind (the Archer drawing: out front)
     if (!Q.f) {
       s.poly([[t - 3.5, c - 0.5], [t + 3.5, c - 0.5], [t + 4.5, Q.hem], [t - 4, Q.hem]], 'coat');
       s.crease('coat', t - 1.6, c + 6.8, t - 2.4, Q.hem - 0.3, 2).crease('coat', t + 2.6, c + 7, t + 3.4, Q.hem - 0.3, 2);   // folds from the belt down
@@ -302,7 +307,8 @@
       if (gear.body === 'barkcloth') s.poly([[t - 2.5, c], [t + 2.5, c], [t + 3.5, Q.hem - 3], [t - 3.5, Q.hem - 3]], 'vest').tint('vest', (x, y, px, py) => py % 3 === 0 && (px + py) % 7 !== 0, 3);
       if (gear.body === 'beetleaf') s.poly([[t - 2.5, c], [t + 2.5, c], [t + 3.5, Q.hem - 3], [t - 3.5, Q.hem - 3]], 'beet').line(t + 0.4, c + 0.5, t + 0.4, Q.hem - 3.5, 'beetrib', { line: false });
       s.rect(t - 3.5, c + 4, 7.5, 1.5, 'beltF').line(t - 2.8, c + 5.4, t - 3.4, c + 7.4, 'beltF').line(t - 2.2, c + 5.4, t - 2, c + 7.2, 'beltF');   // the sash and its two ends
-      s.line(t - 2, c, t + 3, c + 5, 'hilt', { line: false }).rect(t + 2.5, c + 5, 3, 3.5, 'bag').crease('bag', t + 2.6, c + 6, t + 5.4, c + 6, 3, 0.4);
+      s.line(t - 2, c, t + 3, c + 5, 'hilt', { line: false });
+      if (!Q.bow) s.rect(t + 2.5, c + 5, 3, 3.5, 'bag').crease('bag', t + 2.6, c + 6, t + 5.4, c + 6, 3, 0.4);   // her bag (the Archer: only the quiver's strap)
     }
     s.cells(s.cx(t + 0.5) - 2, s.cy(c - 1), ['w..w', '.ww.'], { w: W });     // the collar
     if (gear.body === 'grasscloak') s.rect(t - 3.5, c - 1, 7, 1.5, 'cape2');
@@ -337,7 +343,7 @@
     s.cells(Math.round(ex), by, [Q.face === 'smile' && P.face !== 'hurt' ? 'mm' : 'm'], { m: MAT.band[2] });
     if (!Q.head) for (let px = s.cx(x - 1); px < s.cx(x + 1); px++) { const py = s.cy(y + 3.62), i = py * s.w + px; if (s.m[i] === Q.SK) s.dot(px, py, MAT[Q.SK][2]); }   // the chin's shadow
     if (Q.head) return;
-    if (!Q.f && !gear.head) s.rect(x - 3.5, y - 2.5, 8, 1, 'band').line(x - 3.6, y - 2.4, x - 5.8, y - 1.4, 'band').line(x - 3.6, y - 1.8, x - 5.2, y + 0.6, 'band');   // the headband and its two tails
+    if (!Q.f && !gear.head && !Q.bow) s.rect(x - 3.5, y - 2.5, 8, 1, 'band').line(x - 3.6, y - 2.4, x - 5.8, y - 1.4, 'band').line(x - 3.6, y - 1.8, x - 5.2, y + 0.6, 'band');   // the headband and its two tails
     if (Q.f && st === 'tail' && !gear.head) s.ell(x + 2.6, y - 3.6, 1.1, 0.8, 'band');   // her hair tie
     if (gear.head === 'goldjade') s.poly([[x - 0.5, y - 3], [x + 1.5, y - 3], [x + 0.5, y - 5.5]], 'gold2').rect(x - 3.5, y - 3, 8, 1.5, 'gold').ell(x + 0.5, y - 2.3, 1.1, 1.1, 'jade');   // 金玉: a circlet, a peak, a jade
     if (gear.head === 'redgold') { for (const [a, h] of [[-2.5, 1.5], [0.5, 2.5], [3.5, 1.5]]) s.poly([[x + a - 1, y - 3], [x + a + 1, y - 3], [x + a, y - 3 - h]], 'rgold2'); s.rect(x - 3.5, y - 3, 8, 1.5, 'rgold'); }   // 赤金: three points on a band
@@ -365,15 +371,18 @@
     const f = L.sex === 'f', hc = HAIR[L.hairColor] ? L.hairColor : 'chestnut', sk = SKIN[L.skin] ? L.skin : 'tan';
     return { f: f, style: STYLE[f ? 'f' : 'm'][L.hair] || (f ? 'tail' : 'short'), face: L.face, H1: 'hair.' + hc, H2: 'hair2.' + hc, SK: 'skin.' + sk, SK2: 'skin2.' + sk };
   }
-  /** The Swordsman in one frame (anim, f; legs from the running frame step under a cut or a hit). */
-  function person(o, anim, f, step) {
-    const s = new Sprite(48, 40, 11, 7), P = pose(anim, f, step), gear = o.gear || {}, Q = lookOf(o);
+  /** The Swordsman in one frame (anim, f; legs from the running frame step under a cut or a hit); job 'lookout': the Archer. */
+  function person(o, anim, f, step, job) {
+    const s = new Sprite(48, 40, 11, 7), P = pose(anim, f, step), gear = o.gear || {}, Q = lookOf(o), bow = job === 'lookout';
+    if (bow) shootPose(P, anim, f);
     const top = Q.f ? 6 : 5;
-    Object.assign(Q, { head: !!o.head, top: top + P.bob, tx: 13.5 + P.lean, hx: 13 + P.lean, hy: top + 4.5 + P.bob, chest: (Q.f ? 15 : 14) + P.bob, hem: Q.f ? 26 : 22.5 });
+    Object.assign(Q, { bow: bow, head: !!o.head, top: top + P.bob, tx: 13.5 + P.lean, hx: 13 + P.lean, hy: top + 4.5 + P.bob, chest: (Q.f ? 15 : 14) + P.bob, hem: Q.f ? 26 : 22.5 });
     if (o.head) {
       backParts(s, Q, {}); headParts(s, Q, { face: 'n' }, {});
+      if (bow) recloth(s);
       return { s: s, fx: Q.hx + 0.5 + 11, fy: Q.hy - 1 + 7 };
     }
+    if (bow) return archer(s, Q, P, gear, o, anim, f);
     const G2 = grip(Q, P), bl = BLADE[gear.hand] || 'blade', arm = !o.unarmed;
     backParts(s, Q, gear);
     if (arm && G2.behind) swordParts(s, G2, bl);
@@ -382,6 +391,76 @@
     s.seg(Q.tx + 2.5, Q.chest + 0.5, G2.H[0], G2.H[1], 1.1, sl).crease(sl, Q.tx + 2.4, Q.chest + 1.4, (Q.tx + 2.5 + G2.H[0]) / 2 + 0.3, (Q.chest + 0.5 + G2.H[1]) / 2 + 0.7, 2, 0.4);
     if (arm && !G2.behind) swordParts(s, G2, bl);
     s.ell(G2.H[0], G2.H[1], 1.3, 1.3, Q.SK);
+    return { s: s, fx: 13.5 + 11, fy: 31 + 7, sh: [7, 2.2], flash: P.flash };
+  }
+
+  // ---------------------------------------------------------------- the Archer (block 5): the Swordsman's body in her own clothes, quiver and bow
+  // As world-art.js draws her: green where he is blue and she cream, a quiver on the back for his basket and
+  // her bag, no headband (a feather in his hair, an ochre tie in hers), the longbow in the near hand held
+  // slanting out from the body, never across the face. Her shot ('attack'): the bow comes up, the far hand
+  // draws to the chest (below the chin), looses on frame 3, the bow comes down.
+  const STILL_BOW = { idle: 0, walk: 2, attack: 3, hurt: 1 };
+  // per frame [how far out in front the bow hand is, how far the string is drawn 0..1, an arrow on it, lean]
+  const SHOOT = [[3.5, 0.15, 1, 0], [5, 0.55, 1, 0], [6, 1, 1, 0], [6, 0, 0, 1], [5, 0, 0, 1], [3.5, 0, 0, 0]];
+  const BOW = { cassiaBow: 'cassia', appleBow: 'apple', planeBow: 'plane' };
+  const BOW_CLOTH = { coat: 'coatG', sleeve: 'sleeveG', sleeve2: 'sleeveG2', coatF: 'coatGF', sleeveF: 'sleeveGF', sleeveF2: 'sleeveGF2', belt: 'beltG', strap: 'strapG', beltF: 'beltGF', band: 'bandG' };
+  /** The shot's frame on the pose: the far hand out front while it nocks and draws (frames 0 to 3). */
+  function shootPose(P, anim, f) {
+    if (anim !== 'attack') return;
+    P.shot = SHOOT[f]; P.lean = SHOOT[f][3]; P.draw = f <= 3;
+  }
+  /** The Archer's colours on what was drawn in the Swordsman's: each part's folds and lights move with it. */
+  function recloth(s) {
+    for (let i = 0; i < s.m.length; i++) {
+      const m = s.m[i], to = BOW_CLOTH[m]; if (!to) continue;
+      s.m[i] = to;
+      if (s.fx[i]) { const k = MAT[m].indexOf(s.fx[i]); if (k >= 0) s.fx[i] = MAT[to][k]; }
+    }
+    return s;
+  }
+  /** The quiver: a brown tube slanting to the far hip, a darker rim, two bands, three feathers over its mouth. */
+  function quiverParts(s, Q) {
+    const x = Q.tx, y = Q.top;
+    for (const [a, b] of [[-8.2, 2.2], [-6.9, 1.2], [-5.7, 2.4]]) s.poly([[x + a - 0.9, y + b + 2.8], [x + a, y + b], [x + a + 0.9, y + b + 2.8]], 'fletch');
+    s.poly([[x - 8.6, y + 5], [x - 5.6, y + 4.6], [x - 4.2, y + 17], [x - 6.8, y + 17.4]], 'quiver');
+    s.rect(x - 8.9, y + 4, 3.6, 1.4, 'quiver2');
+    s.crease('quiver', x - 8, y + 9, x - 5.2, y + 8.7, 3, 0.4).crease('quiver', x - 7.4, y + 14, x - 4.6, y + 13.7, 3, 0.4);
+  }
+  /** His feather: stuck in his hair behind the crown, leaning back, its quill a step darker. */
+  function featherParts(s, Q) {
+    const x = Q.hx, y = Q.hy;
+    s.poly([[x - 2, y - 2.4], [x - 5, y - 4], [x - 7.2, y - 8.6], [x - 4, y - 6.8], [x - 2.4, y - 4.6]], 'fletch');
+    s.crease('fletch', x - 2.8, y - 3.2, x - 6.2, y - 7.6, 2, 0.4);
+  }
+  /** The Archer in one frame: the body, legs and head in her clothes, then the bow in the near hand and the far hand on the string. */
+  function archer(s, Q, P, gear, o, anim, f) {
+    backParts(s, Q, gear); legParts(s, Q, P); bodyParts(s, Q, P, gear); headParts(s, Q, P, gear);
+    const sl = Q.f ? 'sleeveF' : 'sleeve', K3 = P.shot, S0 = [Q.tx + 2.5, Q.chest + 0.5];
+    // the bow hand H; a: the bow's lean (its top forward); pull, nock: the string drawn, an arrow on it
+    let H, a, pull = 0, nock = 0, D = null;
+    if (K3) { H = [S0[0] + K3[0], S0[1] - 0.5 + Math.max(0, f - 3) * 1.5]; a = 0.25; pull = K3[1]; nock = K3[2]; }
+    else { const b = P.b * D2R; H = [Q.tx + 2 + Math.cos(b) * 5, Q.chest + 1 + Math.sin(b) * 5]; a = anim === 'hurt' ? 0.6 : anim === 'walk' ? 0.45 : 0.4; }
+    const u = [Math.sin(a), -Math.cos(a)], fw = [Math.cos(a), Math.sin(a)], L = 7.5, bend = 1 + pull * 1.9;
+    const at = (t) => [H[0] + u[0] * t * L - fw[0] * bend * t * t, H[1] + u[1] * t * L - fw[1] * bend * t * t];
+    if (P.draw) {
+      D = pull > 0 ? [H[0] - 2 - pull * 5, Q.chest + 2] : [Q.tx + 0.5, Q.chest + 1.8];
+      s.seg(Q.tx - 1.5, Q.chest + 2, D[0], D[1], 1, sl + '2');
+    }
+    if (!o.unarmed) {
+      const T1 = at(1), T2 = at(-1), pts = [];
+      for (let i = -6; i <= 6; i++) pts.push(at(i / 6));
+      if (D && pull > 0) { bare(s, T1[0], T1[1], D[0], D[1], K); bare(s, D[0], D[1], T2[0], T2[1], K); } else bare(s, T1[0], T1[1], T2[0], T2[1], K);
+      if (D && pull > 0 && nock) {
+        const l = Math.hypot(H[0] - D[0], H[1] - D[1]) || 1, d = [(H[0] - D[0]) / l, (H[1] - D[1]) / l], tip = [H[0] + d[0] * 2.4, H[1] + d[1] * 2.4];
+        bare(s, D[0], D[1], tip[0], tip[1], MAT.hilt[1]);
+        s.poly([[tip[0] + d[0] * 1.6, tip[1] + d[1] * 1.6], [tip[0] - d[1] * 0.9, tip[1] + d[0] * 0.9], [tip[0] + d[1] * 0.9, tip[1] - d[0] * 0.9]], 'blade');
+      }
+      chain(s, pts, 0.55, BOW[gear.hand] || 'bowW');
+    }
+    if (D) s.ell(D[0], D[1], 1.2, 1.2, Q.SK2);
+    s.seg(S0[0], S0[1], H[0], H[1], 1.1, sl).crease(sl, S0[0] - 0.1, S0[1] + 0.9, (S0[0] + H[0]) / 2 + 0.3, (S0[1] + H[1]) / 2 + 0.7, 2, 0.4);
+    s.ell(H[0], H[1], 1.3, 1.3, Q.SK);
+    recloth(s);
     return { s: s, fx: 13.5 + 11, fy: 31 + 7, sh: [7, 2.2], flash: P.flash };
   }
 
@@ -925,9 +1004,11 @@
   }
 
   // game px from the point a thing stands on (the middle of its body) down to its feet, at its own size
-  const FEET = { swordsman: 32.6, whiteear: 20, spurpig: 17, oxfin: 16, woodsplit: 12, backeye: 34, floodmoan: 60, threehead: 16, chick: 10, gibbon: 20, gibbonup: 26, clearmind: 16, onehorn: 22, songstripe: 38, foal: 12, oldglow: 64, crate: 18, light: 6, gate: 0, library: 0 };
+  const FEET = { swordsman: 32.6, lookout: 32.6, whiteear: 20, spurpig: 17, oxfin: 16, woodsplit: 12, backeye: 34, floodmoan: 60, threehead: 16, chick: 10, gibbon: 20, gibbonup: 26, clearmind: 16, onehorn: 22, songstripe: 38, foal: 12, oldglow: 64, crate: 18, light: 6, gate: 0, library: 0 };
   Object.assign(FEET, { crumbsnatcher: 17, naphare: 16, puffjaw: 15, sidestep: 14, karkinos: 23, hydra: 60, planetree: 0, spring: 0 });   // 勒拿
   const CODES = Object.keys(FEET);
+  // the people: drawn by person() from a look and gear (the Swordsman, the Archer); their own still frames
+  const PEOPLE = { swordsman: STILL, lookout: STILL_BOW };
 
   // ---------------------------------------------------------------- frames and the picture cache
   // kept by size, not by count: a phone keeps at most CACHE_BYTES of small pictures, the oldest used go first
@@ -936,7 +1017,7 @@
   const bytesOf = (c) => c.width * c.height * 4;
   function frameOf(code, o) {
     let anim = null, A;
-    if (code === 'swordsman') { anim = STILL[o.anim] != null ? o.anim : 'idle'; A = WA.frames(code, anim); A.still = STILL[anim]; }
+    if (PEOPLE[code]) { const ST = PEOPLE[code]; anim = ST[o.anim] != null ? o.anim : 'idle'; A = WA.frames(code, anim); A.still = ST[anim]; }
     else { A = WA.frames(code) || WA.frames(TWIN[code]) || { frames: 1, fps: 1, loop: true }; A.still = code === 'crate' ? 6 : 0; }
     if (code === 'hydra') anim = 'heads' + hydraHeads(o);   // in the picture's key: each count of heads is its own picture
     const n = A.frames, m = (v) => ((v % n) + n) % n;
@@ -951,13 +1032,13 @@
   function sprite(code, o) {
     o = o || {};
     const fr = frameOf(code, o), left = (o.facing || 1) < 0 && code !== 'gate' && code !== 'library';
-    const step = code === 'swordsman' && o.step != null && !o.still && fr.anim !== 'idle' && fr.anim !== 'walk' ? ((o.step | 0) % 8 + 8) % 8 : null;
+    const step = PEOPLE[code] && o.step != null && !o.still && fr.anim !== 'idle' && fr.anim !== 'walk' ? ((o.step | 0) % 8 + 8) % 8 : null;
     const L = o.look || {}, Gr = o.gear || {};
-    const key = code + '|' + (fr.anim || '') + '|' + fr.f + '|' + (step == null ? '' : step) + '|' + (code === 'swordsman' ? [L.sex, L.face, L.hair, L.hairColor, L.skin, Gr.hand, Gr.body, Gr.head, o.head ? 1 : 0, o.unarmed ? 1 : 0].join(',') : code === 'light' ? (o.tier | 0) : '') + (left ? '|L' : '') + (o.flash ? '|f' : '');
+    const key = code + '|' + (fr.anim || '') + '|' + fr.f + '|' + (step == null ? '' : step) + '|' + (PEOPLE[code] ? [L.sex, L.face, L.hair, L.hairColor, L.skin, Gr.hand, Gr.body, Gr.head, o.head ? 1 : 0, o.unarmed ? 1 : 0].join(',') : code === 'light' ? (o.tier | 0) : '') + (left ? '|L' : '') + (o.flash ? '|f' : '');
     let c = cache.get(key);
     if (c) { cache.delete(key); cache.set(key, c); return c; }
     made.n++; if (made.keys.length < 400) made.keys.push(key);
-    const b = code === 'swordsman' ? person(o, fr.anim, fr.f, step) : BEAST[code](fr.f, o);
+    const b = PEOPLE[code] ? person(o, fr.anim, fr.f, step, code) : BEAST[code](fr.f, o);
     const s = left ? b.s.mirror() : b.s, fx = left ? b.s.w - b.fx * U : b.fx * U;
     c = render(s, fx, b.fy * U, o.head || !b.sh ? null : [b.sh[0] * U, b.sh[1] * U], Math.max(o.flash ? 0.8 : 0, b.flash || 0));
     cache.set(key, c); cacheBytes += bytesOf(c);
@@ -992,7 +1073,7 @@
   function draw(ctx, code, x, y, o) {
     o = o || {};
     const base = WA.SIZE[code] || WA.SIZE[TWIN[code]] || 100, sc = (o.size || base) / base, t = ctx.getTransform(), u = (o.size || base) / 100;
-    if (o.head && code === 'swordsman') {
+    if (o.head && PEOPLE[code]) {
       const c = sprite(code, o), n = Math.max(1, Math.round((4.2 / U) * sc * resOf(t))), px = x - u, py = y - 25.5 * u;
       blitAt(ctx, c, t.a * px + t.c * py + t.e, t.b * px + t.d * py + t.f, n);
       return true;
@@ -1547,10 +1628,11 @@
       s.rect(6, 12.8, 8.6, 1.4, 'q2.brown');
       return s.crease('q.brown', 6.6, 3.6, 11.4, 3.6, 2, 0.45);
     },
-    /** the bag's empty slots: a hat, a coat, a sword as outlines */
+    /** the bag's empty slots: a hat, a coat, a sword (the Archer's: a bow) as outlines */
     'part.head'(s, sm) { return s.fill(rbox(4, 4.4, 12, 11.6, 2.6), 'i.ghost').ell(8, 11.4, 7, 2.1, 'i.ghost'); },
     'part.body'(s, sm) { return s.poly([[5.4, 2.4], [10.6, 2.4], [14.6, 5.6], [12.8, 8.6], [11.4, 7.6], [11.4, 14.2], [4.6, 14.2], [4.6, 7.6], [3.2, 8.6], [1.4, 5.6]], 'i.ghost'); },
     'part.hand'(s, sm) { s.seg(5, 11, 13.2, 2.8, 1.2, 'i.ghost').seg(2.6, 9.6, 6.4, 13.4, 0.9, 'i.ghost'); return s.seg(2.6, 13.4, 4.8, 11.2, 0.9, 'i.ghost'); },
+    'part.bow'(s, sm) { chain(s, arcPts(13.6, 13.6, 11.2, -Math.PI, -Math.PI / 2, 12), 1.1, 'i.ghost'); return s.seg(2.4, 13.6, 13.6, 2.4, 0.45, 'i.ghost'); },
     /** 桂木劍 and 棪木劍: the two mountains' wooden swords */
     'piece.cassia'(s, sm) { return swordAt(s, 2.4, 13.6, 13.4, 2.6, sm, 'cassia'); },
     'piece.apple'(s, sm) { return swordAt(s, 2.4, 13.6, 13.4, 2.6, sm, 'apple'); },
@@ -1745,6 +1827,40 @@
       s.rect(2, 1, 12, 14, 'q.cream');
       s.rect(2, 1, 12, sm ? 2 : 2.4, 'q.green');
       return s.tint('q.cream', (x, y, px, py) => py === s.cy(13.4) && x > 4 && x < 12, GRAYD);
+    },
+  });
+  /** An arrow from its nock (x0, y0) to its point (x1, y1): shaft, iron head, cream feathers. */
+  function arrowIco(s, sm, x0, y0, x1, y1) {
+    const L = Math.hypot(x1 - x0, y1 - y0), ux = (x1 - x0) / L, uy = (y1 - y0) / L, at = (d, w) => [x0 + ux * d - uy * w, y0 + uy * d + ux * w], hd = sm ? 2.6 : 3.2, e = at(L - hd + 0.6, 0);
+    s.seg(x0, y0, e[0], e[1], sm ? 0.45 : 0.5, 'wood');
+    s.poly([[x1, y1], at(L - hd, -1.5), at(L - hd + 0.7, 0), at(L - hd, 1.5)], 'blade');
+    return s.poly([at(0, 0), at(-0.4, -1.4), at(2.4, -1.3), at(2.6, 0)], 'q.cream').poly([at(0, 0), at(-0.4, 1.4), at(2.4, 1.3), at(2.6, 0)], 'q2.cream');
+  }
+  // the Archer's (block 5), as job-art.js draws them
+  Object.assign(ICONP, {
+    /** 箭雨 Arrow Rain: arrows dropping into a pale blue patch */
+    rain(s, sm) {
+      s.ell(8, 12.4, 6.6, 2.6, 'i.sky');
+      if (!sm) arrowIco(s, sm, 1.6, 2.4, 4.6, 11.4);
+      arrowIco(s, sm, 5.4, 1.2, 8.6, 11.6);
+      return arrowIco(s, sm, 10, 2.6, 12.8, 11);
+    },
+    /** 蒺藜 Caltrops: iron points strewn on ochre sand */
+    caltrop(s, sm) {
+      s.ell(8, 11.2, 6.9, 3.6, 'i.dirt');
+      for (const [x, y, r, t] of sm ? [[5, 8.6, 3.4, 0.3], [11, 11.2, 3.4, 0.1]] : [[4.4, 8.2, 3.1, 0.3], [11.2, 7.4, 2.9, 0.1], [8, 12.2, 3.1, 0.55]]) { s.poly(starPts(x, y, r, r * 0.32, 4, t), 'i.iron'); s.at(x, y - 0.3, ['k'], EK); }
+      return s;
+    },
+    /** 疾風 Gale: three strokes of wind curling up at their ends, a leaf blown along */
+    gale(s, sm) {
+      for (const [y, x1, r] of sm ? [[5, 10, 2.4], [11.4, 12, 2.4]] : [[4.6, 9.4, 2.2], [9, 12.2, 2.2], [13, 7.6, 1.8]]) chain(s, [[1.6, y]].concat(arcPts(x1, y - r, r, Math.PI / 2, -Math.PI * 0.85, 8)), sm ? 0.6 : 0.7, 'q.blue');
+      return s.poly([[11.6, 13.6], [14.6, 11.8], [14.2, 14.6], [12, 15]], 'leaf');
+    },
+    /** her own move (多重): three arrows fanned out from one nock */
+    'slot.multi'(s, sm) {
+      arrowIco(s, sm, 2.6, 12.4, 7.6, 1.6);
+      if (!sm) arrowIco(s, sm, 3.4, 14, 14.4, 8.6);
+      return arrowIco(s, sm, 2.6, 13.4, 12.4, 3.6);
     },
   });
   // the same picture, the same thing (world-art.js's table): the slots and a card's numbers share them
@@ -2304,6 +2420,101 @@
     for (let i = 0; i < 6; i++) { const b = (i / 6) * TAU; s.at(x0 + Math.cos(b) * 4.1, top + Math.sin(b) * 1.4 - 0.3, ['o'], { o: OCH }); }
     return { s: s, fx: x0, fy: y0 };
   }
+  // ---- the Archer's (block 5), as job-art.js draws them: what she strews hurts the monsters, not you, so it is iron grey, ink and blue
+  /** An arrow along one of 16 ways (d), len units long: its shaft, iron head and cream feathers; (fx, fy) its middle. */
+  function arrowPic(len, d) {
+    const a = (d / 16) * TAU, ca = Math.cos(a), sa = Math.sin(a), S = len + 4, s = new Sprite(S, S), c = S / 2, h = len / 2;
+    const at = (u, v) => [c + ca * u - sa * v, c + sa * u + ca * v], b = at(-h + 0.6, 0), e = at(h - 1.6, 0);
+    s.seg(b[0], b[1], e[0], e[1], 0.4, 'bowW');
+    s.poly([at(h, 0), at(h - 2, -1), at(h - 1.5, 0), at(h - 2, 1)], 'blade');
+    s.poly([at(-h + 2.4, 0), at(-h, -1.2), at(-h + 0.8, 0)], 'fletch').poly([at(-h + 2.4, 0), at(-h, 1.2), at(-h + 0.8, 0)], 'fletch');
+    return { s: s, fx: c, fy: c };
+  }
+  /** An arrow of the rain stuck in the ground, its head in it (v: a little turned): the shaft and feathers from where it went in (fx, fy). */
+  function stuckPic(v) {
+    const a = Math.PI * 0.4 + (v - 1) * 0.15, ca = Math.cos(a), sa = Math.sin(a), s = new Sprite(8, 8), c = [3, 6.5];
+    const at = (u, w) => [c[0] + ca * u - sa * w, c[1] + sa * u + ca * w], e = at(-4.6, 0);
+    s.seg(c[0], c[1], e[0], e[1], 0.4, 'bowW');
+    s.poly([at(-3.2, 0), at(-5, -1.1), at(-4.4, 0)], 'fletch').poly([at(-3.2, 0), at(-5, 1.1), at(-4.4, 0)], 'fletch');
+    return { s: s, fx: c[0], fy: c[1] };
+  }
+  /** A caltrop (蒺藜): four iron points round an ink middle, turned v of four ways. */
+  function caltropPic(v) {
+    const s = new Sprite(7, 7), c = 3.5;
+    s.poly(starPts(c, c, 2.8, 0.9, 4, (v / 4) * (Math.PI / 2) + 0.3), 'i.iron');
+    s.at(c, c - 0.2, ['k'], EK);
+    return { s: s, fx: c, fy: c };
+  }
+  Object.assign(FX, {
+    /** Lookout's arrow in flight along angle, a dashed cream line behind it as long as trail */
+    arrow(ctx, x, y, angle, trail) {
+      const q = gridAt(ctx, x, y);
+      if (trail) {
+        const n = Math.round(trail / q.k), ca = Math.cos(angle), sa = Math.sin(angle), list = [];
+        for (let i = 4; i < n; i++) if ((i >> 1) % 2 === 0) list.push(Math.round(-ca * i), Math.round(-sa * i), FXC.cream);
+        ctx.save(); ctx.globalAlpha *= 0.55; dotsPx(ctx, q, list); ctx.restore();
+      }
+      blitAt(ctx, fxPic('arrow', [8, dir16(angle)], arrowPic), q.ox, q.oy, q.n);
+    },
+    /** Arrow Rain on the ground: a pale blue wash in a turning ring of blue dashes, arrows stuck in it, more as it goes on (k 0..1 over its life) */
+    rainGround(ctx, x, y, r, k, seed) {
+      const rnd = (i) => hash(i, (seed || 0) * 1000 | 0, 31), fade = Math.min(1, k * 10, (1 - k) * 6);
+      if (fade <= 0) return;
+      const q = gridAt(ctx, x, y), RX = r / q.k, RY = (r * 0.8) / q.k;
+      if (off(q, RX + 4, RY + 8)) return;
+      ctx.save(); ctx.globalAlpha *= fade;
+      washEll(ctx, q, RX, RY, FXC.blue, 0.16);
+      const n = Math.max(12, Math.min(28, Math.round(r / 6))), turn = k * 0.6, list = [];
+      ringPx(RX, RY, 1, (i, j, a) => { if ((((a - turn) / TAU) * n % 1 + 1) % 1 < 0.5) list.push(i, j, FXC.blueD); });
+      dotsPx(ctx, q, list);
+      for (let i = 0, m = Math.min(7, Math.floor(1 + k * 9)); i < m; i++) {
+        const a = rnd(i) * TAU, d = Math.sqrt(rnd(i + 20)) * r * 0.8, g = gridAt(ctx, x + Math.cos(a) * d, y + Math.sin(a) * d * 0.8);
+        blitAt(ctx, fxPic('stuck', [i % 3], stuckPic), g.ox, g.oy, g.n);
+      }
+      ctx.restore();
+    },
+    /** Arrow Rain in the air: five arrows dropping into the ring, each on its own beat (t: the run's clock; 0 holds them) */
+    rain(ctx, x, y, r, k, t, seed) {
+      const rnd = (i) => hash(i, (seed || 0) * 1000 | 0, 41), fade = Math.min(1, (1 - k) * 6), d16 = dir16(Math.PI * 0.4);
+      if (fade <= 0) return;
+      for (let i = 0; i < 5; i++) {
+        const ph = ((t || 0) * 2.2 + rnd(i + 40)) % 1, a = rnd(i + 60) * TAU, d = Math.sqrt(rnd(i + 80)) * r * 0.75, h = (1 - ph) * 120;
+        const g = gridAt(ctx, x + Math.cos(a) * d - h * 0.35 - 4, y + Math.sin(a) * d * 0.8 - h - 11);
+        ctx.save(); ctx.globalAlpha *= fade * Math.min(1, ph * 5);
+        blitAt(ctx, fxPic('arrow', [8, d16], arrowPic), g.ox, g.oy, g.n);
+        ctx.restore();
+      }
+    },
+    /** Caltrops: iron points on a patch of ochre sand as wide as it trips, scattered out from the middle, fading at the end (k 0..1) */
+    caltrop(ctx, x, y, r, k, seed) {
+      const rnd = (i) => hash(i, (seed || 0) * 1000 | 0, 37), out = Math.min(1, k / 0.06), fade = Math.min(1, (1 - k) * 5);
+      if (fade <= 0) return;
+      const q = gridAt(ctx, x, y), n = Math.max(3, Math.min(7, Math.round(r / 11)));
+      if (off(q, r / q.k + 4, r / q.k + 4)) return;
+      ctx.save(); ctx.globalAlpha *= fade;
+      washEll(ctx, q, (r * out) / q.k, (r * 0.8 * out) / q.k, FXC.ochre, 0.2);
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * TAU + rnd(i) * 0.8, d = (0.25 + 0.65 * rnd(i + 10)) * r * out, g = gridAt(ctx, x + Math.cos(a) * d, y + Math.sin(a) * d * 0.8);
+        blitAt(ctx, fxPic('caltrop', [Math.floor(rnd(i + 50) * 4)], caltropPic), g.ox, g.oy, g.n);
+      }
+      ctx.restore();
+    },
+    /** Gale: six blue curls of wind blowing out from you to where it pushes (r), widening and gone (k 0..1) */
+    gale(ctx, x, y, r, k) {
+      const q = gridAt(ctx, x, y), R = (r * (0.35 + 0.65 * Math.min(1, k * 1.6))) / q.k, rot = k * 1.4;
+      if (off(q, R + 4, R + 4)) return;
+      ctx.save(); ctx.globalAlpha *= 1 - k * k;
+      paintPx(ctx, q, R + 3, R + 3, (P) => {
+        for (let i = 0; i < 6; i++) {
+          const a0 = rot + (i / 6) * TAU, hook = Math.min(4.5, R * 0.1 + 1), a1 = a0 + 0.6, cx = Math.cos(a1) * (R - hook), cy = Math.sin(a1) * (R - hook), pts = [];
+          for (let j = 0; j <= 6; j++) { const b = a0 + j * 0.1; pts.push([Math.cos(b) * R, Math.sin(b) * R]); }
+          for (let j = 1; j <= 6; j++) { const b = a1 + (j / 6) * Math.PI * 1.3; pts.push([cx + Math.cos(b) * hook, cy + Math.sin(b) * hook]); }
+          for (let j = 1; j < pts.length; j++) P.seg(pts[j - 1][0], pts[j - 1][1], pts[j][0], pts[j][1], 0.9, FXC.blue);
+        }
+      }, true);
+      ctx.restore();
+    },
+  });
   /** A kept effect picture: name and its numbers make the key; build(...nums) gives { s, fx, fy } in units. */
   function fxPic(name, nums, build) {
     const key = 'fx|' + name + '|' + nums.join(',');
@@ -2322,6 +2533,8 @@
     for (let d = 0; d < 16; d++) { q.push(['shot', [9, d], shotPic]); q.push(['fruit', [7, d], fruitPic]); }
     for (let w = 0; w < 4; w++) for (let g = 0; g < 3; g++) q.push(['drum', [w, g], drumPic]);
     for (let i = 0; i < 3; i++) q.push(['leaf', [i], leafPic]);
+    for (let d = 0; d < 16; d++) q.push(['arrow', [8, d], arrowPic]);   // the Archer's
+    for (let i = 0; i < 4; i++) { q.push(['caltrop', [i], caltropPic]); if (i < 3) q.push(['stuck', [i], stuckPic]); }
     return q;
   }
 
@@ -2620,7 +2833,7 @@
   const M = { draw: WA.draw, ground: WA.ground, townFloor: WA.townFloor, townWall: WA.townWall, warm: WA.warm, icon: WA.icon, iconURL: WA.iconURL, warmIcons: WA.warmIcons };
   const JA = root.JobArt, SA = root.StageArt, MJ = JA ? { iconURL: JA.iconURL } : null;
   // the effects that are WorldArt's, the Swordsman's (JobArt's) and the field's (StageArt's); the other jobs' stay art style M
-  const WORLD_FX = ['slash', 'puff', 'heal', 'boom', 'flood', 'shot', 'fruit'], JOB_FX = ['wave', 'slam', 'whirl', 'cry', 'call', 'called', 'daze', 'cut'];
+  const WORLD_FX = ['slash', 'puff', 'heal', 'boom', 'flood', 'shot', 'fruit', 'arrow'], JOB_FX = ['wave', 'slam', 'whirl', 'cry', 'call', 'called', 'daze', 'cut', 'rain', 'rainGround', 'caltrop', 'gale'];
   let queue = [], mDone = true;
   /** Paint ahead (in the town): every frame of the codes, both ways, and the ground round the start; the rest to M's warm. */
   function warm(codes, ms, o) {
@@ -2631,8 +2844,8 @@
       for (const code of codes) {
         if (FEET[code] == null) continue;
         for (const facing of [1, -1]) {
-          if (code === 'swordsman') {
-            for (const anim in STILL) for (let f = 0; f < WA.frames(code, anim).frames; f++) {
+          if (PEOPLE[code]) {
+            for (const anim in PEOPLE[code]) for (let f = 0; f < WA.frames(code, anim).frames; f++) {
               queue.push([code, { anim: anim, frame: f, facing: facing, look: look, gear: gear }]);
               // a cut, a hurt or a whirl while running has the running legs under it: each step its own picture
               if (anim !== 'idle' && anim !== 'walk') for (let st = 0; st < 8; st++) legs.push([code, { anim: anim, frame: f, step: st, facing: facing, look: look, gear: gear }]);

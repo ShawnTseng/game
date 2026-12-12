@@ -2,8 +2,9 @@
  * job-art.js: stand-in pictures for each job's own attacks (jobs.md 第 11b 塊), all drawn by code
  * until the new art style is picked; then the art session draws them again (or moves them into
  * world-art.js) and this file goes. A job's first attack keeps its picture in world-art.js. The
- * Swordsman's other three are his own, with moves of their own (第 15 塊); the other jobs' three
- * still use the four first ways to hit (game-core.js HEROES.attacks). All are told apart by their
+ * Swordsman's other three are his own, with moves of their own (第 15 塊), and so are the
+ * Archer's (第 5 塊); the other jobs' three still use the four first ways to hit (game-core.js
+ * HEROES.attacks). All are told apart by their
  * shapes (never by colour alone):
  *
  *   the Swordsman's own                in WorldArt's pen (art style M), dry brush (飛白) in ink:
@@ -11,34 +12,37 @@
  *                                      running along the ground; cry: the War Drum, standing
  *                                      where it went in, its call and its beats; whirl: Whirlwind's
  *                                      sweep going round him
+ *   the Archer's own (第 5 塊)          in the same pen: rain: arrows dropping into a dashed ring
+ *                                      that slows them; caltrop: iron points strewn at her feet
+ *                                      that trip them; gale: curls of wind blowing out from her
  *   flying shots (the longbow's way)   bolt: Mage, an orb with a four-point spark; ray: Priest,
  *                                      an orb with eight rays
- *   cuts in front (the broadsword's)   dagger: Archer, three quick stabs; flame: Mage, a fan of
- *                                      flames; hammer: Priest, a heavy swing ending in a hammer head
- *   strikes on a crowd (the stars')    rain: Archer, arrows dropping; judge: Priest, a sword of
- *                                      light coming down
- *   rings from you (the lantern's)     gale: Archer, curls of wind; ward: Mage, a turning hexagon
+ *   cuts in front (the broadsword's)   flame: Mage, a fan of flames; hammer: Priest, a heavy
+ *                                      swing ending in a hammer head
+ *   strikes on a crowd (the stars')    judge: Priest, a sword of light coming down
+ *   rings from you (the lantern's)     ward: Mage, a turning hexagon
  *
- * JobArt.CODES: the twelve. JobArt.iconURL(code, px): a sticker for the page, px CSS pixels
+ * JobArt.CODES: every sticker here. JobArt.iconURL(code, px): a sticker for the page, px CSS pixels
  * square, with a paper edge (as WorldArt's). JobArt.fx[code](ctx, ...): the attack in a run. A
  * borrowed way takes the arguments of the WorldArt.fx effect it stands in for: a shot (x, y,
  * angle, trail), a cut (x, y, angle, radius, k, arc), a strike (x, y, k, size: falling until k is
  * 1), a ring (x, y, r, k). The Swordsman's: wave (x, y, angle, trail, half), slam (x, y, angle,
  * len, w, k, seed), cry (x, y, k, beat, t): the drum while it sounds, with call (x, y, r, k) as it
  * goes in and called (x, y, a, t) over each monster it called; whirl (x, y, r, k, dir); daze (x,
- * y, a, t) over a monster a crack stopped and cut (x, y, k) where a crescent cut a shot. Plain script, no DOM text; sets globalThis.JobArt.
+ * y, a, t) over a monster a crack or a caltrop stopped and cut (x, y, k) where a crescent cut a
+ * shot. The Archer's: rainGround (x, y, r, k, seed) under the monsters and rain (x, y, r, k, t,
+ * seed) over them; caltrop (x, y, r, k, seed); gale (x, y, r, k). Plain script, no DOM text; sets
+ * globalThis.JobArt.
  */
 (function (root) {
   'use strict';
   const TAU = Math.PI * 2;
   const INK = '#2a1a10';
   const PAPER = '#f7eedb';
-  const STEEL = ['#c4cdd7', '#8592a0', '#eff4f8'];
   const WOOD = ['#a0703f', '#6c4625', '#cb9965'];
   const GOLD = ['#ffd77a', '#b9862a', '#fff4cc'];
   const FIRE = ['#ffb347', '#e0662c', '#fff0b8'];
   const ARCANE = ['#b9a2ff', '#6a4fc9', '#f1eaff'];
-  const SKY = ['#cde8ff', '#5f93c7', '#f4fbff'];
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
   const rgba = (hex, a) => {
     const n = parseInt(hex.slice(1), 16);
@@ -74,19 +78,6 @@
     q.bezierCurveTo(40 * k, -44 * k, 34 * k, 0, 0, 0);
     q.closePath();
   }
-  /** A small arrow pointing +x, its tip at (0, 0), len long. */
-  function arrowAt(q, len, lw) {
-    q.lineCap = 'round';
-    q.strokeStyle = INK; q.lineWidth = lw * 2;
-    q.beginPath(); q.moveTo(-len, 0); q.lineTo(-len * 0.2, 0); q.stroke();
-    q.strokeStyle = WOOD[2]; q.lineWidth = lw;
-    q.beginPath(); q.moveTo(-len, 0); q.lineTo(-len * 0.2, 0); q.stroke();
-    const h = len * 0.32;
-    q.beginPath(); q.moveTo(0, 0); q.lineTo(-h, -h * 0.5); q.lineTo(-h * 0.8, 0); q.lineTo(-h, h * 0.5); q.closePath();
-    q.fillStyle = STEEL[0]; q.fill(); q.lineWidth = lw * 0.7; q.strokeStyle = INK; q.stroke();
-    q.beginPath(); q.moveTo(-len * 0.82, 0); q.lineTo(-len * 1.04, -h * 0.45); q.lineTo(-len * 0.95, 0); q.lineTo(-len * 1.04, h * 0.45); q.closePath();
-    q.fillStyle = '#ffffff'; q.fill(); q.stroke();
-  }
   /** A sword pointing +y, its tip at (0, 0), len long (the blade's light, a guard, a grip). */
   function lightSword(q, len, lw, glow) {
     const w = len * 0.13;
@@ -108,13 +99,6 @@
       else q.moveTo(x + Math.cos(a) * r, y + Math.sin(a) * r);
     }
     q.closePath();
-  }
-  /** One curl of wind along a circle: from angle a0 for span radians at radius r, a hook at its end. */
-  function curl(q, x, y, r, a0, span, hook) {
-    q.moveTo(x + Math.cos(a0) * r, y + Math.sin(a0) * r);
-    q.arc(x, y, r, a0, a0 + span, false);
-    const a1 = a0 + span, cx = x + Math.cos(a1) * (r - hook), cy = y + Math.sin(a1) * (r - hook);
-    q.arc(cx, cy, hook, a1, a1 + Math.PI * 1.3, false);
   }
   /** Ink first, then a colour inside it: a stroke that reads on sand and on dark panels. */
   function inked(q, lw, col, path) {
@@ -162,7 +146,60 @@
       for (const by of [2, 22]) P.penLine(g, [[-26, by], [0, by + 2], [26, by]], P.PALETTE.px.ui * 1.4, 531 + by, P.IK.ochre, 0);
       P.shp(g, P.oval(0, -6, 24, 9, 22), 'cream', { flat: true, line: P.PALETTE.px.ui, sd: 534 });
     },
+    /** Arrow Rain: three arrows dropping down to the left onto a dashed ring on the ground. */
+    rain: function (g, P) {
+      dashRing(g, P, 4, 30, 38, 13, P.PALETTE.px.ui * 1.3, 700);
+      for (const [x, y, s] of [[-18, 8, 1], [8, 20, 0.92], [24, -8, 0.85]]) penArrow(g, P, x, y, Math.PI * 0.36, 56 * s, P.PALETTE.px.ui, 702 + x);
+    },
+    /** Caltrops: three iron caltrops strewn on a patch of sand, their points up. */
+    caltrop: function (g, P) {
+      P.shp(g, P.lump(0, 18, 46, 20, 710, 0.2, 24), P.mixInk('ochre', 'paper', 0.4), { flat: true, line: P.PALETTE.px.ui, sd: 711 });
+      for (const [x, y, s, a] of [[-22, 14, 15, 0.2], [20, 22, 13, 1.1], [2, -6, 19, 0.6]]) caltropAt(g, P, x, y, s, a, P.PALETTE.px.ui, 712 + x);
+    },
+    /** Gale: three curls of wind blowing to the right, one leaf caught in them. */
+    gale: function (g, P) {
+      for (const [y, x1, r, i] of [[-22, 14, 10, 0], [2, 28, 12, 1], [26, 6, 9, 2]]) {
+        const pts = [[-44, y], [x1 - 10, y + (i - 1) * 2], [x1, y]];
+        for (let j = 1; j <= 8; j++) { const a = Math.PI / 2 - (j / 8) * Math.PI * 1.5; pts.push([x1 + Math.cos(a) * r, y - r + Math.sin(a) * r]); }
+        P.penLine(g, pts, P.PALETTE.px.ui * 3, 720 + i, P.IK.blue, 0);
+        P.penLine(g, pts, P.PALETTE.px.ui * 1.2, 723 + i, P.IK.key, 0);
+      }
+      P.shp(g, P.S2([[30, 28], [42, 20], [46, 30], [36, 38]]), 'green', { flat: true, line: P.PALETTE.px.ui, sd: 726 });
+    },
+    /** The Archer's own skill (Spread Shot): three arrows fanning out from one nock. */
+    'slot.multi': function (g, P) {
+      for (const [a, i] of [[-0.42, 0], [0, 1], [0.42, 2]]) {
+        const c = Math.cos(a - Math.PI / 4), s = Math.sin(a - Math.PI / 4);
+        penArrow(g, P, -30 + c * 74, 30 + s * 74, a - Math.PI / 4, 62, P.PALETTE.px.ui, 730 + i);
+      }
+      P.shp(g, P.oval(-32, 32, 7, 7, 12), 'cream', { flat: true, line: P.PALETTE.px.ui, sd: 734 });
+    },
   };
+
+  /** An arrow in the pen with its tip at (x, y), pointing along a, len long: a brown shaft in ink, an iron head, cream feathers. */
+  function penArrow(g, P, x, y, a, len, w, sd) {
+    const c = Math.cos(a), s = Math.sin(a), h = Math.max(5, len * 0.2), f = len * 0.22, at = (d, o) => [x - c * d - s * o, y - s * d + c * o];
+    P.penLine(g, [at(h * 0.6, 0), at(len, 0)], w * 2.2, sd, P.IK.key, 0);
+    P.penLine(g, [at(h * 0.6, 0), at(len, 0)], w * 0.9, sd + 1, P.IK.brown, 0);
+    P.shp(g, [at(0, 0), at(h, -h * 0.5), at(h * 0.75, 0), at(h, h * 0.5)], 'gray', { flat: true, line: w * 0.7, sd: sd + 2 });
+    P.shp(g, [at(len - f, 0), at(len + f * 0.1, -f * 0.45), at(len - f * 0.1, 0), at(len + f * 0.1, f * 0.45)], 'cream', { flat: true, line: w * 0.7, sd: sd + 3 });
+  }
+  /** A caltrop seen from above at (x, y), s across, turned a: four iron points round a hub, the up one marked by an ink dot. */
+  function caltropAt(g, P, x, y, s, a, w, sd) {
+    const p = [];
+    for (let i = 0; i < 8; i++) { const q = a + (i / 8) * TAU, r = i % 2 ? s * 0.22 : s * 0.5; p.push([x + Math.cos(q) * r, y + Math.sin(q) * r * 0.8]); }
+    P.shp(g, p, 'gray', { flat: true, line: w * 0.8, sd: sd });
+    P.inkDot(g, x, y - s * 0.04, Math.max(0.8, s * 0.09), P.IK.key);
+  }
+  /** A ring on the ground (rx by ry, round (x, y)) of n short dashes, each its own stroke: the pen fills a shape, so a canvas line dash would do nothing. */
+  function dashRing(g, P, x, y, rx, ry, w, sd, n, turn) {
+    n = n || 14;
+    for (let i = 0; i < n; i++) {
+      const a0 = (turn || 0) + (i / n) * TAU, pts = [];
+      for (let j = 0; j <= 3; j++) { const q = a0 + ((TAU / n) * 0.55 * j) / 3; pts.push([x + Math.cos(q) * rx, y + Math.sin(q) * ry]); }
+      P.penLine(g, pts, w, sd + i, P.IK.key, 0);
+    }
+  }
 
   const PEN_FX = {
     /** Sword Wave: a crescent of dry brush as wide as it cuts (half: half its width), fading ones behind it once it is off. */
@@ -324,38 +361,81 @@
         ctx.restore();
       });
     },
+
+    // the Archer's own (第 5 塊), in the same pen: nothing of hers is persimmon either; what she
+    // strews hurts the monsters, not you, so it is iron grey and ink
+    /**
+     * Arrow Rain on the ground, under the monsters: where it falls (r) washed pale blue inside a
+     * dashed ring, and arrows already stuck in it, more as it goes on. k 0..1 over its life; seed
+     * keeps the arrows in their places.
+     */
+    rainGround: function (ctx, x, y, r, k, seed) {
+      const rnd = (i) => PEN().hash(i, (seed || 0) * 1000 | 0), fade = Math.min(1, k * 10, (1 - k) * 6);
+      inPen(ctx, 0, 'ui', (P) => {
+        ctx.save(); ctx.globalAlpha = fade;
+        ctx.fillStyle = P.inkA('blue', 0.16); ctx.beginPath(); ctx.ellipse(x, y, r, r * 0.8, 0, 0, TAU); ctx.fill();
+        dashRing(ctx, P, x, y, r, r * 0.8, P.PALETTE.px.ui * 1.2, 650, Math.max(12, Math.min(28, Math.round(r / 6))), k * 0.6);
+        const n = Math.min(7, Math.floor(1 + k * 9));
+        for (let i = 0; i < n; i++) {
+          const q = rnd(i) * TAU, d = Math.sqrt(rnd(i + 20)) * r * 0.8, sx = x + Math.cos(q) * d, sy = y + Math.sin(q) * d * 0.8;
+          penArrow(ctx, P, sx, sy, Math.PI * 0.4, 15, P.PALETTE.px.detail * 1.3, 660 + i * 4);
+        }
+        ctx.restore();
+      });
+    },
+    /** Arrow Rain in the air, over the monsters: arrows dropping into the ring (r), each on its own beat (t: the run's clock; 0 holds them). */
+    rain: function (ctx, x, y, r, k, t, seed) {
+      const rnd = (i) => PEN().hash(i, (seed || 0) * 1000 | 0), fade = Math.min(1, (1 - k) * 6);
+      inPen(ctx, 0, 'ui', (P) => {
+        ctx.save(); ctx.globalAlpha = fade;
+        for (let i = 0; i < 5; i++) {
+          const ph = ((t || 0) * 2.2 + rnd(i + 40)) % 1, q = rnd(i + 60) * TAU, d = Math.sqrt(rnd(i + 80)) * r * 0.75;
+          const h = (1 - ph) * 120, tx = x + Math.cos(q) * d, ty = y + Math.sin(q) * d * 0.8;
+          ctx.globalAlpha = fade * Math.min(1, ph * 5);
+          penArrow(ctx, P, tx - h * 0.35, ty - h, Math.PI * 0.4, 24, P.PALETTE.px.detail * 1.4, 680 + i * 4);
+        }
+        ctx.restore();
+      });
+    },
+    /**
+     * Caltrops (蒺藜): iron points strewn on a patch of sand as wide as it trips (r), scattered out
+     * from the middle at the start, fading at the end. k 0..1 over its life; seed keeps them put.
+     */
+    caltrop: function (ctx, x, y, r, k, seed) {
+      const rnd = (i) => PEN().hash(i, (seed || 0) * 1000 | 0), out = Math.min(1, k / 0.06), fade = Math.min(1, (1 - k) * 5);
+      const n = Math.max(3, Math.min(7, Math.round(r / 11)));
+      inPen(ctx, 0, 'ui', (P) => {
+        ctx.save(); ctx.globalAlpha = fade;
+        ctx.fillStyle = P.inkA('ochre', 0.2); ctx.beginPath(); ctx.ellipse(x, y, r * out, r * 0.8 * out, 0, 0, TAU); ctx.fill();
+        for (let i = 0; i < n; i++) {
+          const q = (i / n) * TAU + rnd(i) * 0.8, d = (0.25 + 0.65 * rnd(i + 10)) * r * out;
+          caltropAt(ctx, P, x + Math.cos(q) * d, y + Math.sin(q) * d * 0.8, 9 + rnd(i + 30) * 3, rnd(i + 50) * TAU, P.PALETTE.px.detail * 1.5, 700 + i);
+        }
+        ctx.restore();
+      });
+    },
+    /** Gale (疾風): curls of wind blowing out from you to where it pushes (r), widening and gone (k 0..1). */
+    gale: function (ctx, x, y, r, k) {
+      const R = r * (0.35 + 0.65 * Math.min(1, k * 1.6)), n = 6, rot = k * 1.4;
+      inPen(ctx, 0, 'ui', (P) => {
+        ctx.save(); ctx.globalAlpha = 1 - k * k;
+        for (let i = 0; i < n; i++) {
+          const a0 = rot + (i / n) * TAU, hook = Math.min(9, R * 0.1 + 2), pts = [];
+          for (let j = 0; j <= 6; j++) { const q = a0 + j * 0.1; pts.push([x + Math.cos(q) * R, y + Math.sin(q) * R]); }
+          const a1 = a0 + 0.6, cx = x + Math.cos(a1) * (R - hook), cy = y + Math.sin(a1) * (R - hook);
+          for (let j = 1; j <= 6; j++) { const q = a1 + (j / 6) * Math.PI * 1.3; pts.push([cx + Math.cos(q) * hook, cy + Math.sin(q) * hook]); }
+          P.penLine(ctx, pts, P.PALETTE.px.ui * 2.6, 740 + i, P.IK.blue, 0);
+          P.penLine(ctx, pts, P.PALETTE.px.ui, 750 + i, P.IK.key, 0);
+        }
+        ctx.restore();
+      });
+    },
   };
   // </palette-checked>
 
   // ---------------------------------------------------------------- stickers (drawn in a box of -50..50)
 
   const ICON = {
-    /** Dagger: a short pointed blade up and to the right, two stab lines beside it. */
-    dagger: function (g, lw) {
-      inked(g, lw * 0.8, STEEL[2], (q) => { q.moveTo(-6, -38); q.lineTo(14, -18); q.moveTo(20, 6); q.lineTo(40, 26); });
-      g.rotate(-Math.PI / 4);
-      g.beginPath(); g.moveTo(-4, -10); g.quadraticCurveTo(22, -10, 44, 0); g.quadraticCurveTo(22, 10, -4, 10); g.closePath();
-      const gl = g.createLinearGradient(0, -10, 0, 10);
-      gl.addColorStop(0, STEEL[2]); gl.addColorStop(1, STEEL[0]);
-      g.fillStyle = gl; g.fill(); g.lineWidth = lw; g.strokeStyle = INK; g.stroke();
-      g.beginPath(); g.rect(-11, -17, 7, 34); g.fillStyle = WOOD[2]; g.fill(); g.stroke();
-      g.beginPath(); g.rect(-31, -6, 20, 12); g.fillStyle = WOOD[1]; g.fill(); g.stroke();
-      g.beginPath(); g.arc(-35, 0, 6, 0, TAU); g.fillStyle = WOOD[2]; g.fill(); g.stroke();
-    },
-    /** Arrow Rain: three arrows dropping down and to the left. */
-    rain: function (g, lw) {
-      for (const [x, y] of [[-20, 10], [6, 24], [24, -6]]) {
-        g.save(); g.translate(x, y); g.rotate(Math.PI * 0.62); arrowAt(g, 42, lw * 1.1); g.restore();
-      }
-      inked(g, lw * 0.7, '#fffaf0', (q) => { q.moveTo(-6, -44); q.lineTo(-2, -36); q.moveTo(20, -46); q.lineTo(24, -38); q.moveTo(36, -40); q.lineTo(40, -32); });
-    },
-    /** Gale: three curls of wind. */
-    gale: function (g, lw) {
-      const line = (y, x1, r) => (q) => { q.moveTo(-44, y); q.lineTo(x1, y); q.arc(x1, y - r, r, Math.PI / 2, -Math.PI, true); };
-      inked(g, lw * 1.2, SKY[0], line(-20, 14, 10));
-      inked(g, lw * 1.2, SKY[2], line(2, 26, 12));
-      inked(g, lw * 1.2, SKY[0], line(26, 4, 9));
-    },
     /** Flame: a fire with three tongues, its heart lighter. */
     flame: function (g, lw) {
       g.translate(0, 44);
@@ -475,26 +555,6 @@
     },
 
     // ---- cuts: (ctx, x, y, angle, radius, k, arc), k 0..1 over its life, around (x, y)
-    /** Dagger: three quick stabs across the front, one after another. */
-    dagger: function (ctx, x, y, angle, radius, k, arc) {
-      const span = arc || Math.PI;
-      ctx.save();
-      for (let i = 0; i < 3; i++) {
-        const t = clamp((k - i * 0.14) / 0.5, 0, 1);
-        if (t <= 0) continue;
-        const a = angle + (i - 1) * span * 0.28, r0 = radius * 0.3, r1 = radius * (0.5 + 0.5 * Math.min(1, t * 1.6)), w = 4.5;
-        ctx.globalAlpha = 1 - Math.max(0, (t - 0.55) / 0.45);
-        const ca = Math.cos(a), sa = Math.sin(a);
-        ctx.beginPath();
-        ctx.moveTo(x + ca * r0 - sa * w, y + sa * r0 + ca * w);
-        ctx.lineTo(x + ca * r1, y + sa * r1);
-        ctx.lineTo(x + ca * r0 + sa * w, y + sa * r0 - ca * w);
-        ctx.closePath();
-        ctx.fillStyle = STEEL[2]; ctx.fill(); ctx.lineWidth = 1.2; ctx.strokeStyle = INK; ctx.stroke();
-        ctx.beginPath(); spark(ctx, x + ca * r1, y + sa * r1, 6, 1.6, 4, a); ctx.fillStyle = '#ffffff'; ctx.fill();
-      }
-      ctx.restore();
-    },
     /** Flame: a fan of flames across the front, growing and then dying down. */
     flame: function (ctx, x, y, angle, radius, k, arc) {
       const span = arc || Math.PI, grow = Math.min(1, k * 2.4), fade = 1 - Math.max(0, (k - 0.5) / 0.5);
@@ -528,19 +588,6 @@
     },
 
     // ---- strikes: (ctx, x, y, k, size), falling (or building) until k is 1 at (x, y)
-    /** Arrow Rain: five arrows dropping onto the spot from above. */
-    rain: function (ctx, x, y, k, size) {
-      const s = (size || 13) / 13;
-      ctx.save();
-      for (const [dx, dy, lag] of [[-14, -4, 0.12], [-4, 6, 0], [8, -8, 0.2], [16, 4, 0.06], [2, -2, 0.28]]) {
-        const t = clamp((k - lag) / (1 - lag), 0, 1), h = (1 - t) * 150;
-        if (t <= 0) continue;
-        ctx.save(); ctx.translate(x + dx * s + h * 0.35, y + dy * s - h); ctx.rotate(Math.PI / 2 + 0.34);
-        arrowAt(ctx, 22, 1.4);
-        ctx.restore();
-      }
-      ctx.restore();
-    },
     /** Judgment: a sword of light dropping point first onto the spot. */
     judge: function (ctx, x, y, k, size) {
       const s = (size || 13) / 13, h = (1 - k) * 170;
@@ -553,15 +600,6 @@
     },
 
     // ---- rings: (ctx, x, y, r, k), r how far it has gone, k 0..1 over its life
-    /** Gale: curls of wind going round as they go out. */
-    gale: function (ctx, x, y, r, k) {
-      const a = 1 - k, n = 6, rot = k * 2.2;
-      ctx.save(); ctx.lineCap = 'round';
-      const path = () => { ctx.beginPath(); for (let i = 0; i < n; i++) curl(ctx, x, y, r, rot + (i / n) * TAU, 0.62, Math.min(9, r * 0.12 + 2)); };
-      path(); ctx.strokeStyle = rgba(INK, 0.4 * a); ctx.lineWidth = 4; ctx.stroke();
-      path(); ctx.strokeStyle = rgba(SKY[2], 0.95 * a); ctx.lineWidth = 2; ctx.stroke();
-      ctx.restore();
-    },
     /** Ward: a hexagon of light turning as it goes out, a bright dot at each corner. */
     ward: function (ctx, x, y, r, k) {
       const a = 1 - k, rot = k * 0.8;
